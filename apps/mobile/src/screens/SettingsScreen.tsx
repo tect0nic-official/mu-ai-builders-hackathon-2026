@@ -140,18 +140,10 @@ export function SettingsScreen() {
         />
         <View style={styles.quickRow}>
           <Button
-            label="Android emulator"
+            label="Production (VPS)"
             compact
             onPress={() => {
-              setBaseUrl("http://10.0.2.2:8080");
-              edit();
-            }}
-          />
-          <Button
-            label="iOS simulator"
-            compact
-            onPress={() => {
-              setBaseUrl("http://localhost:8080");
+              setBaseUrl(DEFAULT_BASE_URL);
               edit();
             }}
           />
@@ -165,8 +157,7 @@ export function SettingsScreen() {
           />
         </View>
         <Text style={styles.note}>
-          Expo Go on a physical phone cannot reach localhost or 10.0.2.2. Use the host machine's LAN IP and
-          keep the phone on the same network.
+          Default is the production API on the VPS. Local URLs (localhost, 10.0.2.2) are reset to production on start because a phone cannot reach them.
         </Text>
       </Card>
 

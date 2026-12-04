@@ -84,6 +84,12 @@ fixtures-check: ## Verify fixtures + acceptance cases
 	python3 -I tools/check_cases.py
 
 ## ---------- quality ----------
+.PHONY: chaos chaos-k8s
+chaos: ## Chaos test (needs TEST_DATABASE_URL, migrated Postgres)
+	cd $(CORE) && go test -count=1 -v ./internal/chaos
+chaos-k8s: ## Chaos test against k3s prod (deletes pods; ssh mu-vps)
+	scripts/chaos-k8s.sh
+
 .PHONY: test test-go test-node lint lint-go lint-node typecheck fmt check
 test: test-go test-node ## All tests
 test-go: ## Go tests (race detector)
