@@ -94,6 +94,7 @@ type SLO struct {
 	Safety struct {
 		HumanChangeHoldMinutes int    `yaml:"human_change_hold_minutes"`
 		ContenderWindowMinutes int    `yaml:"contender_window_minutes"`
+		ObsBucketSeconds       int    `yaml:"observation_bucket_seconds"`
 		EmergencyPattern       string `yaml:"emergency_pattern"`
 		SelfHealControllers    []struct {
 			Name     string `yaml:"name"`
@@ -277,7 +278,7 @@ func (s *SLO) VerificationPolicy() domain.VerificationPolicy {
 }
 
 func (s *SLO) SafetyPolicy() domain.SafetyPolicy {
-	p := domain.SafetyPolicy{HumanChangeHold: time.Duration(s.Safety.HumanChangeHoldMinutes) * time.Minute, EmergencyPattern: s.Safety.EmergencyPattern, ContenderWindow: time.Duration(s.Safety.ContenderWindowMinutes) * time.Minute}
+	p := domain.SafetyPolicy{HumanChangeHold: time.Duration(s.Safety.HumanChangeHoldMinutes) * time.Minute, EmergencyPattern: s.Safety.EmergencyPattern, ContenderWindow: time.Duration(s.Safety.ContenderWindowMinutes) * time.Minute, ObsBucket: time.Duration(s.Safety.ObsBucketSeconds) * time.Second}
 	for _, c := range s.Safety.SelfHealControllers {
 		p.Controllers = append(p.Controllers, domain.Controller{Name: c.Name, Path: c.Path, SelfHeal: c.SelfHeal})
 	}
