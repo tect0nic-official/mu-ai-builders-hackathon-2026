@@ -1,6 +1,7 @@
 "use client";
 import type { ReactNode } from "react";
 import { ApiError, remedy } from "@/lib/api";
+import { useI18n } from "@/lib/i18n";
 
 const TONES: Record<string, string> = {
   red: "border-red-200 bg-red-50 text-red-700 dark:border-red-800 dark:bg-red-950/60 dark:text-red-300",
@@ -39,17 +40,18 @@ const KIND_TONE: Record<string, keyof typeof TONES> = { APPROVAL_MISSING: "amber
 
 /** Error banner; always rendered container so aria-live announces new errors. */
 export function ErrorBox({ error }: { error: ApiError | null }) {
+  const { t } = useI18n();
   return (
     <div role="alert" aria-live="assertive">
       {error && (
         <div className="mt-2 rounded border border-red-200 bg-red-50 p-2 text-sm text-slate-900 dark:border-red-800 dark:bg-red-950/60 dark:text-slate-100">
           <Badge tone={KIND_TONE[error.code] ?? "red"}>{error.code}{error.status ? ` · ${error.status}` : ""}</Badge>{" "}
           <span className="font-medium">{error.body.message}</span>
-          {remedy(error) && <p className="mt-1 text-slate-600 dark:text-slate-300"><b>Remedy:</b> {remedy(error)}</p>}
-          {error.body.current_status && <p className="text-slate-600 dark:text-slate-400">current status: {error.body.current_status}</p>}
-          {error.body.required_role && <p className="text-slate-600 dark:text-slate-400">required role: {error.body.required_role}</p>}
-          {error.body.human && <p className="text-slate-600 dark:text-slate-400">changed by {error.body.human}{error.body.changed_at ? ` at ${fmt(error.body.changed_at)}` : ""}</p>}
-          {error.body.manual_review && <p className="text-amber-700 dark:text-amber-300">Manual review required.</p>}
+          {remedy(error) && <p className="mt-1 text-slate-600 dark:text-slate-300"><b>{t("common.remedy")}:</b> {remedy(error)}</p>}
+          {error.body.current_status && <p className="text-slate-600 dark:text-slate-400">{t("common.currentStatus")}: {error.body.current_status}</p>}
+          {error.body.required_role && <p className="text-slate-600 dark:text-slate-400">{t("common.requiredRole")}: {error.body.required_role}</p>}
+          {error.body.human && <p className="text-slate-600 dark:text-slate-400">{t("common.changedBy")} {error.body.human}{error.body.changed_at ? ` ${t("common.at")} ${fmt(error.body.changed_at)}` : ""}</p>}
+          {error.body.manual_review && <p className="text-amber-700 dark:text-amber-300">{t("common.manualReview")}</p>}
           {error.body.fields && <pre className="text-xs text-slate-600 dark:text-slate-400">{JSON.stringify(error.body.fields)}</pre>}
         </div>
       )}

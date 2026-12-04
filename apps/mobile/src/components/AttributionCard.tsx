@@ -1,3 +1,4 @@
+import { useI18n } from "../i18n";
 import React, { useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
 import { api, paths } from "../api/client";
@@ -25,6 +26,7 @@ export function AttributionCard({
   attribution: Attribution | null;
   onChange: () => void;
 }) {
+  const { t, te } = useI18n();
   const styles = useThemedStyles(createStyles);
   const [reason, setReason] = useState("");
   const [correction, setCorrection] = useState("");
@@ -36,8 +38,8 @@ export function AttributionCard({
 
   if (!attribution) {
     return (
-      <Card title="Attribution">
-        <EmptyState text="No attribution yet. The pipeline may still be reasoning." />
+      <Card title={t("sec.attribution")}>
+        <EmptyState text={t("empty.attributionPipeline")} />
       </Card>
     );
   }
@@ -47,13 +49,13 @@ export function AttributionCard({
       try {
         const parsed = JSON.parse(correction) as unknown;
         if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
-          setCorrectionError("Correction must be a JSON object with partial attribution fields.");
+          setCorrectionError(t("attr.corrObj"));
           return;
         }
         setCorrectionError(null);
         void mutation.run({ decision, reason, correction: parsed });
       } catch {
-        setCorrectionError("Correction must be valid JSON.");
+        setCorrectionError(t("attr.corrJson"));
       }
       return;
     }
@@ -62,11 +64,11 @@ export function AttributionCard({
 
   return (
     <Card
-      title="Attribution"
+      title={t("sec.attribution")}
       right={
         <View style={styles.badges}>
           <Badge tone={attribution.confidence === "high" ? "green" : attribution.confidence === "insufficient_evidence" ? "red" : "amber"}>
-            {attribution.confidence}
+            {t("tpl.attrConfidence", { level: te("conf", attribution.confidence) })}
           </Badge>
           <Badge tone={attribution.status === "confirmed" ? "green" : attribution.status === "declined" ? "red" : "gray"}>
             {attribution.status}
@@ -88,12 +90,12 @@ export function AttributionCard({
       ) : null}
 
       <View style={styles.details}>
-        <InfoRow label="Object">
+        <InfoRow label={t("attr.object")}>
           <Text style={styles.value}>
             {attribution.object_kind}/{attribution.object_name}
           </Text>
         </InfoRow>
-        <InfoRow label="Field">
+        <InfoRow label={t("attr.field")}>
           <Text style={styles.value}>{attribution.field}</Text>
           <View style={styles.changeValues}>
             <Mono style={styles.oldValue}>{attribution.previous_value}</Mono>
@@ -101,11 +103,11 @@ export function AttributionCard({
             <Mono style={styles.newValue}>{attribution.current_value}</Mono>
           </View>
         </InfoRow>
-        <InfoRow label="Change">
+        <InfoRow label={t("attr.change")}>
           <Mono>{attribution.change_event}</Mono>
           <Text style={styles.meta}>via {attribution.change_source}</Text>
         </InfoRow>
-        <InfoRow label="Author / time">
+        <InfoRow label={t("attr.authorTime")}>
           <Text style={styles.value}>{attribution.author}</Text>
           <Text style={styles.meta}>{fmtTime(attribution.changed_at)}</Text>
         </InfoRow>
@@ -113,15 +115,15 @@ export function AttributionCard({
 
       <Text style={styles.narrative}>{attribution.narrative}</Text>
 
-      <Text style={styles.subhead}>Evidence</Text>
+      <Text style={styles.subhead}>{t("attr.evidence")}</Text>
       {attribution.evidence.length === 0 ? (
-        <EmptyState text="No evidence attached." />
+        <EmptyState text={t("empty.noEvidence")} />
       ) : (
         <View style={styles.evidenceList}>
           {attribution.evidence.map((item) => (
             <View key={item.id} style={styles.evidenceRow}>
               <View style={styles.evidenceHead}>
-                <Badge tone={LABEL_TONE[item.label]}>{item.label}</Badge>
+                <Badge tone={LABEL_TONE[item.label]}>{te("ev", item.label)}</Badge>
                 <Badge tone="gray">{item.kind}</Badge>
                 <Mono style={styles.evidenceRef} numberOfLines={1}>
                   {item.ref}
@@ -147,13 +149,13 @@ export function AttributionCard({
 
       <View style={styles.form}>
         <Field
-          label="Reason (required)"
+          label={t("attr.reasonRequired")}
           value={reason}
           onChangeText={setReason}
-          placeholder="Why are you confirming or declining?"
+          placeholder={t("attr.reasonHint")}
         />
         <Field
-          label="Correction JSON (for correct)"
+          label={t("attr.correctionJson")}
           value={correction}
           onChangeText={setCorrection}
           placeholder='{"field":"x","current_value":"y"}'
@@ -162,10 +164,10 @@ export function AttributionCard({
         />
         {correctionError ? <Text style={styles.localError}>{correctionError}</Text> : null}
         <View style={styles.buttons}>
-          <Button label="Confirm" variant="success" compact onPress={() => send("confirm")} disabled={!reason} pending={mutation.pending} />
-          <Button label="Decline" variant="danger" compact onPress={() => send("decline")} disabled={!reason} pending={mutation.pending} />
+          <Button label={t("btn.confirm")} variant="success" compact onPress={() => send("confirm")} disabled={!reason} pending={mutation.pending} />
+          <Button label={t("btn.decline")} variant="danger" compact onPress={() => send("decline")} disabled={!reason} pending={mutation.pending} />
           <Button
-            label="Correct"
+            label={t("btn.correct")}
             variant="subtle"
             compact
             onPress={() => send("correct")}

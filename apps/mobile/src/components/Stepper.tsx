@@ -1,3 +1,4 @@
+import { useI18n } from "../i18n";
 import React from "react";
 import { ScrollView, StyleSheet, Text, View } from "react-native";
 import type { Status } from "../types";
@@ -15,6 +16,7 @@ const STEPS: Status[] = [
 ];
 
 export function Stepper({ status }: { status: Status }) {
+  const { t, te } = useI18n();
   const styles = useThemedStyles(createStyles);
   const currentIndex = STEPS.indexOf(status);
   const offPath = status === "NEEDS_REVIEW" || status === "ESCALATED";
@@ -44,7 +46,7 @@ export function Stepper({ status }: { status: Status }) {
                   done && styles.labelDone
                 ]}
               >
-                {step}
+                {te("status", step)}
               </Text>
               {index < STEPS.length - 1 ? <View style={[styles.rail, done && styles.railDone]} /> : null}
             </View>
@@ -53,7 +55,7 @@ export function Stepper({ status }: { status: Status }) {
       </ScrollView>
       {offPath ? (
         <View style={styles.offPath}>
-          <Text style={styles.offPathText}>Off-path state: {status}</Text>
+          <Text style={styles.offPathText}>{t("step.offPath")}: {te("status", status)}</Text>
         </View>
       ) : null}
     </View>

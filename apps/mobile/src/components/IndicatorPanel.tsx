@@ -1,3 +1,4 @@
+import { useI18n } from "../i18n";
 import React from "react";
 import { StyleSheet, Text, View } from "react-native";
 import type { Indicator } from "../types";
@@ -31,67 +32,68 @@ function MetricTile({
 }
 
 export function IndicatorPanel({ indicator }: { indicator: Indicator }) {
+  const { t } = useI18n();
   const styles = useThemedStyles(createStyles);
   return (
     <Card
-      title={`Indicator · ${indicator.service}`}
-      right={<Text style={styles.measured}>measured {fmtTime(indicator.measured_at)}</Text>}
+      title={`${t("sec.indicator")} · ${indicator.service}`}
+      right={<Text style={styles.measured}>{t("ind.measured")} {fmtTime(indicator.measured_at)}</Text>}
     >
       <View style={styles.metaGrid}>
-        <InfoRow label="Window">
+        <InfoRow label={t("ind.window")}>
           <Text style={styles.value}>
             {fmtTime(indicator.window_start)} — {fmtTime(indicator.window_end)}
           </Text>
         </InfoRow>
-        <InfoRow label="Objective">
+        <InfoRow label={t("ind.objective")}>
           <Text style={styles.value}>{pct(indicator.objective, 3)}</Text>
         </InfoRow>
-        <InfoRow label="Burn rate">
+        <InfoRow label={t("ind.burnRate")}>
           <View style={styles.inline}>
             <Text style={[styles.burn, indicator.burn_rate >= 1 && styles.burnHot]}>{num(indicator.burn_rate)}x</Text>
             <Badge tone={indicator.burn_rate >= 14.4 ? "red" : indicator.burn_rate >= 1 ? "amber" : "green"}>
-              {indicator.burn_rate >= 14.4 ? "critical" : indicator.burn_rate >= 1 ? "burning" : "within budget"}
+              {indicator.burn_rate >= 14.4 ? t("ind.critical") : indicator.burn_rate >= 1 ? t("ind.burning") : t("ind.within")}
             </Badge>
           </View>
         </InfoRow>
-        <InfoRow label="Budget used">
+        <InfoRow label={t("ind.budgetUsed")}>
           <Text style={styles.value}>{pct(indicator.budget_consumed_fraction, 1)}</Text>
         </InfoRow>
       </View>
 
-      <Text style={styles.subhead}>Raw vs user-visible</Text>
+      <Text style={styles.subhead}>{t("ind.rawVsUser")}</Text>
       <View style={styles.tiles}>
         <MetricTile
-          label="RAW (all errors)"
+          label={t("ind.rawTile")}
           requests={indicator.raw_requests}
           errors={indicator.raw_errors}
           rate={indicator.raw_error_rate}
         />
         <MetricTile
-          label="USER-VISIBLE (SLO)"
+          label={t("ind.userTile")}
           requests={indicator.user_visible.requests}
           errors={indicator.user_visible.errors}
           rate={indicator.user_visible.error_rate}
           emphasis
         />
       </View>
-      <Text style={styles.note}>User-visible is what customers actually saw after exclusions.</Text>
+      <Text style={styles.note}>{t("ind.userNote")}</Text>
 
-      <Text style={styles.subhead}>Exclusions</Text>
+      <Text style={styles.subhead}>{t("ind.exclusions")}</Text>
       {indicator.exclusions.length === 0 ? (
-        <EmptyState text="No exclusion rules." />
+        <EmptyState text={t("ind.noExclusions")} />
       ) : (
         <View style={styles.table}>
           <View style={styles.tableHead}>
-            <Text style={[styles.th, styles.ruleCol]}>Rule</Text>
-            <Text style={styles.th}>Enabled</Text>
-            <Text style={styles.thNum}>Removed</Text>
-            <Text style={styles.thNum}>Without rule</Text>
+            <Text style={[styles.th, styles.ruleCol]}>{t("col.rule")}</Text>
+            <Text style={styles.th}>{t("col.enabled")}</Text>
+            <Text style={styles.thNum}>{t("col.removed")}</Text>
+            <Text style={styles.thNum}>{t("col.withoutRule")}</Text>
           </View>
           {indicator.exclusions.map((rule) => (
             <View key={rule.id} style={styles.tableRow}>
               <Mono style={styles.ruleCol}>{rule.id}</Mono>
-              <Badge tone={rule.enabled ? "green" : "gray"}>{rule.enabled ? "yes" : "no"}</Badge>
+              <Badge tone={rule.enabled ? "green" : "gray"}>{rule.enabled ? t("common.yes") : t("common.no")}</Badge>
               <Text style={styles.tdNum}>{rule.removed}</Text>
               <Text style={styles.tdNum}>{pct(rule.error_rate_without_rule)}</Text>
             </View>
@@ -99,13 +101,13 @@ export function IndicatorPanel({ indicator }: { indicator: Indicator }) {
         </View>
       )}
 
-      <Text style={styles.subhead}>Burn-rate ladder</Text>
+      <Text style={styles.subhead}>{t("ind.ladder")}</Text>
       {indicator.ladder.length === 0 ? (
-        <EmptyState text="No ladder tiers in this window." />
+        <EmptyState text={t("ind.noLadder")} />
       ) : (
         <View style={styles.ladder}>
           {indicator.ladder.map((tier) => {
-            const state = tier.insufficient_data ? "insufficient" : tier.firing ? "firing" : "ok";
+            const state = tier.insufficient_data ? t("ind.insufficient") : tier.firing ? t("ind.firing") : t("ind.ok");
             const tone = tier.insufficient_data ? "gray" : tier.firing ? "red" : "green";
             return (
               <View key={tier.tier} style={[styles.ladderRow, tier.firing && styles.ladderRowFiring]}>
@@ -116,10 +118,10 @@ export function IndicatorPanel({ indicator }: { indicator: Indicator }) {
                 </View>
                 <View style={styles.ladderWindows}>
                   <Text style={styles.ladderWindow}>
-                    long {tier.long} · {tier.long_burn == null ? "n/a" : `${num(tier.long_burn)}x`}
+                    {t("ind.longWin")} {tier.long} · {tier.long_burn == null ? "n/a" : `${num(tier.long_burn)}x`}
                   </Text>
                   <Text style={styles.ladderWindow}>
-                    short {tier.short} · {tier.short_burn == null ? "n/a" : `${num(tier.short_burn)}x`}
+                    {t("ind.shortWin")} {tier.short} · {tier.short_burn == null ? "n/a" : `${num(tier.short_burn)}x`}
                   </Text>
                 </View>
               </View>
