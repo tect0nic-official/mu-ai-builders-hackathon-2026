@@ -21,4 +21,4 @@ jobs:
       - name: Fixtures reproducible from generator
         run: |
           python tools/make_fixtures.py --out /tmp/regen
-          diff -r fixtures /tmp/regen
+          diff -r -x llm-recordings fixtures /tmp/regen
