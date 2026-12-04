@@ -2,6 +2,8 @@ package fixture_test
 
 import (
 	"encoding/json"
+	"errors"
+	"io/fs"
 	"math"
 	"os"
 	"path/filepath"
@@ -48,6 +50,9 @@ type caseT struct {
 func loadCases(t *testing.T) []caseT {
 	t.Helper()
 	b, err := os.ReadFile(acceptance)
+	if errors.Is(err, fs.ErrNotExist) {
+		t.Skip("testdata/acceptance not present (local-only, untracked)")
+	}
 	if err != nil {
 		t.Fatal(err)
 	}
