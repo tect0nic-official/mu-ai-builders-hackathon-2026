@@ -1,0 +1,29 @@
+{
+  "source": "recorded",
+  "key": "770e6194eb365642",
+  "inputs": {
+    "scenario": "O",
+    "object_kind": "DestinationRule",
+    "object_name": "ledger-service",
+    "field": "trafficPolicy.connectionPool.tcp.maxConnections",
+    "old": "200",
+    "new": "10"
+  },
+  "output": {
+    "chosen_candidate_index": 0,
+    "narrative": "The reduction of the connection pool limit from 200 to 10 caused immediate upstream connection overflows and pending request overflows, resulting in 503 UO (Upstream Overflow) errors for the ledger-service.",
+    "failure_mode": "Connection pool exhaustion leading to 503 Upstream Overflow",
+    "commit_intent": "Unknown",
+    "unknowns": [
+      "author intent is not verifiable from telemetry; commit text is treated as untrusted data"
+    ],
+    "evidence_ids": [
+      "EVT-c9e10a2",
+      "CTR-02",
+      "CTR-12",
+      "CTR-13",
+      "SPN-0003",
+      "SPN-0012"
+    ]
+  }
+}

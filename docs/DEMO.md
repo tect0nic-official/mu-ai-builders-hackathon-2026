@@ -29,6 +29,14 @@ Setup before: stack up (README quickstart), role = operator, DB reset, `REASONIN
 - **What is not built?** Live Prometheus/Loki/Tempo query adapters, Git PR adapter, calibration (README limitations).
 - **Evidence labels?** README requirement map: implemented / simulated / measured / proposed.
 
+## If the AI or network fails
+
+- Nothing to do: with `REASONING_ADAPTER=llm` the chain is llm, then recorded replay, then rules (`REASONING_FALLBACK=replay,rules`). Narratives keep coming from `fixtures/llm-recordings/`, `reasoning_adapter` shows `replay`, history shows `reasoning_fallback {from,to,reason}`, and `/readyz` reports llm `degraded`/`down` honestly.
+- Fully offline from the start: `make demo-offline` (`REASONING_ADAPTER=replay`).
+- Recordings are keyed by a hash of object/field/old/new + scenario, not record ids, so renamed ids still match. Replayed output goes through the same 8 guardrails; an unknown evidence id or a missing recording falls to the rules narrative.
+- Say it plainly on stage: "this is recorded model output, replayed". Re-record with `make record-llm`.
+- Cause, confidence and all decisions are identical in every mode; only the wording differs.
+
 ## R13 alerts
 
 Rules live in `infra/observability/alerts.yml`. Alerts: `PageBurnRate` (burn > 14.4 for 2m; clears when burn drops or the incident resolves), `PipelineStalled` / `ActionQueueStalled` (heartbeat older than 120s, or oldest queued work older than 120s; clear when the worker is back and the queue drains), `ControllerReverted` (`cha_controller_reverts_total` increased in 5m; self-heal refusal or compensation; clears 5m later), `CollectorDown`, `TelemetryDegraded`, `LLMDegraded`. Recording rule: `cha:api_request_success_ratio:rate5m`.

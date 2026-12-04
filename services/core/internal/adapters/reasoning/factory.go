@@ -11,6 +11,7 @@ import (
 	"github.com/tect0nic-official/mu-ai-builders-hackathon-2026/services/core/internal/adapters/reasoning/fault"
 	"github.com/tect0nic-official/mu-ai-builders-hackathon-2026/services/core/internal/adapters/reasoning/guard"
 	"github.com/tect0nic-official/mu-ai-builders-hackathon-2026/services/core/internal/adapters/reasoning/llm"
+	"github.com/tect0nic-official/mu-ai-builders-hackathon-2026/services/core/internal/adapters/reasoning/replay"
 	"github.com/tect0nic-official/mu-ai-builders-hackathon-2026/services/core/internal/adapters/reasoning/rules"
 	"github.com/tect0nic-official/mu-ai-builders-hackathon-2026/services/core/internal/ports"
 )
@@ -22,7 +23,9 @@ type Adapter interface {
 }
 
 type Config struct {
-	Adapter    string // llm | rules | fault
+	Adapter    string   // llm | replay | rules | fault
+	Fallback   []string // after llm fails: replay, rules (REASONING_FALLBACK)
+	ReplayDir  string   // fixtures/llm-recordings
 	Provider   rules.ContextProvider
 	LLM        llm.Config
 	FaultsPath string // fixtures/agentic/llm-faults.json
@@ -34,6 +37,17 @@ type Config struct {
 func ConfigFromEnv(base Config) Config {
 	if v := os.Getenv("REASONING_ADAPTER"); v != "" {
 		base.Adapter = v
+	}
+	if v := os.Getenv("REASONING_FALLBACK"); v != "" {
+		base.Fallback = nil
+		for _, n := range strings.Split(v, ",") {
+			if n = strings.ToLower(strings.TrimSpace(n)); n != "" {
+				base.Fallback = append(base.Fallback, n)
+			}
+		}
+	}
+	if v := os.Getenv("REPLAY_DIR"); v != "" {
+		base.ReplayDir = v
 	}
 	l := &base.LLM
 	if v := os.Getenv("LLM_PROVIDERS"); v != "" {
@@ -74,7 +88,19 @@ func New(cfg Config) (Adapter, error) {
 			return nil, fmt.Errorf("reasoning adapter llm needs LLM_PROVIDERS with LLM_<NAME>_BASE_URL and LLM_<NAME>_MODEL")
 		}
 		cfg.LLM.Policy = cfg.Policy
-		return llm.New(r, cfg.LLM), nil
+		l := llm.New(r, cfg.LLM)
+		fb := cfg.Fallback
+		if fb == nil {
+			fb = []string{"replay", "rules"}
+		}
+		for _, f := range fb {
+			if f != "replay" && f != "rules" {
+				return nil, fmt.Errorf("unknown REASONING_FALLBACK step %q (want replay,rules)", f)
+			}
+		}
+		return &chain{llm: l, rules: r, replay: replay.New(r, cfg.ReplayDir, cfg.Policy), order: fb}, nil
+	case "replay":
+		return replay.New(r, cfg.ReplayDir, cfg.Policy), nil
 	case "fault":
 		f, err := fault.Load(cfg.FaultsPath)
 		if err != nil {
@@ -82,5 +108,5 @@ func New(cfg Config) (Adapter, error) {
 		}
 		return fault.New(r, f, cfg.Policy), nil
 	}
-	return nil, fmt.Errorf("unknown REASONING_ADAPTER %q (want llm|rules|fault)", cfg.Adapter)
+	return nil, fmt.Errorf("unknown REASONING_ADAPTER %q (want llm|replay|rules|fault)", cfg.Adapter)
 }

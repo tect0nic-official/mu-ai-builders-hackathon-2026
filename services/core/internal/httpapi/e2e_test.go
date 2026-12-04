@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strings"
 	"sync"
 	"testing"
@@ -61,7 +62,11 @@ func newEnv(t *testing.T, r ports.Reasoning) *env {
 
 func newEnvFx(t *testing.T, r ports.Reasoning, fxDir string) *env {
 	t.Helper()
-	t.Setenv("REASONING_ADAPTER", "rules")
+	adapter := os.Getenv("REASONING_ADAPTER")
+	if adapter == "" {
+		adapter = "rules"
+		t.Setenv("REASONING_ADAPTER", adapter)
+	}
 	slo, err := config.LoadSLO("../../config/slo.yaml")
 	if err != nil {
 		t.Fatal(err)
@@ -84,7 +89,7 @@ func newEnvFx(t *testing.T, r ports.Reasoning, fxDir string) *env {
 	sm := sim.New(src)
 	var rstat func() app.ReasoningStatus
 	if r == nil {
-		ra, err := bootstrap.NewReasoning(config.Env{ConfigDir: "../../config", FixturesDir: fxDir}, "rules", src, slo.SafetyPolicy())
+		ra, err := bootstrap.NewReasoning(config.Env{ConfigDir: "../../config", FixturesDir: fxDir}, adapter, src, slo.SafetyPolicy())
 		if err != nil {
 			t.Fatal(err)
 		}

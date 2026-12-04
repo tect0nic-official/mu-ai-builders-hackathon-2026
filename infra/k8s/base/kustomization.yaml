@@ -1,12 +1,15 @@
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 namespace: mu
-resources:
-  - namespace.yaml
-  - configmap.yaml
-  - web.yaml
-  - api.yaml
-  - core.yaml
-  - ingress.yaml
-  - networkpolicy.yaml
-# secret.example.yaml intentionally excluded.
+resources: [namespace.yaml, postgres.yaml, core.yaml, web.yaml, edge.yaml]
+# Needs: kustomize build --load-restrictor LoadRestrictionsNone
+configMapGenerator:
+  - name: pg-init
+    files:
+      - ../../../db/postgres/migrations/0001_init.sql
+      - ../../../db/postgres/migrations/0002_incident_platform.sql
+      - ../../../db/postgres/migrations/0003_request_idempotency.sql
+      - ../../postgres/zz_app_password.sh
+  - name: edge-conf
+    files: [nginx.conf=../../../infra/nginx/nginx.k8s.conf]
+# Secret `mu-env` (from .env) and `ghcr` (pull secret) are created at deploy time, never committed.

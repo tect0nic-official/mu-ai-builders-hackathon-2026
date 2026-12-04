@@ -66,7 +66,8 @@ func NewReasoning(env config.Env, agentAdapter string, src *fixture.Source, safe
 		return nil, err
 	}
 	cfg := reasoning.ConfigFromEnv(reasoning.Config{Adapter: agentAdapter, Provider: ContextProvider(src, safety), Policy: pol,
-		FaultsPath: filepath.Join(env.FixturesDir, "..", "agentic", "llm-faults.json")})
+		FaultsPath: filepath.Join(env.FixturesDir, "..", "agentic", "llm-faults.json"),
+		ReplayDir:  filepath.Join(env.FixturesDir, "..", "llm-recordings")})
 	return reasoning.New(cfg)
 }
 
