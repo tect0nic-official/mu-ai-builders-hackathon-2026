@@ -43,7 +43,6 @@ export default function IncidentPage({ params }: { params: Promise<{ id: string 
     if (!i || !canAct(k, i)) return;
     setTab("plans");
     if (k === "approve" || k === "execute") setIntent((p) => ({ kind: k, n: (p?.n ?? 0) + 1 }));
-  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [i, sp, path]);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {

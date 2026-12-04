@@ -29,7 +29,6 @@ function ActionRow({ id, plan, a, onChange, intent }: { id: string; plan: Plan; 
     handled.current = intent.n;
     if (intent.kind === "approve") { if (reason) void appr.run({ decision: "approve" }); else reasonRef.current?.focus(); }
     else if (!execBlocked) void exec.run(null);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [intent]);
   return (
     <li className="space-y-2 border-t border-slate-200 py-3 first:border-t-0 first:pt-0 dark:border-slate-800">
