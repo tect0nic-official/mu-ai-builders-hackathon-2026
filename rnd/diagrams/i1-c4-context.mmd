@@ -1,0 +1,13 @@
+flowchart TB
+  sre([On-call SRE / Approver / Platform engineer / Service owner / Manager])
+  sys[CHA-BAGAN OPS AI<br/>Incident commander: observe, attribute, decide, remediate, verify]
+  tel[(Telemetry: Prometheus, Loki, Tempo<br/>via fixtures or OTel Collector)]
+  git[(Config repo infra/mesh + GitOps controller)]
+  llm[[LLM provider: Gemini, OpenAI-compatible]]
+  k8s[[Simulated cluster / mesh]]
+  sre -->|review, approve, close| sys
+  sys -->|query metrics, logs, traces| tel
+  sys -->|read change history| git
+  sys -->|reasoning calls, guarded| llm
+  sys -->|apply actions via port| k8s
+  git -. self-heal reverts out-of-band changes .-> k8s
