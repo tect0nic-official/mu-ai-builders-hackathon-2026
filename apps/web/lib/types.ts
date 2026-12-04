@@ -119,3 +119,21 @@ export interface ErrorBody {
   error: ErrorCode | string; message: string; detail?: string; current_status?: string;
   fields?: Record<string, string> | string[]; required_role?: string; human?: string; changed_at?: string; manual_review?: boolean;
 }
+
+export type SagaStepName = "safety_chain" | "open_pr" | "approval" | "merge_pr" | "sync" | "verify";
+export type SagaStepStatus = "pending" | "done" | "failed" | "held" | "compensated" | "compensation_failed";
+export interface SagaStep { step: SagaStepName; status: SagaStepStatus; detail?: string; at: string }
+export interface PullRequest {
+  id: string; branch: string; path: string; field: string; from: string; to: string; diff: string;
+  status: "open" | "merged" | "closed" | "noop"; base_sha?: string; merged_sha?: string;
+}
+export interface Saga {
+  id: string; incident_id: string; status: "awaiting_approval" | "running" | "held" | "completed" | "compensated";
+  outcome?: "completed" | "noop" | "conflict" | "regression" | "failed" | "rejected" | "aborted" | "refused";
+  autonomy: Autonomy; object_kind: string; object_name: string; field: string; attributed_value: string; revert_to: string;
+  steps: SagaStep[]; pr?: PullRequest; approval?: { approver: string; reason: string; at: string };
+  conflict?: { field: string; base: string; ours: string; theirs: string };
+  hold?: { guard: string; reason: string }; prediction?: string; regression?: string; notes?: string[];
+  incident_status?: Status; created_at: string; updated_at: string;
+}
+export interface SagaReq { op: "open" | "approve" | "reject" | "advance" | "abort"; reason?: string }

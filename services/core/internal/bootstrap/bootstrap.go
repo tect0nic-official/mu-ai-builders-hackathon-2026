@@ -15,7 +15,6 @@ import (
 	"github.com/tect0nic-official/mu-ai-builders-hackathon-2026/services/core/internal/adapters/postgres"
 	"github.com/tect0nic-official/mu-ai-builders-hackathon-2026/services/core/internal/adapters/reasoning"
 	"github.com/tect0nic-official/mu-ai-builders-hackathon-2026/services/core/internal/adapters/reasoning/rules"
-	"github.com/tect0nic-official/mu-ai-builders-hackathon-2026/services/core/internal/adapters/remediation/sim"
 	"github.com/tect0nic-official/mu-ai-builders-hackathon-2026/services/core/internal/adapters/telemetrylive"
 	"github.com/tect0nic-official/mu-ai-builders-hackathon-2026/services/core/internal/app"
 	"github.com/tect0nic-official/mu-ai-builders-hackathon-2026/services/core/internal/config"
@@ -115,8 +114,13 @@ func Build(ctx context.Context, env config.Env, service string, log *slog.Logger
 		closeFn()
 		return nil, err
 	}
-	svc, err := app.New(app.Deps{ReasoningStatus: ReasoningStatus(ra), Store: store, Scenarios: src, Reasoning: ra, Remediation: sim.New(src), Clock: clock{}, Policy: pol,
-		InstanceID: env.InstanceID, Instrument: telemetry.NewInstr(m), Log: log})
+	rem, git, sagaCfg, err := NewRemediation(env, src)
+	if err != nil {
+		closeFn()
+		return nil, err
+	}
+	svc, err := app.New(app.Deps{ReasoningStatus: ReasoningStatus(ra), Store: store, Scenarios: src, Reasoning: ra, Remediation: rem, Clock: clock{}, Policy: pol,
+		InstanceID: env.InstanceID, Instrument: telemetry.NewInstr(m), Log: log, Git: git, Saga: sagaCfg})
 	if err != nil {
 		closeFn()
 		return nil, err

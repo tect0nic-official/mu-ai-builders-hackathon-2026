@@ -23,6 +23,9 @@ type Env struct {
 	PrometheusURL    string
 	LokiURL          string
 	TempoURL         string
+	// RemediationAdapter selects how actions land: sim | gitpr (local bare git repo at GitOpsRepoDir).
+	RemediationAdapter string
+	GitOpsRepoDir      string
 }
 
 func Load() (Env, error) {
@@ -43,6 +46,14 @@ func Load() (Env, error) {
 		PrometheusURL:    getenv("PROMETHEUS_URL", "http://localhost:9090"),
 		LokiURL:          getenv("LOKI_URL", "http://localhost:3100"),
 		TempoURL:         getenv("TEMPO_URL", "http://localhost:3200"),
+
+		RemediationAdapter: getenv("REMEDIATION_ADAPTER", "sim"),
+		GitOpsRepoDir:      getenv("GITOPS_REPO_DIR", "data/gitops.git"),
+	}
+	switch e.RemediationAdapter {
+	case "sim", "gitpr":
+	default:
+		errs0 = append(errs0, errors.New("REMEDIATION_ADAPTER must be sim or gitpr"))
 	}
 	switch e.TelemetryAdapter {
 	case "fixture", "live":
