@@ -56,6 +56,28 @@ type ChangeEvents interface {
 type Remediation interface {
 	Apply(ctx context.Context, a domain.Action, idempotencyKey string, dryRun bool) (before, after string, err error)
 	Compensate(ctx context.Context, a domain.Action, idempotencyKey string) error
+	// PostAction returns the telemetry observed after the actions applied so far (R12).
+	PostAction(ctx context.Context, q PostActionQuery) (PostAction, error)
+}
+
+// PostActionQuery names the attributed change and the window to observe.
+type PostActionQuery struct {
+	Scenario                      string
+	ObjectKind, ObjectName, Field string
+	PreviousValue, CurrentValue   string
+	ChangedAt                     time.Time
+	Window                        time.Duration
+	BaselineErrorRate             float64
+}
+
+// PostAction is the post-action series plus the state the remediation system reports.
+type PostAction struct {
+	Start, End   time.Time
+	CauseRemoved bool
+	Evidence     string
+	Observations []domain.Observation   // observation scenarios
+	Counters     []domain.CounterSeries // counter scenarios (1-minute cumulative)
+	Step         time.Duration
 }
 
 // Reasoning output is untrusted; callers validate it before use.

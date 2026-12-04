@@ -25,16 +25,26 @@ export interface Attribution {
 }
 export interface BlastRadius { affected_services: string[]; user_visible: boolean; internal_error_rate: number; user_visible_error_rate: number; retry_amplification: number; affected_pods?: string[] }
 export interface Action {
-  id: string; kind: "retry_backoff" | "refresh" | "circuit_break" | "fall_back" | "roll_back" | "quarantine" | "escalate";
-  target: string; idempotent: boolean; reversible: boolean; blast_radius: "low" | "medium" | "high"; requires_approval: boolean;
+  id: string; kind: "retry_backoff" | "refresh" | "circuit_break" | "fall_back" | "roll_back" | "quarantine" | "escalate" | "shed_load";
+  target: string; idempotent: boolean; reversible: boolean; blast_radius: "low" | "medium" | "high"; requires_approval: boolean; hold_minutes?: number;
   state: "proposed" | "approved" | "refused" | "executed" | "failed" | "compensated"; refusal?: { guard: string; reason: string }
 }
-export interface Plan { id: string; incident_id: string; actions: Action[]; status: "draft" | "awaiting_approval" | "approved" | "rejected" | "executed" | "escalated"; created_by: string }
+export interface Plan { id: string; incident_id: string; actions: Action[]; status: "draft" | "awaiting_approval" | "approved" | "rejected" | "executed" | "escalated"; created_by: string; hold?: boolean }
+export interface VerificationMeasure {
+  evaluator: "observations" | "counters"; window_start: string; window_end: string; window: string; requests: number; errors: number;
+  user_visible_error_rate: number; objective: number; allowed_error_rate: number; burn_rate: number; no_data: boolean; upstream_errors: number;
+  breached_slis?: string[]; cause_evidence: string; symptom_evidence: string;
+}
+export interface Verification {
+  cause_removed: boolean; symptom_resolved: boolean; at: string;
+  source?: "measured" | "override"; overrides?: ("cause_removed" | "symptom_resolved")[]; measured?: VerificationMeasure;
+  metastable?: boolean; held_plan_id?: string;
+}
 export interface HistoryEvent { id: string; entity_id: string; type: string; at: string; actor: string; instance_id: string; payload: Record<string, unknown> }
 export interface Incident {
   id: string; scenario: string; service: string; summary: string; status: Status; processing_state: "idle" | "processing" | "failed";
   severity: Severity; autonomy: Autonomy; indicator: Indicator; attribution: Attribution | null; blast_radius: BlastRadius | null;
-  plans: Plan[]; verification: { cause_removed: boolean; symptom_resolved: boolean; at: string } | null;
+  plans: Plan[]; verification: Verification | null;
   slo_eval?: SLOEval;
   budget_consumed_fraction: number; created_at: string; updated_at: string;
 }

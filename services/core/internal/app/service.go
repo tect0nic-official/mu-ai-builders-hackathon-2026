@@ -31,6 +31,8 @@ type Policy struct {
 	MaxBlast        domain.BlastLevel
 	ReasoningTimout time.Duration
 	ActionTimeout   time.Duration
+	// Verification: window, hold and simulator baseline (slo.yaml verification:).
+	Verification domain.VerificationPolicy
 }
 
 // Instrument receives telemetry; the zero value is a no-op.

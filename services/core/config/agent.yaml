@@ -18,6 +18,7 @@ autonomy:                   # L0 observe · L1 suggest · L2 act with approval �
     open_revert_pr: L1
     roll_back: L2
     quarantine: L2
+    shed_load: L2           # held load-shedding (R12): always needs approval, reversible
   kill_switch: false        # true drops every incident to L0
 
 tools:                      # allowlist; anything else is refused
