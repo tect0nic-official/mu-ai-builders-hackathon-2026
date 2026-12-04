@@ -19,13 +19,19 @@ const (
 )
 
 func (s *Service) observe(ctx context.Context, sc *ports.Scenario) (domain.SLIResult, error) {
-	slo, ok := s.d.Policy.Services[s.edge]
+	slo, ok := s.edgeSLO()
 	if !ok {
 		return domain.SLIResult{}, errors.New("edge service missing from policy")
 	}
-	return domain.ComputeSLI(domain.SLIInput{Service: s.edge, MeasuredAt: slo.MeasuredAt, Objective: slo.Objective,
+	res, err := domain.ComputeSLI(domain.SLIInput{Service: s.edge, MeasuredAt: slo.MeasuredAt, Objective: slo.Objective,
 		WindowStart: sc.WindowStart, WindowEnd: sc.WindowEnd, BudgetWindow: time.Duration(slo.WindowDays) * 24 * time.Hour,
-		Rules: s.d.Policy.Rules, Tiers: s.d.Policy.Tiers, LadderAssume: s.d.Policy.LadderAssume, Observations: sc.Observations})
+		Rules: s.d.Policy.Rules, Tiers: s.tiers(), LadderAssume: s.d.Policy.LadderAssume, Observations: sc.Observations})
+	if err != nil {
+		return res, err
+	}
+	canary, shed := domain.SideSignals(s.edge, sc.Observations) // errata 9: reported beside the SLI, never folded into it
+	res.Indicator.CanaryHealth, res.Indicator.Shed = &canary, &shed
+	return res, nil
 }
 
 // Observe computes the indicator for a scenario window (GET /observations).
@@ -37,6 +43,7 @@ func (s *Service) Observe(ctx context.Context, scenario string) (domain.Indicato
 	if err != nil {
 		return domain.Indicator{}, err
 	}
+	s.refreshSLO(ctx)
 	res, err := s.observe(ctx, sc)
 	if err != nil {
 		return domain.Indicator{}, err
@@ -56,7 +63,7 @@ func severityInput(ind domain.Indicator, sc *ports.Scenario, needs bool, uv bool
 }
 
 func (s *Service) budgetPeriod() time.Duration {
-	return time.Duration(s.d.Policy.Services[s.edge].WindowDays) * 24 * time.Hour
+	return time.Duration(s.activeSLO().WindowDays) * 24 * time.Hour
 }
 
 // affectedRoutes lists routes that served user-visible failures (single pass).
@@ -115,6 +122,7 @@ func (s *Service) detectStage() domain.Stage[string, *ports.Scenario] {
 
 func (s *Service) measureStage() domain.Stage[*ports.Scenario, sliMeasured] {
 	return domain.StageFunc[*ports.Scenario, sliMeasured]{N: "measure_sli", F: func(ctx context.Context, sc *ports.Scenario) (sliMeasured, *domain.Stop, error) {
+		s.refreshSLO(ctx)
 		octx, end := s.d.Instrument.Stage(ctx, "observe")
 		m := sliMeasured{sc: sc}
 		var err error
@@ -352,6 +360,10 @@ func (s *Service) Attribute(ctx context.Context, id string) error {
 				return err
 			}
 			cur.Status, cur.Attribution, cur.ProcessingState = next, out, "idle"
+			cur.ReviewQuestion = ""
+			if needs {
+				cur.ReviewQuestion = reviewQuestion(changes)
+			}
 			if prior != nil && cur.RecurrenceOf == "" && len(cur.Reopens) == 0 {
 				cur.RecurrenceOf = prior.ID
 				if err := s.hist(tx, id, domain.EvRecurrenceLinked, "platform", map[string]any{"recurrence_of": prior.ID,

@@ -92,7 +92,8 @@ A later proposal whose mechanism signature (object_kind + field + failure_mode, 
 |---|---|---|
 | GET | `/healthz`, `/readyz` | readyz: `{status, instance_id, dependencies:{postgres,llm,collector: "up"|"down"|"degraded"}}` |
 | GET | `/services` | `[{name, owner_team, edge_path}]` |
-| GET | `/slo` | config SLOs + exclusions + ladder |
+| GET | `/slo` | live SLO (objective, window_days, ladder, `version`, `updated_by`; version 0 = config file) + exclusions |
+| PUT | `/slo` | approver; `Idempotency-Key`; body `{objective?, window_days?, ladder?[{tier,long,short,factor,action}]}`; 400 `VALIDATION_FAILED` with `fields`; stores a new version in Postgres (`slo_settings`, migration 0007), recomputes every open incident's indicator/budget/ladder, history `slo_changed {old,new,actor}` on entity `slo`. `config/slo.yaml` mtime is polled every 5 s and applied the same way. |
 | GET | `/observations?scenario=A` | Indicator for scenario window |
 | GET | `/slo/export?format=openslo\|prometheus` | OpenSLO v1 YAML or Prometheus recording + multi-window alert rules from config (default `openslo`) |
 | GET | `/slo/services?scenario=ID` | Per-service edge SLI, burn, budget remaining and `user_path`. Routes map to services via `slo.yaml` `service_slis.route_services`. Off-path services (`edge_path:false`) are `internal_only`: never charged to the user budget. A service with no edge data is `no_data`, never healthy (R6). Scenario variants `<id>-down` (100% 5xx) and `<id>-dark` (no data) demo a fully-down monitored service: the platform stays up (`/readyz` ready), `POST /scenarios/A-down/run` raises SEV-1 |
@@ -151,6 +152,12 @@ interface Verification {
 Approvals and actions on a hold plan work while the incident stays VERIFYING. An empty verification window leaves the
 incident VERIFYING with `measured.no_data:true` and no plan. Window, hold, tolerated upstream errors and the simulator
 baseline come from `config/slo.yaml` `verification:`.
+
+## Live SLO, errata 9/10, review question (#84)
+
+- `indicator.canary_health {requests,errors,error_rate}` and `indicator.shed {requests,rejected,rate}` are reported beside the edge SLI (errata 9); the SLI itself still applies the configured exclusions.
+- Change evidence summaries carry `committed`, `merged` and `synced` times separately (errata 10); a time absent from the fixture is shown as `not recorded`, never assumed equal to the commit time.
+- A NEEDS_REVIEW incident carries `review_question`: one question naming the latest change, e.g. `Was CFG-014's maxConnections 200 -> 20 intentional?`.
 
 ## Git remediation Saga (R11, #62, additive)
 `REMEDIATION_ADAPTER=sim|gitpr` (default `sim`), `GITOPS_REPO_DIR` (local bare repo, default `data/gitops.git`). Sync windows,

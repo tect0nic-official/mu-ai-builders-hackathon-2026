@@ -34,7 +34,8 @@ func (s *Service) measureRecovery(ctx context.Context, inc domain.Incident) (*me
 	if err != nil {
 		return nil, err
 	}
-	sv, ok := s.d.Policy.Services[s.edge]
+	s.refreshSLO(ctx)
+	sv, ok := s.edgeSLO()
 	if !ok {
 		return nil, fmt.Errorf("edge service missing from policy")
 	}
@@ -70,7 +71,7 @@ func (s *Service) measureRecovery(ctx context.Context, inc domain.Incident) (*me
 	} else {
 		m.Evaluator = "observations"
 		res, err := domain.ComputeSLI(domain.SLIInput{Service: s.edge, MeasuredAt: sv.MeasuredAt, Objective: sv.Objective, WindowStart: pa.Start, WindowEnd: pa.End,
-			BudgetWindow: time.Duration(sv.WindowDays) * 24 * time.Hour, Rules: s.d.Policy.Rules, Tiers: s.d.Policy.Tiers, Observations: pa.Observations})
+			BudgetWindow: time.Duration(sv.WindowDays) * 24 * time.Hour, Rules: s.d.Policy.Rules, Tiers: s.tiers(), Observations: pa.Observations})
 		if err != nil {
 			return nil, err
 		}

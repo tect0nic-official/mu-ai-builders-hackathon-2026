@@ -1,4 +1,4 @@
-import type { AgentRun, Calibration, Control, PostIncidentReview, TrajectoryStep, ErrorBody, HistoryEvent, Incident, Readyz, Replayable, Role, ServiceSLIs } from "./types";
+import type { SloPut, SloState, AgentRun, Calibration, Control, PostIncidentReview, TrajectoryStep, ErrorBody, HistoryEvent, Incident, Readyz, Replayable, Role, ServiceSLIs } from "./types";
 
 export const BASE_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8080";
 export const ROLES: Role[] = ["viewer", "operator", "approver", "admin"];
@@ -68,6 +68,8 @@ export const api = {
   history: (id: string) => request<HistoryEvent[]>("GET", `/history/${enc(id)}`),
   trajectory: (id: string) => request<TrajectoryStep[]>("GET", `/incidents/${enc(id)}/trajectory`),
   review: (id: string) => request<PostIncidentReview>("GET", `/incidents/${enc(id)}/review`),
+  slo: () => request<SloState>("GET", "/slo"),
+  putSlo: (body: SloPut, key: string) => request<Record<string, unknown>>("PUT", "/slo", body, key),
   calibration: () => request<Calibration>("GET", "/calibration"),
   runAgent: (id: string, key: string) => request<AgentRun>("POST", `/incidents/${enc(id)}/agent/run`, {}, key),
   post: <T = Incident>(path: string, body: unknown, key: string) => request<Replayable<T>>("POST", path, body, key),

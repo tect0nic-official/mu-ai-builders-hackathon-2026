@@ -93,6 +93,7 @@ type Service struct {
 	edge  string
 	tel   telState
 	bus   *domain.EventBus
+	slo   *sloState
 }
 
 func New(d Deps) (*Service, error) {
@@ -134,7 +135,7 @@ func New(d Deps) (*Service, error) {
 	if len(names) == 0 {
 		return nil, errors.New("app: policy has no edge-path service")
 	}
-	svc := &Service{d: d, chain: chain, edge: names[0], bus: &domain.EventBus{}}
+	svc := &Service{d: d, chain: chain, edge: names[0], bus: &domain.EventBus{}, slo: &sloState{}}
 	svc.d.Store = evStore{Store: d.Store, s: svc}
 	svc.subscribe()
 	return svc, nil

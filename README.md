@@ -100,7 +100,7 @@ Evidence labels: implemented (code + tests), simulated (against simulated cluste
 
 | Req | Where | Label |
 |---|---|---|
-| R1 honest SLI, exclusions, burn ladder | `domain/sli.go`, `domain/ladder.go`, `config/slo.yaml` | implemented |
+| R1 honest SLI, exclusions, burn ladder (live `PUT /slo` + 5 s file hot reload, versioned in Postgres) | `domain/sli.go`, `domain/ladder.go`, `config/slo.yaml` | implemented |
 | Per-service edge SLIs + monitored-service-down demo (statement §5 R1, §6 R6) | `domain/service_sli.go`, `GET /slo/services`, scenarios `A-down` / `A-dark` | implemented |
 | R2 attribution + evidence + ruled-out | `domain/attribution.go`, `domain/attribution_r10.go`, `adapters/reasoning/*` | implemented |
 | R3 blast radius, severity | `domain/blast.go` | implemented |

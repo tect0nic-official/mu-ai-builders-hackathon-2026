@@ -37,7 +37,7 @@ func (a *Adapter) Compute(ctx context.Context, req ports.AttributionRequest) (do
 			in.Changes = append(in.Changes, domain.AttrChange{
 				ID: c.ID, Source: c.Source, Repo: c.Repository, Path: c.Path, ObjectKind: c.ObjectKind,
 				ObjectName: c.ObjectName, Field: c.Field, Previous: c.PreviousValue, Current: c.CurrentValue,
-				Commit: c.ID, Author: c.Author, Message: c.Message, At: c.At, IsEmergency: c.IsEmergency,
+				Commit: c.ID, Author: c.Author, Message: c.Message, At: c.At, MergedAt: c.MergedAt, SyncedAt: c.SyncedAt, IsEmergency: c.IsEmergency,
 			})
 		}
 	}

@@ -33,7 +33,8 @@ type Span struct {
 type Change struct {
 	ID, Source, Repository, Path, ObjectKind, ObjectName, Field string
 	PreviousValue, CurrentValue, Author, Message                string
-	At                                                          time.Time
+	At                                                          time.Time // commit time
+	MergedAt, SyncedAt                                          time.Time // errata 10: recorded separately; zero when not recorded
 	IsEmergency, IsHuman                                        bool
 }
 

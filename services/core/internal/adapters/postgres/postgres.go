@@ -102,6 +102,7 @@ type incExtra struct {
 	Closure        *domain.Closure    `json:"closure,omitempty"`
 	Reopens        []domain.Reopening `json:"reopens,omitempty"`
 	RecurrenceOf   string             `json:"recurrence_of,omitempty"`
+	ReviewQuestion string             `json:"review_question,omitempty"`
 }
 
 func scanIncident(r pgx.Row) (domain.Incident, int, error) {
@@ -129,7 +130,7 @@ func scanIncident(r pgx.Row) (domain.Incident, int, error) {
 		if err := json.Unmarshal(extra, &x); err != nil {
 			return i, 0, err
 		}
-		i.SeverityReason, i.Closure, i.Reopens, i.RecurrenceOf = x.SeverityReason, x.Closure, x.Reopens, x.RecurrenceOf
+		i.SeverityReason, i.Closure, i.Reopens, i.RecurrenceOf, i.ReviewQuestion = x.SeverityReason, x.Closure, x.Reopens, x.RecurrenceOf, x.ReviewQuestion
 	}
 	i.Plans = []domain.Plan{}
 	return i, v, nil
@@ -200,7 +201,7 @@ func (t *tx) SaveIncident(i domain.Incident) error {
 	attr, _ := jsonOrNull(i.Attribution)
 	blast, _ := jsonOrNull(i.BlastRadius)
 	ver, _ := jsonOrNull(i.Verification)
-	extra, err := json.Marshal(incExtra{SeverityReason: i.SeverityReason, Closure: i.Closure, Reopens: i.Reopens, RecurrenceOf: i.RecurrenceOf})
+	extra, err := json.Marshal(incExtra{SeverityReason: i.SeverityReason, Closure: i.Closure, Reopens: i.Reopens, RecurrenceOf: i.RecurrenceOf, ReviewQuestion: i.ReviewQuestion})
 	if err != nil {
 		return err
 	}
