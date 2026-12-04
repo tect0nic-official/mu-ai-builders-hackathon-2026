@@ -1,10 +1,10 @@
 name: fixtures
 on:
   pull_request:
-    paths: ["fixtures/**", "tools/**"]
+    paths: ["fixtures/**", "testdata/**", "tools/**"]
   push:
     branches-ignore: [main]
-    paths: ["fixtures/**", "tools/**"]
+    paths: ["fixtures/**", "testdata/**", "tools/**"]
 permissions:
   contents: read
 jobs:
@@ -17,7 +17,7 @@ jobs:
       - name: Fixtures match the statement
         run: python tools/check_fixtures.py
       - name: Test cases match the fixtures
-        run: if [ -d testdata/acceptance ]; then python tools/check_cases.py; else echo "testdata not tracked; skipped"; fi
+        run: python tools/check_cases.py
       - name: Fixtures reproducible from generator
         run: |
           python tools/make_fixtures.py --out /tmp/regen

@@ -2,9 +2,7 @@ package httpapi_test
 
 import (
 	"encoding/json"
-	"errors"
 	"fmt"
-	"io/fs"
 	"os"
 	"strings"
 	"testing"
@@ -14,9 +12,6 @@ import (
 func advancedIDs(t *testing.T) []string {
 	t.Helper()
 	b, err := os.ReadFile("../../../../testdata/acceptance/cases-part2.json")
-	if errors.Is(err, fs.ErrNotExist) {
-		t.Skip("testdata/acceptance not present (local-only, untracked)")
-	}
 	if err != nil {
 		t.Fatal(err)
 	}

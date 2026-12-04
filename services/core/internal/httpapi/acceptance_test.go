@@ -2,8 +2,6 @@ package httpapi_test
 
 import (
 	"encoding/json"
-	"errors"
-	"io/fs"
 	"math"
 	"os"
 	"os/exec"
@@ -53,9 +51,6 @@ type acCase struct {
 func loadCases(t *testing.T) []acCase {
 	t.Helper()
 	raw, err := os.ReadFile(casesPath)
-	if errors.Is(err, fs.ErrNotExist) {
-		t.Skip("testdata/acceptance not present (local-only, untracked)")
-	}
 	if err != nil {
 		t.Fatal(err)
 	}

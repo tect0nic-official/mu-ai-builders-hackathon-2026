@@ -14,5 +14,4 @@ next-env.d.ts
 
 # Local-only (never commit)
 opencode.json
-testdata/
 resources/
