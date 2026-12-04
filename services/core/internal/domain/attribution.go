@@ -22,6 +22,7 @@ type AttrMetric struct {
 type AttrLog struct {
 	ID, Service, Level, Message, TraceID, Flags, Cluster string
 	At                                                   time.Time
+	Attrs                                                map[string]string
 }
 
 type AttrSpan struct {
@@ -34,6 +35,10 @@ type AttrChange struct {
 	Previous, Current, Commit, Author, Message            string
 	At, MergedAt, SyncedAt                                time.Time
 	IsEmergency                                           bool
+	MergedBy                                              string // merger, when distinct from the author
+	Verb                                                  string // k8s audit verb
+	ReadOnly                                              bool   // observation, not a mutation
+	Unsigned                                              bool   // commit carries no verified signature
 }
 
 type AttributionInput struct {
@@ -49,6 +54,9 @@ type AttributionInput struct {
 	Controllers      []Controller
 	CanaryRoutes     []string
 	Owners           map[string]string // service -> owning team
+	OnsetAt          time.Time         // first failing sample; zero when no error series moved
+	ContenderWindow  time.Duration
+	Sources          []string // change sources actually consulted
 }
 
 // AttributionSignals feed the safety chain and the narrative.
@@ -101,6 +109,8 @@ const (
 	mechRate   = "local_rate_limit"
 	mechRetry  = "retry_policy"
 	mechCanary = "canary_rollout"
+	mechApp    = "application_change"
+	mechLatent = "latent_pool_limit"
 
 	minCandidateScore = 6
 	maxCandidates     = 5
@@ -121,6 +131,9 @@ type symptoms struct {
 	crashIDs  []string
 	healIDs   []string
 	names     []string
+	classes   []ErrorClass
+	appBoth   map[string][]string // service -> ids of 5xx without proxy flags at both reporters
+	dep       *depSignal
 }
 
 func hostOf(cluster string) string {
@@ -181,6 +194,8 @@ func (s *symptoms) name(n string) {
 
 func scan(in AttributionInput) *symptoms {
 	s := &symptoms{}
+	s.classify(in)
+	s.findDependency(in)
 	for _, m := range in.Metrics {
 		if m.Value <= 0 {
 			continue
@@ -351,6 +366,9 @@ func judge(c AttrChange, s *symptoms, in AttributionInput) judged {
 	if !in.DecisionTime.IsZero() && c.At.After(in.DecisionTime) {
 		return judged{reason: "committed after the decision time; cannot explain earlier symptoms"}
 	}
+	if c.ReadOnly {
+		return judged{reason: fmt.Sprintf("%s audit event (%s) observed state and changed nothing", c.Source, c.Verb)}
+	}
 	var hosts []string
 	for h := range s.pool {
 		hosts = append(hosts, h)
@@ -359,6 +377,9 @@ func judge(c AttrChange, s *symptoms, in AttributionInput) judged {
 	switch {
 	case strings.Contains(f, "connectionpool") || reLimit.MatchString(f):
 		if len(s.pool) == 0 {
+			if latentPool(c, s, in, d) {
+				return judged{mech: mechLatent, score: minCandidateScore}
+			}
 			return judged{reason: fmt.Sprintf("connection-pool field %s, but no overflow signal (UO, upstream_cx/rq_pending/rq_active overflow) was observed; observed: %s", c.Field, symptomList(s))}
 		}
 		ps := s.pool[c.ObjectName]
@@ -410,6 +431,9 @@ func judge(c AttrChange, s *symptoms, in AttributionInput) judged {
 			score += 2
 		}
 		return judged{mech: mechCanary, score: score}
+	}
+	if j, ok := judgeApp(c, s, in); ok {
+		return j
 	}
 	return judged{reason: fmt.Sprintf("field %s on %s/%s has no mechanism linking it to the observed signals (%s)", c.Field, c.ObjectKind, c.ObjectName, symptomList(s))}
 }
@@ -544,18 +568,29 @@ func Attribute(in AttributionInput) AttributionResult {
 		if j.mech != "" && j.score >= minCandidateScore {
 			cands = append(cands, scored{c, j, i})
 		} else if j.reason != "" {
-			rej[i] = j.reason
+			rej[i] = recencyNote(in, c) + j.reason
 		} else {
-			rej[i] = "evidence too weak to attribute"
+			rej[i] = recencyNote(in, c) + "evidence too weak to attribute"
 		}
 	}
-	sort.SliceStable(cands, func(a, b int) bool { return cands[a].j.score > cands[b].j.score })
+	sort.SliceStable(cands, func(a, b int) bool {
+		if cands[a].j.score != cands[b].j.score {
+			return cands[a].j.score > cands[b].j.score
+		}
+		return len(in.Sources) > 0 && nearer(in, cands[a].c, cands[b].c)
+	})
 	if len(cands) > maxCandidates {
 		cands = cands[:maxCandidates]
 	}
+	var rc []rankedIn
+	for _, sc := range cands {
+		rc = append(rc, rankedIn{sc.c, sc.j})
+	}
+	ranked := rankAll(in, rc, rej)
 	for _, sc := range cands {
 		cand := buildCandidate(in, sym, sc.c, sc.j, flagged, flags)
 		cand.Attribution.RuledOut = buildRuledOut(in, sc.c, rej, sym)
+		decorate(&cand.Attribution, in, sym, sc.c, ranked)
 		res.Candidates = append(res.Candidates, cand)
 	}
 	if len(res.Candidates) > 0 {
@@ -564,7 +599,16 @@ func Attribute(in AttributionInput) AttributionResult {
 		return res
 	}
 	res.Signals = baseSignals(in, sym)
+	if dep := dependencyAttribution(in, sym, rej, flags); dep != nil {
+		dep.RankedCandidates = ranked
+		res.Attribution = *dep
+		res.Signals.Unknowns = unknowns(in, sym, "")
+		return res
+	}
 	res.Attribution = abstain(in, sym, rej, flags, flagged)
+	res.Attribution.RankedCandidates = ranked
+	res.Attribution.SourcesSearched = sourcesSearched(in, ranked)
+	res.Attribution.ErrorClasses = sym.classes
 	res.Signals.Unknowns = unknowns(in, sym, "")
 	return res
 }
@@ -606,11 +650,7 @@ func abstain(in AttributionInput, sym *symptoms, rej map[int]string, flags []Inj
 		InjectionFlags:   emptyFlags(flags),
 		Evidence:         []Evidence{},
 	}
-	idx := make([]int, 0, len(rej))
-	for i := range rej {
-		idx = append(idx, i)
-	}
-	sort.Ints(idx)
+	idx := orderRej(in, rej)
 	for _, i := range idx {
 		if len(a.RuledOut) >= maxRuledOut {
 			break
@@ -645,11 +685,7 @@ func emptyFlags(f []InjectionFlag) []InjectionFlag {
 
 func buildRuledOut(in AttributionInput, chosen AttrChange, rej map[int]string, sym *symptoms) []RuledOut {
 	var out []RuledOut
-	idx := make([]int, 0, len(rej))
-	for i := range rej {
-		idx = append(idx, i)
-	}
-	sort.Ints(idx)
+	idx := orderRej(in, rej)
 	for _, i := range idx {
 		c := in.Changes[i]
 		if c.Commit != "" && c.Commit == chosen.Commit && c.Path == chosen.Path {
@@ -676,6 +712,7 @@ func buildCandidate(in AttributionInput, sym *symptoms, c AttrChange, j judged, 
 		ObjectKind: c.ObjectKind, ObjectName: c.ObjectName, Field: c.Field,
 		PreviousValue: c.Previous, CurrentValue: c.Current,
 		ChangeEvent: c.Commit, ChangeSource: c.Source, Author: c.Author, ChangedAt: c.At,
+		MergedBy: c.MergedBy, AuthorKind: ClassifyActor(c.Author, in), MergerKind: mergerKind(c, in),
 		ReasoningAdapter: "rules", Status: "proposed", InjectionFlags: emptyFlags(flags),
 	}
 	if a.ChangeEvent == "" {
@@ -708,6 +745,8 @@ func buildCandidate(in AttributionInput, sym *symptoms, c AttrChange, j judged, 
 		ids = sym.retryIDs
 	case mechCanary:
 		ids = sym.canaryIDs
+	case mechApp:
+		ids = sym.appIDs()
 	}
 	set := map[string]bool{}
 	for _, id := range ids {
@@ -818,6 +857,10 @@ func narrative(c AttrChange, j judged, sym *symptoms, sg AttributionSignals, con
 		fmt.Fprintf(&b, "Local rate limiter %s: %s moved from %s to %s and requests are being shed (RL / local_rate_limited). Shed requests are not application failures.", c.ObjectName, c.Field, c.Previous, c.Current)
 	case mechRetry:
 		fmt.Fprintf(&b, "Retry policy %s: %s moved from %s to %s and retry signals (upstream_rq_retry / URX) show amplification.", c.ObjectName, c.Field, c.Previous, c.Current)
+	case mechLatent:
+		fmt.Fprintf(&b, "Latent connection-pool limit on %s: %s was lowered from %s to %s. No overflow is visible in the evidence window, so the limit is judged by mechanism: it is a lowered limit on a called upstream and binds when concurrency reaches it (peak). Recency is not used.", c.ObjectName, c.Field, c.Previous, c.Current)
+	case mechApp:
+		fmt.Fprintf(&b, "Application-level change (%s) %s/%s %s: %s -> %s. Failing responses carry no proxy response flag and appear at both reporters, so the mesh relayed an error the service itself produced. Mechanism match, not recency.", c.Source, c.ObjectKind, c.ObjectName, c.Field, c.Previous, c.Current)
 	case mechCanary:
 		fmt.Fprintf(&b, "Failures are on the canary route (%s: %s -> %s), not on the stable service.", c.ObjectName, c.Previous, c.Current)
 	}

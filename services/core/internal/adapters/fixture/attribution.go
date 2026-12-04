@@ -13,14 +13,15 @@ import (
 
 // LogRecord is one fixture log line (compact Part I form).
 type LogRecord struct {
-	ID            string    `json:"id"`
-	Timestamp     time.Time `json:"timestamp"`
-	Service       string    `json:"service"`
-	Level         string    `json:"level"`
-	Message       string    `json:"message"`
-	TraceID       string    `json:"trace_id"`
-	ResponseFlags string    `json:"response_flags"`
-	Cluster       string    `json:"upstream_cluster"`
+	ID            string         `json:"id"`
+	Timestamp     time.Time      `json:"timestamp"`
+	Service       string         `json:"service"`
+	Level         string         `json:"level"`
+	Message       string         `json:"message"`
+	TraceID       string         `json:"trace_id"`
+	ResponseFlags string         `json:"response_flags"`
+	Cluster       string         `json:"upstream_cluster"`
+	Attributes    map[string]any `json:"attributes,omitempty"`
 }
 
 // SpanRecord is one fixture trace span.
@@ -102,17 +103,23 @@ func (s *Scenario) AttributionInput(service string, pol domain.SafetyPolicy) dom
 		in.Metrics = append(in.Metrics, domain.AttrMetric{ID: m.ID, Name: m.Name, Labels: m.Labels, Value: m.Value})
 	}
 	for _, l := range s.Logs {
-		in.Logs = append(in.Logs, domain.AttrLog{ID: l.ID, Service: l.Service, Level: l.Level, Message: l.Message, TraceID: l.TraceID, Flags: l.ResponseFlags, Cluster: l.Cluster, At: l.Timestamp})
+		in.Logs = append(in.Logs, domain.AttrLog{ID: l.ID, Service: l.Service, Level: l.Level, Message: l.Message, TraceID: l.TraceID, Flags: l.ResponseFlags, Cluster: l.Cluster, At: l.Timestamp, Attrs: attrStr(l.Attributes)})
 	}
 	for _, sp := range s.Spans {
 		in.Spans = append(in.Spans, domain.AttrSpan{ID: sp.ID, TraceID: sp.TraceID, Service: sp.Service, Kind: sp.Kind, Status: sp.Status, Attrs: attrStr(sp.Attributes)})
 	}
 	for _, r := range s.Revisions {
 		in.Changes = append(in.Changes, domain.AttrChange{
-			ID: r.ID, Source: "git", Repo: r.Repository, Path: r.Path, ObjectKind: r.ObjectKind, ObjectName: r.ObjectName,
+			ID: r.ID, Source: revSource(r), Repo: r.Repository, Path: r.Path, ObjectKind: r.ObjectKind, ObjectName: r.ObjectName,
 			Field: r.Field, Previous: r.PreviousValue, Current: r.CurrentValue, Commit: r.CommitSHA, Author: r.Author,
 			Message: r.Message, At: r.CommittedAt, MergedAt: r.MergedAt, SyncedAt: r.SyncedAt, IsEmergency: r.IsEmergency,
+			MergedBy: r.MergedBy, Verb: r.Verb, ReadOnly: readOnlyVerb(r.Verb), Unsigned: r.Unsigned,
 		})
+	}
+	if len(s.sources) > 0 {
+		in.Sources = append([]string(nil), s.sources...)
+		in.OnsetAt = s.onset
+		in.ContenderWindow = pol.ContenderWindow
 	}
 	return in
 }
@@ -138,6 +145,130 @@ type advEvent struct {
 	Cur    string    `json:"current"`
 	Msg    string    `json:"message"`
 	Emerg  bool      `json:"is_emergency"`
+
+	MergedBy    string `json:"merged_by"`
+	Signed      *bool  `json:"signed"`
+	Controller  string `json:"controller"`
+	App         string `json:"app"`
+	Event       string `json:"event"`
+	Revision    string `json:"revision"`
+	Image       string `json:"image"`
+	InitiatedBy string `json:"initiated_by"`
+	Result      string `json:"result"`
+	Provider    string `json:"provider"`
+	Flag        string `json:"flag"`
+	Actor       string `json:"actor"`
+	Verb        string `json:"verb"`
+	Resource    string `json:"resource"`
+	User        string `json:"user"`
+	UserAgent   string `json:"user_agent"`
+	Value       string `json:"value"`
+	Note        string `json:"note"`
+}
+
+// allSources are the change sources every advanced scenario is searched across.
+var allSources = []string{"git", "gitops", "k8s_audit", "feature_flag"}
+
+func readOnlyVerb(v string) bool { return v == "get" || v == "list" || v == "watch" }
+
+func capFirst(s string) string {
+	if s == "" {
+		return s
+	}
+	return strings.ToUpper(s[:1]) + s[1:]
+}
+
+// revisionOf maps one change event, whatever its source, to a Revision.
+func revisionOf(e advEvent, n int) (Revision, bool) {
+	r := Revision{Source: e.Source, CommittedAt: e.At, Message: e.Msg}
+	switch e.Source {
+	case "git":
+		dir, base := path.Split(e.Path)
+		dir = strings.Trim(dir, "/")
+		kind := kindByDir[dir]
+		if kind == "" {
+			kind = dir
+		}
+		r.ID, r.Repository, r.Path, r.ObjectKind = "EVT-"+e.SHA, e.Repo, e.Path, kind
+		r.ObjectName, r.Field = strings.TrimSuffix(base, path.Ext(base)), e.Field
+		r.PreviousValue, r.CurrentValue, r.CommitSHA, r.Author = e.Prev, e.Cur, e.SHA, e.Author
+		r.IsEmergency, r.MergedBy = e.Emerg, e.MergedBy
+		r.Unsigned = e.Signed != nil && !*e.Signed
+	case "gitops":
+		r.ID = fmt.Sprintf("EVT-gitops-%d", n)
+		r.Repository, r.Path, r.ObjectKind, r.ObjectName = e.Controller, e.Controller+"/"+e.App, "Application", e.App
+		r.Field, r.CurrentValue, r.CommitSHA = "revision", e.Revision, e.Revision
+		if e.Image != "" {
+			r.Field, r.CurrentValue = "image", e.Image
+		}
+		r.Author = e.Controller
+		if r.Author == "" {
+			r.Author = e.InitiatedBy
+		}
+		r.Message = strings.TrimSpace(e.Event + " " + e.InitiatedBy + " " + e.Result)
+	case "k8s_audit":
+		r.ID = fmt.Sprintf("EVT-k8s-%d", n)
+		kind, name, _ := strings.Cut(e.Resource, "/")
+		if k := kindByDir[strings.ToLower(kind)+"s"]; k != "" {
+			kind = k
+		} else {
+			kind = capFirst(kind)
+		}
+		r.ObjectKind, r.ObjectName, r.Field, r.PreviousValue = kind, name, e.Field, e.Prev
+		r.CurrentValue = firstOf(e.Value, e.Cur)
+		r.Author, r.Verb = e.User, e.Verb
+		r.Message = strings.TrimSpace(e.Verb + " " + e.UserAgent + " " + e.Note)
+	case "feature_flag":
+		r.ID = fmt.Sprintf("EVT-flag-%d", n)
+		r.Repository, r.ObjectKind, r.ObjectName, r.Field = e.Provider, "FeatureFlag", e.Flag, "state"
+		r.PreviousValue, r.CurrentValue, r.Author = e.Prev, e.Cur, e.Actor
+	default:
+		return r, false
+	}
+	return r, true
+}
+
+func firstOf(a, b string) string {
+	if a != "" {
+		return a
+	}
+	return b
+}
+
+// onsetOf finds the first sample at which the dominant 5xx/429 series that was flat
+// for the first half of the window starts to grow (baseline noise is ignored).
+func onsetOf(cs []domain.CounterSeries, start time.Time, step time.Duration) time.Time {
+	best, bestTotal := -1, 0.0
+	for _, c := range cs {
+		code := c.Labels["response_code"]
+		if c.Name != "istio_requests_total" || (code != "429" && (len(code) != 3 || code[0] != '5')) {
+			continue
+		}
+		first, prev, total, ups := -1, (*float64)(nil), 0.0, 0
+		for i, v := range c.Values {
+			if v == nil {
+				continue
+			}
+			if prev != nil && *v > *prev {
+				if first < 0 {
+					first = i
+				}
+				total += *v - *prev
+				ups++
+			}
+			prev = v
+		}
+		if first < 0 || first < len(c.Values)/2 || ups < (len(c.Values)-first)/2 { // sustained growth only
+			continue
+		}
+		if total > bestTotal {
+			best, bestTotal = first, total // the dominant new error series sets onset
+		}
+	}
+	if best < 0 || step <= 0 {
+		return time.Time{}
+	}
+	return start.Add(time.Duration(best) * step)
 }
 
 type otlpAttr struct {
@@ -275,10 +406,9 @@ func LoadAdvancedFile(file string, points int) (*Scenario, error) {
 				if strings.Contains(r.Body.S, "reset reason: overflow") {
 					lr.ResponseFlags = "UO"
 				}
-				for k, v := range otlpMap(r.Attrs) {
-					if k == "upstream_cluster" {
-						lr.Cluster, _ = v.(string)
-					}
+				lr.Attributes = otlpMap(r.Attrs)
+				if v, ok := lr.Attributes["upstream_cluster"].(string); ok {
+					lr.Cluster = v
 				}
 				sc.Logs = append(sc.Logs, lr)
 			}
@@ -303,22 +433,12 @@ func LoadAdvancedFile(file string, points int) (*Scenario, error) {
 			}
 		}
 	}
-	for _, e := range d.Events {
-		if e.Source != "git" || e.Field == "" {
-			continue
+	for i, e := range d.Events {
+		if r, ok := revisionOf(e, i+1); ok {
+			sc.Revisions = append(sc.Revisions, r)
 		}
-		dir, base := path.Split(e.Path)
-		dir = strings.Trim(dir, "/")
-		kind := kindByDir[dir]
-		if kind == "" {
-			kind = dir
-		}
-		sc.Revisions = append(sc.Revisions, Revision{
-			ID: "EVT-" + e.SHA, Repository: e.Repo, Path: e.Path, ObjectKind: kind,
-			ObjectName: strings.TrimSuffix(base, path.Ext(base)), Field: e.Field,
-			PreviousValue: e.Prev, CurrentValue: e.Cur, CommitSHA: e.SHA, Author: e.Author,
-			CommittedAt: e.At, Message: e.Msg, IsEmergency: e.Emerg,
-		})
 	}
+	sc.sources = append([]string(nil), allSources...)
+	sc.onset = onsetOf(sc.Counters, d.Window.Start, time.Duration(d.Window.StepSeconds)*time.Second)
 	return sc, nil
 }
