@@ -1,0 +1,26 @@
+flowchart LR
+  subgraph host[Single host: docker compose + native Go processes]
+    subgraph native[Native processes]
+      api1[api-1 :8001]
+      api2[api-2 :8002]
+      worker[worker]
+      webui[web :3000]
+    end
+    subgraph dc[docker compose]
+      nginx[nginx :8080]
+      pg[(Postgres 18 :5432)]
+      oc[otel-collector :4317 / :4318]
+      prom[(Prometheus :9090)]
+      loki[(Loki :3100)]
+      tempo[(Tempo :3200)]
+      graf[Grafana :3001]
+    end
+  end
+  gem[[Gemini API]]
+  webui --> nginx
+  nginx -->|passive health check| api1 & api2
+  api1 & api2 & worker --> pg
+  api1 & api2 & worker -->|OTLP| oc
+  oc --> prom & loki & tempo
+  prom & loki & tempo --> graf
+  worker -->|HTTPS, key pool| gem

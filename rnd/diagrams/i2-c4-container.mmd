@@ -1,0 +1,20 @@
+flowchart TB
+  user([Operator browser])
+  subgraph plat[CHA-BAGAN OPS AI]
+    web[Web UI<br/>Next.js :3000]
+    lb[nginx LB :8080<br/>health, rate limit, request id]
+    a1[API instance 1 :8001<br/>Go]
+    a2[API instance 2 :8002<br/>Go]
+    wk[Worker<br/>Go, lease leader<br/>outbox relay + approval sweep]
+    pg[(Postgres 18<br/>incidents, history, outbox, idempotency)]
+    otel[OTel Collector]
+  end
+  llm[[Gemini LLM]]
+  obs[(Prometheus / Loki / Tempo)]
+  graf[Grafana]
+  user --> web --> lb
+  lb --> a1 & a2
+  a1 & a2 --> pg
+  wk --> pg
+  wk --> llm
+  a1 & a2 & wk -->|OTLP| otel --> obs --> graf
