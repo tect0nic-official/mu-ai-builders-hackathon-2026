@@ -12,6 +12,7 @@ import (
 const (
 	EvTelemetryDegraded  = "telemetry_degraded"
 	EvTelemetryRecovered = "telemetry_recovered"
+	EvTelemetryFallback  = "telemetry_fallback"
 	PlatformEntity       = "platform"
 )
 
@@ -49,4 +50,13 @@ func (s *Service) NoteTelemetry(ctx context.Context, ok bool, detail string) (bo
 	}
 	s.tel.down = !ok
 	return true, nil
+}
+
+// RecordTelemetryFallback appends a platform history event when a live telemetry port
+// failed and the fixture adapter served that port instead.
+func (s *Service) RecordTelemetryFallback(ctx context.Context, port, reason string) error {
+	return s.d.Store.InTx(ctx, func(tx ports.Tx) error {
+		return tx.AppendHistory(domain.HistoryEvent{EntityID: PlatformEntity, Type: EvTelemetryFallback, At: s.now(), Actor: "platform", InstanceID: s.d.InstanceID,
+			Payload: map[string]any{"port": port, "reason": reason}})
+	})
 }

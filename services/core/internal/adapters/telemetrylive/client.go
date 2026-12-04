@@ -38,6 +38,7 @@ type Options struct {
 	FailureThreshold int           // consecutive failures that open the breaker, default 3
 	OpenFor          time.Duration // breaker open duration, default 15s
 	HTTP             *http.Client
+	Schema           MetricSchema // edge request counter names, used by Prometheus.Observations
 	Now              func() time.Time
 	// Name labels the adapter in resilience metrics (prometheus|loki|tempo).
 	Name string
@@ -129,15 +130,20 @@ func (c *client) get(ctx context.Context, path string, q url.Values, out any) er
 	}
 	defer rel()
 	c.o.Retry.OnRequest()
-	err = c.doGet(ctx, path, q, out)
+	err = c.doGet(ctx, path, q, out, false)
 	if errors.Is(err, ErrUnavailable) && c.allow() && ctx.Err() == nil && c.o.Retry.AllowRetry() {
-		err = c.doGet(ctx, path, q, out)
+		err = c.doGet(ctx, path, q, out, true) // a retry does not count as a second breaker failure
 	}
 	return err
 }
 
 // doGet performs one bounded GET and decodes JSON into out (nil = discard).
-func (c *client) doGet(ctx context.Context, path string, q url.Values, out any) error {
+func (c *client) doGet(ctx context.Context, path string, q url.Values, out any, retry bool) error {
+	fail := func() {
+		if !retry {
+			c.record(false)
+		}
+	}
 	if !c.allow() {
 		return fmt.Errorf("%w: circuit breaker open", ErrUnavailable)
 	}
@@ -154,7 +160,10 @@ func (c *client) doGet(ctx context.Context, path string, q url.Values, out any) 
 	req.Header.Set("Accept", "application/json")
 	resp, err := c.o.HTTP.Do(req)
 	if err != nil {
-		c.record(false)
+		fail()
+		if errors.Is(err, context.DeadlineExceeded) {
+			return fmt.Errorf("%w: timeout", ErrUnavailable)
+		}
 		return fmt.Errorf("%w: request failed", ErrUnavailable) // err text may embed the URL
 	}
 	defer func() { _ = resp.Body.Close() }()
@@ -164,7 +173,7 @@ func (c *client) doGet(ctx context.Context, path string, q url.Values, out any) 
 		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 4096))
 		return ErrNotFound
 	case resp.StatusCode >= 500 || resp.StatusCode == http.StatusTooManyRequests:
-		c.record(false)
+		fail()
 		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 4096))
 		return fmt.Errorf("%w: http %d", ErrUnavailable, resp.StatusCode)
 	case resp.StatusCode >= 400:
@@ -174,7 +183,7 @@ func (c *client) doGet(ctx context.Context, path string, q url.Values, out any) 
 	}
 	body, err := io.ReadAll(io.LimitReader(resp.Body, c.o.MaxBytes+1))
 	if err != nil {
-		c.record(false)
+		fail()
 		return fmt.Errorf("%w: read failed", ErrUnavailable)
 	}
 	if int64(len(body)) > c.o.MaxBytes {

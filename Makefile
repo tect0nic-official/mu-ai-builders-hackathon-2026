@@ -28,7 +28,7 @@ install: ## Install Node + Go deps
 	cd $(CORE) && go mod download
 
 ## ---------- infra ----------
-.PHONY: obs-demo collector-outage
+.PHONY: obs-demo collector-outage replay-live
 .PHONY: up down reset obs-up obs-down lb-up kill-api1 migrate ps logs
 up: ## Start Postgres/Redis/etc (official images only)
 	$(COMPOSE) up -d
@@ -77,6 +77,9 @@ dev: ## Run api1, api2, worker, web together (Ctrl-C stops all)
 .PHONY: seed replay fixtures-check
 seed: ## Load scenario fixture into store (SCENARIO=A)
 	cd $(CORE) && $(RUNENV) go run ./cmd/seed --scenario $(SCENARIO) --fixtures ../../fixtures/corrected
+replay-live: ## Replay SCENARIO (A..H) into the local Collector, then run it with TELEMETRY_ADAPTER=live
+	python3 -I tools/replay_otlp.py $(SCENARIO) --scrape-wait $${SCRAPE_WAIT:-20}
+	cd $(CORE) && $(RUNENV) STORE=memory TELEMETRY_ADAPTER=live go run ./cmd/seed --scenario $(SCENARIO) --fixtures ../../fixtures/corrected
 replay: ## Send scenario traces/logs to OTel Collector (SCENARIO=I)
 	python3 -I tools/replay_otlp.py $(SCENARIO) --shift-to-now
 fixtures-check: ## Verify fixtures + acceptance cases
@@ -84,6 +87,12 @@ fixtures-check: ## Verify fixtures + acceptance cases
 	python3 -I tools/check_cases.py
 
 ## ---------- quality ----------
+.PHONY: chaos chaos-k8s
+chaos: ## Chaos test (needs TEST_DATABASE_URL, migrated Postgres)
+	cd $(CORE) && go test -count=1 -v ./internal/chaos
+chaos-k8s: ## Chaos test against k3s prod (deletes pods; ssh mu-vps)
+	scripts/chaos-k8s.sh
+
 .PHONY: test test-go test-node lint lint-go lint-node typecheck fmt check
 test: test-go test-node ## All tests
 test-go: ## Go tests (race detector)

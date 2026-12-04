@@ -55,7 +55,7 @@ spec:
         - name: otel-collector
           image: otel/opentelemetry-collector-contrib:0.111.0
           args: [--config=/etc/otelcol/config.yaml]
-          ports: [{name: otlp-http, containerPort: 4318}, {name: otlp-grpc, containerPort: 4317}, {name: prom, containerPort: 8889}, {name: health, containerPort: 13133}]
+          ports: [{name: otlp-http, containerPort: 4318}, {name: otlp-grpc, containerPort: 4317}, {name: prom, containerPort: 8889}, {name: health, containerPort: 13133, hostPort: 13133}]
           env: [{name: GOMEMLIMIT, value: 90MiB}]
           readinessProbe: {httpGet: {path: /, port: health}, periodSeconds: 10}
           livenessProbe: {httpGet: {path: /, port: health}, initialDelaySeconds: 10, periodSeconds: 20}
@@ -115,7 +115,7 @@ spec:
           ports: [{name: http, containerPort: 3200}, {name: otlp-grpc, containerPort: 4317}]
           env: [{name: GOMEMLIMIT, value: 100MiB}]
           readinessProbe: {httpGet: {path: /ready, port: http}, periodSeconds: 15}
-          resources: {requests: {cpu: 30m, memory: 80Mi}, limits: {memory: 128Mi}}
+          resources: {requests: {cpu: 30m, memory: 80Mi}, limits: {memory: 256Mi}}
           volumeMounts: [{name: conf, mountPath: /etc/tempo}, {name: data, mountPath: /var/tempo}]
       volumes: [{name: conf, configMap: {name: tempo-conf}}, {name: data, emptyDir: {sizeLimit: 300Mi}}]
 ---

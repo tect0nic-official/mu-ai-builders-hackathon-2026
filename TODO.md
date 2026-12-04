@@ -36,9 +36,13 @@ Rule: depth before breadth. One scenario through the whole chain beats eight hal
 
 ## Done
 - [x] §19 patterns explicit + tested (#81)
+- [x] Live telemetry adapters in the pipeline, per-port swap + fallback (#63)
+- [x] Chaos test: worker/collector/LLM killed mid-incident, no lost or duplicated action (#61)
+- [x] Mobile: saved localhost URLs reset to production API, prod preset in Settings (#96)
 - [x] next_id no-truncate + versioned migrations on deploy (#75)
 - [x] Bounded agent loop, typed tools, trajectory, budgets, autonomy (#51)
 - [x] Ladder tiers, budget remaining, blast radius detail, reopen/recurrence (#50)
+- [x] Web UI shows budget, ladder, candidates, trajectory, autonomy, PIR, calibration, scenarios A-R (#64)
 - [x] Measured verification + scenario M hold (#49)
 - [x] README team + all diagrams + diagram explainer (#54)
 - [x] R14 correction reuse, calibration, post-incident review (#52)
