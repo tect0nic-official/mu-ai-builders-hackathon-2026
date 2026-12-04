@@ -60,6 +60,13 @@ type SLO struct {
 		Factor float64  `yaml:"factor"`
 		Action string   `yaml:"action"`
 	} `yaml:"burn_rate_ladder"`
+	// Ladder governs windows longer than the data (errata 5); Incidents governs recurrence linking.
+	LadderCfg struct {
+		LongWindowAssumption string `yaml:"long_window_assumption"` // strict|sustained|clean_prior
+	} `yaml:"ladder"`
+	IncidentsCfg struct {
+		RecurrenceWindow Duration `yaml:"recurrence_window"`
+	} `yaml:"incidents"`
 	Counters struct {
 		Step                 Duration `yaml:"step"`
 		MinCoverage          float64  `yaml:"min_coverage"`
@@ -93,6 +100,12 @@ type SLO struct {
 			SelfHeal bool   `yaml:"self_heal"`
 		} `yaml:"self_heal_controllers"`
 	} `yaml:"safety"`
+	Verification struct {
+		Window            Duration `yaml:"window"`
+		HoldMinutes       int      `yaml:"hold_minutes"`
+		UpstreamErrorMax  int64    `yaml:"upstream_error_max_events"`
+		BaselineErrorRate float64  `yaml:"sim_baseline_error_rate"`
+	} `yaml:"verification"`
 	Timezone struct {
 		Store   string `yaml:"store"`
 		Display string `yaml:"display"`
@@ -120,6 +133,10 @@ type Agent struct {
 		MaxIdenticalPlans   int `yaml:"max_identical_plans"`
 		MaxActionsPerHour   int `yaml:"max_actions_per_hour"`
 	} `yaml:"budgets"`
+	Learning struct {
+		// ConfidenceProbability is the nominal probability behind each confidence label (Brier scoring only).
+		ConfidenceProbability map[string]float64 `yaml:"confidence_probability"`
+	} `yaml:"learning"`
 	Approvals struct {
 		TimeoutMinutes int    `yaml:"timeout_minutes"`
 		OnTimeout      string `yaml:"on_timeout"`
@@ -150,6 +167,9 @@ func ParseSLO(b []byte) (*SLO, error) {
 	}
 	if s.Safety.HumanChangeHoldMinutes < 0 {
 		return nil, fmt.Errorf("slo: human_change_hold_minutes < 0")
+	}
+	if s.Verification.HoldMinutes < 0 || s.Verification.BaselineErrorRate < 0 || s.Verification.BaselineErrorRate >= 1 {
+		return nil, fmt.Errorf("slo: bad verification settings")
 	}
 	if _, err := s.ExclusionRules(); err != nil {
 		return nil, err
@@ -249,6 +269,12 @@ func (s *SLO) Service(name string) (domain.ServiceSLO, bool) {
 	return domain.ServiceSLO{Name: name, EdgePath: sv.EdgePath, MeasuredAt: sv.MeasuredAt, Objective: sv.Objective, WindowDays: sv.WindowDays, BudgetingMethod: sv.BudgetingMethod}, true
 }
 
+// VerificationPolicy is the R12 verification window, hold time and simulator baseline.
+func (s *SLO) VerificationPolicy() domain.VerificationPolicy {
+	return domain.VerificationPolicy{Window: time.Duration(s.Verification.Window), Hold: time.Duration(s.Verification.HoldMinutes) * time.Minute,
+		UpstreamErrorMax: s.Verification.UpstreamErrorMax, BaselineErrorRate: s.Verification.BaselineErrorRate}
+}
+
 func (s *SLO) SafetyPolicy() domain.SafetyPolicy {
 	p := domain.SafetyPolicy{HumanChangeHold: time.Duration(s.Safety.HumanChangeHoldMinutes) * time.Minute, EmergencyPattern: s.Safety.EmergencyPattern, ContenderWindow: time.Duration(s.Safety.ContenderWindowMinutes) * time.Minute}
 	for _, c := range s.Safety.SelfHealControllers {
@@ -266,6 +292,7 @@ func (a *Agent) RecoveryPolicy() domain.RecoveryPolicy {
 		"roll_back":                  domain.ActRollBack,
 		"quarantine":                 domain.ActQuarantine,
 		"fall_back":                  domain.ActFallBack,
+		"shed_load":                  domain.ActShedLoad,
 	}
 	p := domain.RecoveryPolicy{PerAction: map[domain.ActionKind]domain.Autonomy{}}
 	for k, v := range a.Autonomy.PerAction {
@@ -314,4 +341,20 @@ func (s *SLO) CounterSLO(service string) (domain.CounterSLOConfig, bool) {
 		cfg.LatencyTiers = append(cfg.LatencyTiers, domain.LadderTier{Tier: t.Tier, Long: time.Duration(t.Long), Short: time.Duration(t.Short), Factor: t.Factor, Action: t.Action})
 	}
 	return cfg, true
+}
+
+// LadderAssumption returns the configured long-window assumption (default sustained).
+func (s *SLO) LadderAssumption() string {
+	if m := s.LadderCfg.LongWindowAssumption; domain.ValidAssumption(m) {
+		return m
+	}
+	return domain.AssumeSustained
+}
+
+// RecurrenceWindow is how long after an incident's creation a same object+field incident links as a recurrence.
+func (s *SLO) RecurrenceWindow() time.Duration {
+	if d := time.Duration(s.IncidentsCfg.RecurrenceWindow); d > 0 {
+		return d
+	}
+	return 24 * time.Hour
 }

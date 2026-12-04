@@ -1,0 +1,16 @@
+global:
+  scrape_interval: 30s
+rule_files: [/etc/prometheus/alerts.yml]
+scrape_configs:
+  - job_name: platform-api
+    kubernetes_sd_configs: [{role: pod, namespaces: {names: [mu]}}]
+    relabel_configs:
+      - {source_labels: [__meta_kubernetes_pod_label_app], regex: "api|worker", action: keep}
+      - {source_labels: [__meta_kubernetes_pod_name], target_label: instance_id}
+      - {source_labels: [__meta_kubernetes_pod_label_app], target_label: service}
+      - {source_labels: [__meta_kubernetes_pod_label_app, __meta_kubernetes_pod_ip], regex: "api;(.+)", replacement: "$1:8080", target_label: __address__}
+      - {source_labels: [__meta_kubernetes_pod_label_app, __meta_kubernetes_pod_ip], regex: "worker;(.+)", replacement: "$1:8003", target_label: __address__}
+  - job_name: otel-collector
+    static_configs: [{ targets: ["otel-collector:8889"] }]
+  - job_name: prometheus
+    static_configs: [{ targets: ["localhost:9090"] }]

@@ -27,6 +27,7 @@ type result struct {
 }
 
 type cluster struct {
+	base        map[string]map[string]string // state the fixture ended in, before any platform action
 	cfg         map[string]map[string]string
 	mitigations map[string]map[domain.ActionKind]bool
 }
@@ -59,6 +60,13 @@ func (s *Sim) cluster(ctx context.Context, sc *ports.Scenario) *cluster {
 			c.cfg[o] = map[string]string{}
 		}
 		c.cfg[o][x.Field] = x.CurrentValue
+	}
+	c.base = map[string]map[string]string{}
+	for o, m := range c.cfg {
+		c.base[o] = map[string]string{}
+		for k, v := range m {
+			c.base[o][k] = v
+		}
 	}
 	s.clusters[sc.ID] = c
 	return c
@@ -102,7 +110,7 @@ func (s *Sim) Apply(ctx context.Context, a domain.Action, key string, dryRun boo
 		kind, name, _ := strings.Cut(obj, "/")
 		var latest []ports.Change
 		for _, ch := range sc.Changes {
-			if ch.ObjectKind != kind || ch.ObjectName != name {
+			if ch.ObjectKind != kind || ch.ObjectName != name || isRevert(ch, sc.Changes) {
 				continue
 			}
 			if len(latest) > 0 && ch.At.After(latest[0].At) {
@@ -175,3 +183,15 @@ func (s *Sim) Compensate(ctx context.Context, a domain.Action, key string) error
 }
 
 var _ ports.Remediation = (*Sim)(nil)
+
+// isRevert reports whether ch undoes an earlier change to the same field (its previous and
+// current values swap the earlier change's). A revert is never itself the change to roll back.
+func isRevert(ch ports.Change, all []ports.Change) bool {
+	for _, o := range all {
+		if o.ObjectKind == ch.ObjectKind && o.ObjectName == ch.ObjectName && o.Field == ch.Field && o.At.Before(ch.At) &&
+			o.PreviousValue == ch.CurrentValue && o.CurrentValue == ch.PreviousValue {
+			return true
+		}
+	}
+	return false
+}

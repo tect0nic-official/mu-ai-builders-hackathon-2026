@@ -66,7 +66,8 @@ func NewReasoning(env config.Env, agentAdapter string, src *fixture.Source, safe
 		return nil, err
 	}
 	cfg := reasoning.ConfigFromEnv(reasoning.Config{Adapter: agentAdapter, Provider: ContextProvider(src, safety), Policy: pol,
-		FaultsPath: filepath.Join(env.FixturesDir, "..", "agentic", "llm-faults.json")})
+		FaultsPath: filepath.Join(env.FixturesDir, "..", "agentic", "llm-faults.json"),
+		ReplayDir:  filepath.Join(env.FixturesDir, "..", "llm-recordings")})
 	return reasoning.New(cfg)
 }
 
@@ -84,7 +85,8 @@ func Build(ctx context.Context, env config.Env, service string, log *slog.Logger
 		return nil, err
 	}
 	pol := app.Policy{Services: map[string]domain.ServiceSLO{}, Rules: rules, Tiers: slo.Tiers(), Safety: slo.SafetyPolicy(), Recovery: agent.RecoveryPolicy(),
-		ApprovalTimeout: agent.ApprovalTimeout(), DefaultAutonomy: autonomy(agent.Autonomy.Default), MaxAutonomy: agent.MaxAutonomy(), Budgets: agent.AgentBudgets()}
+		LadderAssume: slo.LadderAssumption(), RecurrenceWindow: slo.RecurrenceWindow(), ApprovalTimeout: agent.ApprovalTimeout(), ConfidenceProb: agent.Learning.ConfidenceProbability, DefaultAutonomy: autonomy(agent.Autonomy.Default), MaxAutonomy: agent.MaxAutonomy(), Budgets: agent.AgentBudgets()}
+	pol.Verification = slo.VerificationPolicy()
 	if agent.Reasoning.LLM.TimeoutSeconds > 0 {
 		pol.ReasoningTimout = time.Duration(agent.Reasoning.LLM.TimeoutSeconds) * time.Second
 	}

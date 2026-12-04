@@ -61,6 +61,7 @@ func newSvc(t *testing.T, st ports.Store) (*app.Service, *sim.Sim) {
 	for n := range slo.Services {
 		pol.Services[n], _ = slo.Service(n)
 	}
+	pol.Verification = slo.VerificationPolicy()
 	src := fixture.NewSource("../../../../../fixtures/corrected")
 	sm := sim.New(src)
 	svc, err := app.New(app.Deps{Store: st, Scenarios: src, Reasoning: goodReasoning{}, Remediation: sm, Clock: wall{}, Policy: pol, InstanceID: "pg-test"})

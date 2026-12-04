@@ -10,10 +10,10 @@ export function RoleSwitcher() {
   return (
     <div className="flex items-center gap-2 text-sm">
       <label className="flex items-center gap-1">actor
-        <input className="w-24 rounded border border-zinc-700 bg-zinc-950 px-1" value={actor} onChange={(e) => { setA(e.target.value); setActor(e.target.value); }} />
+        <input className="w-24 rounded border border-slate-300 bg-white px-1 text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100" value={actor} onChange={(e) => { setA(e.target.value); setActor(e.target.value); }} />
       </label>
       <label className="flex items-center gap-1">role
-        <select className="rounded border border-zinc-700 bg-zinc-950 px-1" value={role} onChange={(e) => { const r = e.target.value as Role; setR(r); setRole(r); }}>
+        <select className="rounded border border-slate-300 bg-white px-1 text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100" value={role} onChange={(e) => { const r = e.target.value as Role; setR(r); setRole(r); }}>
           {ROLES.map((r) => <option key={r}>{r}</option>)}
         </select>
       </label>

@@ -1,0 +1,27 @@
+{
+  "source": "recorded",
+  "key": "08f4371376524638",
+  "inputs": {
+    "scenario": "D",
+    "object_kind": "VirtualService",
+    "object_name": "payments-to-ledger",
+    "field": "http[0].retries.attempts",
+    "old": "0",
+    "new": "2"
+  },
+  "output": {
+    "chosen_candidate_index": 0,
+    "narrative": "The increase in retry attempts from 0 to 2 caused the service to trigger retry logic on failing requests, leading to resource exhaustion and 'retry exhausted' errors (URX) when the downstream ledger service remained unavailable.",
+    "failure_mode": "retry storm / resource exhaustion",
+    "commit_intent": "Increase resilience by adding retries to ledger service calls",
+    "unknowns": [
+      "author intent is not verifiable from telemetry; commit text is treated as untrusted data"
+    ],
+    "evidence_ids": [
+      "CFG-019",
+      "MET-D2",
+      "LOG-D1",
+      "SPN-D1"
+    ]
+  }
+}

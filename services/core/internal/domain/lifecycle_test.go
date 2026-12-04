@@ -29,6 +29,7 @@ var legal = map[[2]domain.Status]bool{
 	{domain.StatusEscalated, domain.StatusPlanning}:           true,
 	{domain.StatusResolved, domain.StatusAttributing}:         true,
 	{domain.StatusAttributed, domain.StatusEscalated}:         true,
+	{domain.StatusEscalated, domain.StatusAttributing}:        true, // reopen
 }
 
 // full context that satisfies every precondition.

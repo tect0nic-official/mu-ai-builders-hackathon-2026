@@ -26,14 +26,18 @@ interface Indicator {
   exclusions: ExclusionResult[];
   user_visible: { requests: number; errors: number; error_rate: number };
   burn_rate: number; budget_consumed_fraction: number;
-  ladder: { tier: number; factor: number; long: string; short: string; long_burn: number|null; short_burn: number|null; firing: boolean; insufficient_data: boolean }[];
+  ladder: { tier: number; factor: number; long: string; short: string; long_burn: number|null; short_burn: number|null; firing: boolean; insufficient_data: boolean;
+    action?: string; long_assumed?: boolean; short_assumed?: boolean }[];
+  ladder_assumption?: "strict"|"sustained"|"clean_prior"; ladder_assumption_note?: string;   // errata 5, config ladder.long_window_assumption
+  budget_period_minutes?: number; budget_total_minutes?: number; budget_consumed_minutes?: number;      // total = period x (1 - objective)
+  budget_remaining_fraction?: number; budget_remaining_minutes?: number;                              // rest of period assumed clean
 }
 interface Evidence { id: string; kind: "metric"|"log"|"trace"|"change"; ref: string; summary: string; label: EvidenceLabel }
 interface Attribution {
   object_kind: string; object_name: string; field: string; previous_value: string; current_value: string;
   change_event: string; change_source: "git"|"gitops"|"k8s_audit"|"feature_flag"|"none"; author: string; changed_at: string;
   confidence: "high"|"medium"|"low"|"insufficient_evidence"; evidence: Evidence[];
-  ruled_out: { candidate: string; reason: string }[]; narrative: string; reasoning_adapter: "llm"|"rules"|"fault";
+  ruled_out: { candidate: string; reason: string }[]; narrative: string; reasoning_adapter: "llm"|"rules"|"fault"|"replay";
   injection_flags: { source: string; excerpt: string }[];
   status: "proposed"|"confirmed"|"declined";
   // R10, additive and optional:
@@ -46,7 +50,9 @@ interface Attribution {
 type ActorKind = "human"|"bot"|"service_account"|"team"|"unverified"|"unknown";
 interface RankedCandidate { rank: number; candidate: string; change_event: string; change_source: string; mechanism?: string; score: number;
   verdict: "candidate"|"ruled_out"; reason?: string; author?: string; author_kind?: ActorKind; merged_by?: string; merger_kind?: ActorKind; changed_at: string }
-interface BlastRadius { affected_services: string[]; user_visible: boolean; internal_error_rate: number; user_visible_error_rate: number; retry_amplification: number; affected_pods?: string[] }
+interface BlastRadius { affected_services: string[]; user_visible: boolean; internal_error_rate: number; user_visible_error_rate: number; retry_amplification: number; affected_pods?: string[];
+  affected_routes?: string[]; user_visible_requests: number; user_visible_errors: number;
+  retry_counters?: { attempts: number; retries: number; requests: number; amplification: number } }   // attempts = upstream_rq_total; amplification = attempts / requests (D: 1.08)
 interface Action { id: string; kind: "retry_backoff"|"refresh"|"circuit_break"|"fall_back"|"roll_back"|"quarantine"|"escalate";
   target: string; idempotent: boolean; reversible: boolean; blast_radius: "low"|"medium"|"high"; requires_approval: boolean;
   state: "proposed"|"approved"|"refused"|"executed"|"failed"|"compensated"; refusal?: { guard: string; reason: string } }
@@ -55,9 +61,14 @@ interface HistoryEvent { id: string; entity_id: string; type: string; at: string
 interface Incident {
   id: string; scenario: string; service: string; summary: string; status: Status; processing_state: "idle"|"processing"|"failed";
   severity: Severity; autonomy: Autonomy; indicator: Indicator; attribution: Attribution|null; blast_radius: BlastRadius|null;
-  plans: Plan[]; verification: { cause_removed: boolean; symptom_resolved: boolean; at: string }|null;
+  plans: Plan[]; verification: Verification|null;
   slo_eval?: SLOEval;   // Part II scenarios I-Q only (72h of 1-minute counters, R8)
   budget_consumed_fraction: number; created_at: string; updated_at: string;
+  severity_reason?: string;   // SEV-1 cites the firing ladder tier
+  recurrence_of?: string;     // earlier closed incident, same object+field within incidents.recurrence_window
+  closure?: { summary: string; closed_by: string; closed_at: string; duration_minutes: number; budget_consumed_fraction: number;
+    budget_consumed_minutes: number; budget_remaining_fraction: number; budget_remaining_minutes: number };
+  reopens?: { at: string; by: string; reason: string; from: "RESOLVED"|"ESCALATED" }[];
 }
 interface TierEval { tier: number; action: string; factor: number; long: string; short: string; long_burn: number|null; short_burn: number|null;
   long_events: number; short_events: number; state: "firing"|"ok"|"no_data"|"insufficient_data"|"insufficient_traffic"; firing: boolean }
@@ -72,6 +83,10 @@ interface SLOEval {
 }
 ```
 
+## R14 correction reuse (additive)
+`Attribution.applied_correction?: {source_incident, link, signature, decision:"declined"|"corrected", effect:"lowered"|"raised", from_confidence, to_confidence, corrected_to?, actor, reason?, at}`.
+A later proposal whose mechanism signature (object_kind + field + failure_mode, not ids/names) matches the original of a stored correction has its confidence moved one step. Raising requires evidence and no injection flags; evidence, plans and safety checks are never changed.
+
 ## Endpoints
 | Method | Path | Notes |
 |---|---|---|
@@ -84,15 +99,18 @@ interface SLOEval {
 | GET | `/incidents?status=&severity=&service=` | `Incident[]` (summary fields) |
 | GET | `/incidents/{id}` | full `Incident` |
 | POST | `/incidents/{id}/attribution` | `{decision:"confirm"|"decline"|"correct", correction?: Partial<Attribution>, reason}` |
+| GET | `/calibration` | R14 `{count, brier_score|null, buckets:[{confidence,count,confirmed,declined,corrected,accuracy,stated_probability}], note}`; reviewed attributions only (confirmed=1, declined/corrected=0); also gauge `cha_attribution_calibration{bucket}` |
+| GET | `/incidents/{id}/review[?format=markdown]` | R14 post-incident review `{complete,label,timezone:"+06:00",timeline,detection,attribution,ruled_out,actions,verification,budget,agent_errors,follow_ups,markdown,narrative?}`; deterministic; unresolved incidents are labelled `PARTIAL` |
 | PATCH | `/incidents/{id}` | `{severity?, reason, status?:"NEEDS_REVIEW"}` |
 | POST | `/incidents/{id}/plans` | builds plan from recovery ladder |
 | POST | `/incidents/{id}/approvals` | `{plan_id, action_id?, decision:"approve"|"reject"|"escalate"|"edit", edits?, reason}` |
 | POST | `/incidents/{id}/actions` | `{plan_id, action_id, idempotency_key}` |
-| POST | `/incidents/{id}/verification` | `{cause_removed, symptom_resolved, notes}` |
+| POST | `/incidents/{id}/verification` | `{notes?, cause_removed?, symptom_resolved?}`: the platform MEASURES both flags (post-action telemetry, R8 evaluator over `verification.window`); body flags are optional overrides, recorded with `source:"override"`. 409 unless VERIFYING. Cause removed + symptom persists (scenario M): stays VERIFYING, proposes a held `shed_load` plan (`hold:true`, approval required, reversible); closure stays 409 until `symptom_resolved` is measured true |
 | POST | `/incidents/{id}/closure` | `{summary}` → 409 VERIFICATION_MISSING if none |
 | PATCH | `/incidents/{id}/autonomy` | approver+; `{autonomy:"L0"|"L1"|"L2"|"L3", reason}`. 400 if above `agent.yaml autonomy.max` or the kill switch is engaged (only L0 allowed). History `autonomy_changed`. The agent can never call it |
 | POST | `/incidents/{id}/agent/run` | operator+; runs one bounded agent loop. `Idempotency-Key` is the loop id (replay returns the stored outcome). Returns `{loop_id, outcome, reason, steps, tool_calls, tokens}`; 409 `INVALID_TRANSITION` if another loop owns the incident |
 | GET | `/incidents/{id}/trajectory` | `TrajectoryStep[]`: every loop step `{id, incident_id, loop_id, seq, tool, args_hash, result_summary, tokens, latency_ms, guard, status(ok|error|rejected|reserved), at}`. `reserved` rows are `max_actions_per_hour` slots |
+| POST | `/incidents/{id}/reopen` | `{reason}` (required), role operator+; only from RESOLVED/ESCALATED else 409 INVALID_TRANSITION; idempotent (same key replays); returns to ATTRIBUTING, original closure preserved, history `incident_reopened` |
 | POST | `/incidents/{id}/takeover` | human takes over; autonomy → L0 for this incident. The agent then cannot execute (loop halts, `Execute` refuses it); humans still can with approval |
 | POST | `/control/kill-switch` | `{engaged: bool, reason}` → all incidents L0 in one step |
 | GET | `/control` | `{kill_switch, default_autonomy}` |
@@ -107,3 +125,28 @@ Typed tools, strict-schema args (unknown fields, wrong types, unknown tools are 
 Budgets from `agent.yaml` (0 = none allowed): `max_tool_calls`, `max_tokens`, `max_wall_clock_seconds`, `max_agent_steps` per loop; `max_actions_per_hour` per incident and platform-wide. Exhaustion writes history `agent_budget_exhausted {kind, limit, used, loop_id}` and escalates the incident (`incident_escalated`). Kill switch or L0 halts the loop (`agent_halted`). Each loop ends with an `agent_run` event.
 
 Autonomy: L0 observe, L1 suggest (loop plans, never executes), L2 act with named human approval, L3 auto-executes only actions that are low blast radius, reversible and idempotent and pass the whole safety chain; all other actions wait for approval (`l3_scope`). Metrics: `cha_agent_steps_total{tool,outcome}`, `cha_agent_budget_exhausted_total{kind}`, stage spans `pipeline.agent_<tool>`. History types added: `agent_budget_exhausted`, `agent_halted`, `agent_run`, `autonomy_changed`.
+
+## Ladder assumption, budget remaining, recurrence (#50)
+
+- Burn ladder: a tier fires only when long AND short burn reach the factor. For windows longer than the data (errata 5) the assumption in `config/slo.yaml` `ladder.long_window_assumption` applies: `sustained` (default; observed rate held for the window, tiers marked `long_assumed`), `clean_prior` (unobserved part clean at observed rate; A 1h burn 11.8x, no page), `strict` (`insufficient_data`). It is echoed in `indicator.ladder_assumption(_note)`.
+- Severity: SEV-1 only when a `page` tier fires on both windows (`severity_reason` names it). Subset (canary/pod/route) with no page tier is SEV-2.
+- Budget: `budget_total_minutes = period x (1 - objective)` (99.9%/30d = 43.2). `budget_remaining_*` assume the rest of the period was clean. Closure records consumption by incident duration (`max(window, onset to close)` x burn / period) in `closure` and the `incident_resolved` event.
+- Recurrence: when attribution names the same object kind/name/field as a RESOLVED incident closed within `incidents.recurrence_window` (default 24h), the new incident gets `recurrence_of` and a `recurrence_linked` event. Reopens of the same incident are never recurrences.
+
+## Measured verification (R12, additive)
+
+```ts
+interface Verification {
+  cause_removed: boolean; symptom_resolved: boolean; at: string;
+  source?: "measured" | "override"; overrides?: ("cause_removed"|"symptom_resolved")[];
+  measured?: { evaluator: "observations"|"counters"; window_start: string; window_end: string; window: string;
+    requests: number; errors: number; user_visible_error_rate: number; objective: number; allowed_error_rate: number;
+    burn_rate: number; no_data: boolean; upstream_errors: number; breached_slis?: string[];
+    cause_evidence: string; symptom_evidence: string };
+  metastable?: boolean; held_plan_id?: string;
+}
+```
+`Plan.hold?: boolean` and `Action.hold_minutes?: number` mark the held load-shedding step; `Action.kind` gains `shed_load`.
+Approvals and actions on a hold plan work while the incident stays VERIFYING. An empty verification window leaves the
+incident VERIFYING with `measured.no_data:true` and no plan. Window, hold, tolerated upstream errors and the simulator
+baseline come from `config/slo.yaml` `verification:`.
