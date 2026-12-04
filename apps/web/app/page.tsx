@@ -9,7 +9,7 @@ import { useMutation, usePoll } from "@/lib/hooks";
 import { CATEGORIES, FILTER_KEY, SCENARIO_GROUPS, STATUS_FILTERS, matchesFilter, type StatusFilter } from "@/lib/scenarios";
 import type { Control, Health, Incident, Readyz, ServiceSLIs, SloState } from "@/lib/types";
 import { BudgetBars, Ring, ringTone, StatusDonut } from "@/components/Charts";
-import { Icon } from "@/components/Icon";
+import { Arrow, Icon } from "@/components/Icon";
 import { OpsLinks, OPS_URLS, useResolvedHref } from "@/components/OpsLinks";
 import { ServicesTable, SkeletonRows } from "@/components/ServicesTable";
 import { Badge, Body, Btn, Card, ConsoleHeader, Empty, ErrorBox, PageHeader, Scroll, Stats, TabPanel, Tabs, dim, inputCls, linkCls, pct, pillBtn, sevTone, statusTone } from "@/components/ui";
@@ -96,7 +96,7 @@ export default function Dashboard() {
           </div>
           <section aria-label={t("sec.errorBudget")} className="grid divide-y divide-slate-200 rounded-md border border-slate-200 bg-white dark:divide-slate-800 dark:border-slate-800 dark:bg-slate-900 lg:grid-cols-[1.1fr_1.3fr_1fr] lg:divide-x lg:divide-y-0">
             <div className="min-w-0 p-4">
-              <div className="mb-2 flex items-center justify-between"><h3 className="text-xs font-semibold">{t("ov.serviceSli")}</h3><button type="button" onClick={() => setTab("services")} className={`text-xs ${linkCls}`}>{t("ov.viewAll")} →</button></div>
+              <div className="mb-2 flex items-center justify-between"><h3 className="text-xs font-semibold">{t("ov.serviceSli")}</h3><button type="button" onClick={() => setTab("services")} className={`text-xs ${linkCls}`}>{t("ov.viewAll")} <Arrow /></button></div>
               {!svcData && !svc.error && <SkeletonRows rows={4} cols={3} />}
               {svcData && services.length === 0 && <Empty>{t("ov.noServices")}</Empty>}
               <ul className="space-y-2">
