@@ -46,7 +46,7 @@ func ContextProvider(src *fixture.Source, safety domain.SafetyPolicy) rules.Cont
 func ReasoningStatus(a reasoning.Adapter) func() app.ReasoningStatus {
 	return func() app.ReasoningStatus {
 		st := a.Status()
-		out := app.ReasoningStatus{Adapter: st.Adapter, BreakerCode: st.BreakerCode, Degraded: st.Degraded, Fallbacks: st.Fallbacks, LastRejection: st.LastRejection, Providers: map[string]int{}}
+		out := app.ReasoningStatus{Adapter: st.Adapter, BreakerCode: st.BreakerCode, Degraded: st.Degraded, Fallbacks: st.Fallbacks, LastRejection: st.LastRejection, Disagreements: st.Disagreements, LastDisagreement: st.LastDisagreement, Providers: map[string]int{}}
 		for _, p := range st.Providers {
 			out.Providers[p.Name] = p.BreakerCode
 		}

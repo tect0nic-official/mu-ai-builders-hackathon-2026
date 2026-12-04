@@ -248,15 +248,17 @@ func (t *Tracker) Plan(incident, hash string, p Policy) *Rejection {
 
 // Status is exported for metrics (cha_llm_breaker_state, cha_reasoning_degraded).
 type Status struct {
-	Adapter       string
-	Breaker       string // closed | open | half_open
-	BreakerCode   int    // 0 closed, 1 open, 2 half_open
-	Degraded      bool
-	LastRejection string
-	Calls         int64
-	Fallbacks     int64
-	Active        string           // provider that served the last success
-	Providers     []ProviderStatus // llm adapter only
+	Adapter          string
+	Breaker          string // closed | open | half_open
+	BreakerCode      int    // 0 closed, 1 open, 2 half_open
+	Degraded         bool
+	LastRejection    string
+	Calls            int64
+	Fallbacks        int64
+	Disagreements    int64 // model chose a non-top candidate; deterministic choice kept
+	LastDisagreement string
+	Active           string           // provider that served the last success
+	Providers        []ProviderStatus // llm adapter only
 }
 
 type ProviderStatus struct {

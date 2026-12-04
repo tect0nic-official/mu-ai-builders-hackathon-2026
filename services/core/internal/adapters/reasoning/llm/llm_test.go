@@ -342,3 +342,29 @@ func TestAllKeysFailToNextProviderThenRules(t *testing.T) {
 		t.Fatalf("want key index in the note: %s", at.Narrative)
 	}
 }
+
+func TestModelDisagreementKeepsDeterministicTop(t *testing.T) {
+	s0 := newSrv(t, func(w http.ResponseWriter, _ int) { reply(t, w, good) })
+	a0, req := setup(t, []llm.Provider{{Name: "p", BaseURL: s0.URL, Model: "m"}}, nil)
+	base, _ := a0.Attribute(context.Background(), req)
+	if base.Confidence != domain.ConfHigh || a0.Status().Disagreements != 0 {
+		t.Fatalf("index 0 must stay high: %+v", base)
+	}
+	s1 := newSrv(t, func(w http.ResponseWriter, _ int) {
+		reply(t, w, `{"chosen_candidate_index":1,"narrative":"other field looks likelier"}`)
+	})
+	a1, req := setup(t, []llm.Provider{{Name: "p", BaseURL: s1.URL, Model: "m"}}, nil)
+	at, err := a1.Attribute(context.Background(), req)
+	if err != nil || at.ReasoningAdapter != "llm" {
+		t.Fatalf("%v %+v", err, at)
+	}
+	if at.ObjectKind != base.ObjectKind || at.ObjectName != base.ObjectName || at.Field != base.Field || at.CurrentValue != base.CurrentValue {
+		t.Fatalf("deterministic cause must win: %+v vs %+v", at, base)
+	}
+	if at.Confidence != domain.ConfMedium || !strings.Contains(at.Narrative, "model_disagreement") {
+		t.Fatalf("%+v", at)
+	}
+	if st := a1.Status(); st.Disagreements != 1 || !strings.Contains(st.LastDisagreement, "other field looks likelier") {
+		t.Fatalf("%+v", st)
+	}
+}

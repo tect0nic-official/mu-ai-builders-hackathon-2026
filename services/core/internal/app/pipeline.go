@@ -272,6 +272,11 @@ func (s *Service) Attribute(ctx context.Context, id string) error {
 					return err
 				}
 			}
+			if after.Disagreements > before.Disagreements {
+				if err := s.hist(tx, id, "model_disagreement", "platform", map[string]any{"adapter": after.Adapter, "detail": after.LastDisagreement, "kept": out.ObjectKind + "/" + out.ObjectName + "." + out.Field}); err != nil {
+					return err
+				}
+			}
 			if len(out.InjectionFlags) > 0 {
 				p["injection_flags"] = len(out.InjectionFlags)
 			}
