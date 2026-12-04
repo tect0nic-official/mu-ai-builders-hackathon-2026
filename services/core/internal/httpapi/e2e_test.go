@@ -56,6 +56,11 @@ func (noCause) Attribute(context.Context, ports.AttributionRequest) (domain.Attr
 
 func newEnv(t *testing.T, r ports.Reasoning) *env {
 	t.Helper()
+	return newEnvFx(t, r, "../../../../fixtures/corrected")
+}
+
+func newEnvFx(t *testing.T, r ports.Reasoning, fxDir string) *env {
+	t.Helper()
 	t.Setenv("REASONING_ADAPTER", "rules")
 	slo, err := config.LoadSLO("../../config/slo.yaml")
 	if err != nil {
@@ -74,11 +79,11 @@ func newEnv(t *testing.T, r ports.Reasoning) *env {
 	clk := &fakeClock{t: time.Date(2026, 12, 4, 10, 0, 0, 0, time.UTC)}
 	store := memstore.New(clk)
 	m := telemetry.NewMetrics("api-t")
-	src := fixture.NewSource("../../../../fixtures/corrected")
+	src := fixture.NewSource(fxDir)
 	sm := sim.New(src)
 	var rstat func() app.ReasoningStatus
 	if r == nil {
-		ra, err := bootstrap.NewReasoning(config.Env{ConfigDir: "../../config", FixturesDir: "../../../../fixtures/corrected"}, "rules", src, slo.SafetyPolicy())
+		ra, err := bootstrap.NewReasoning(config.Env{ConfigDir: "../../config", FixturesDir: fxDir}, "rules", src, slo.SafetyPolicy())
 		if err != nil {
 			t.Fatal(err)
 		}
