@@ -75,6 +75,7 @@ type Output struct {
 	Note                 string   `json:"note"`
 	ChosenCandidateIndex *int     `json:"chosen_candidate_index"`
 	Narrative            string   `json:"narrative"`
+	AdminSummary         string   `json:"admin_summary"`
 	Unknowns             []string `json:"unknowns"`
 	FailureMode          string   `json:"failure_mode"`
 	CommitIntent         string   `json:"commit_intent"`

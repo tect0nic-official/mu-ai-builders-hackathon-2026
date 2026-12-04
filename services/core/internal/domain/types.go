@@ -155,6 +155,7 @@ type Attribution struct {
 	Evidence         []Evidence      `json:"evidence"`
 	RuledOut         []RuledOut      `json:"ruled_out"`
 	Narrative        string          `json:"narrative"`
+	AdminSummary     string          `json:"admin_summary,omitempty"` // plain-language impact+cause+action for a non-expert admin
 	ReasoningAdapter string          `json:"reasoning_adapter"`
 	InjectionFlags   []InjectionFlag `json:"injection_flags"`
 	Status           string          `json:"status"`
