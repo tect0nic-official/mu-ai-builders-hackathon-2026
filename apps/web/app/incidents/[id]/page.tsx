@@ -10,6 +10,7 @@ import { BlastCard, HistoryCard, VerificationCard } from "@/components/Lifecycle
 import { PlansPanel } from "@/components/PlansPanel";
 import { RoleSwitcher } from "@/components/RoleSwitcher";
 import { Stepper } from "@/components/Stepper";
+import { ThemeToggle } from "@/components/ThemeToggle";
 import { Badge, ErrorBox, sevTone, statusTone } from "@/components/ui";
 
 export default function IncidentPage({ params }: { params: Promise<{ id: string }> }) {
@@ -20,19 +21,19 @@ export default function IncidentPage({ params }: { params: Promise<{ id: string 
   const refresh = () => { void inc.refresh(); void hist.refresh(); };
   return (
     <main className="mx-auto max-w-6xl space-y-3 p-3">
-      <div className="flex items-center justify-between"><Link href="/" className="text-sm text-sky-400">← Dashboard</Link><RoleSwitcher /></div>
-      {inc.error && <div className="rounded border border-amber-700 bg-amber-950 p-2 text-sm text-amber-200">DEGRADED: {inc.error.body.message}{i ? " — showing last known data" : ""}</div>}
+      <div className="flex items-center justify-between gap-2"><Link href="/" className="text-sm text-blue-700 dark:text-sky-400">← Dashboard</Link><div className="flex items-center gap-2"><RoleSwitcher /><ThemeToggle /></div></div>
+      {inc.error && <div className="rounded border border-amber-300 bg-amber-100 p-2 text-sm text-amber-900 dark:border-amber-700 dark:bg-amber-950 dark:text-amber-200">DEGRADED: {inc.error.body.message}{i ? " — showing last known data" : ""}</div>}
       <ErrorBox error={inc.error} />
-      {!i && <p className="text-zinc-400">{inc.loaded ? "Incident not loaded." : "Loading…"}</p>}
+      {!i && <p className="text-slate-600 dark:text-slate-400">{inc.loaded ? "Incident not loaded." : "Loading…"}</p>}
       {i && (
         <>
-          <header className="space-y-2 rounded border border-zinc-800 bg-zinc-900 p-3">
+          <header className="space-y-2 rounded border border-slate-200 bg-white p-3 dark:border-slate-800 dark:bg-slate-900">
             <h1 className="text-lg font-semibold">{i.service}: {i.summary}</h1>
             <div className="flex flex-wrap gap-2 text-sm">
               <Badge tone={statusTone(i.status)}>{i.status}</Badge><Badge tone={sevTone(i.severity)}>{i.severity}</Badge>
               <Badge tone={i.autonomy === "L0" ? "red" : "gray"}>autonomy {i.autonomy}</Badge>
               <Badge tone={i.processing_state === "failed" ? "red" : i.processing_state === "processing" ? "amber" : "gray"}>{i.processing_state}</Badge>
-              <span className="text-zinc-500"><code>{i.id}</code> · scenario {i.scenario}</span>
+              <span className="text-slate-500 dark:text-slate-400"><code>{i.id}</code> · scenario {i.scenario}</span>
             </div>
             <Stepper status={i.status} />
           </header>

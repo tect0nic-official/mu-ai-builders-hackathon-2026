@@ -5,9 +5,12 @@ import {
   DEFAULT_ACTOR,
   DEFAULT_BASE_URL,
   DEFAULT_ROLE,
+  DEFAULT_THEME,
   isRole,
+  isTheme,
   normalizeBaseUrl,
-  SETTINGS_STORAGE_KEY
+  SETTINGS_STORAGE_KEY,
+  type ThemeMode
 } from "../utils/config";
 
 export type RouteName = "dashboard" | "incident" | "links" | "settings";
@@ -16,17 +19,20 @@ interface StoredSettings {
   apiBaseUrl?: unknown;
   actor?: unknown;
   role?: unknown;
+  theme?: unknown;
 }
 
 interface AppState {
   apiBaseUrl: string;
   actor: string;
   role: Role;
+  theme: ThemeMode;
   hydrated: boolean;
   route: RouteName;
   incidentId: string | null;
   loadSettings: () => Promise<void>;
   saveSettings: (settings: { apiBaseUrl: string; actor: string; role: Role }) => Promise<void>;
+  setTheme: (theme: ThemeMode) => Promise<void>;
   navigate: (route: Exclude<RouteName, "incident">) => void;
   openIncident: (id: string) => void;
   goBack: () => void;
@@ -37,10 +43,26 @@ function cleanActor(value: string): string {
   return trimmed.length > 0 ? trimmed : DEFAULT_ACTOR;
 }
 
-export const useAppStore = create<AppState>((set) => ({
+interface PersistedSettings {
+  apiBaseUrl: string;
+  actor: string;
+  role: Role;
+  theme: ThemeMode;
+}
+
+async function persist(settings: PersistedSettings): Promise<void> {
+  try {
+    await AsyncStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify(settings));
+  } catch {
+    // The in-memory setting still applies for this session.
+  }
+}
+
+export const useAppStore = create<AppState>((set, get) => ({
   apiBaseUrl: DEFAULT_BASE_URL,
   actor: DEFAULT_ACTOR,
   role: DEFAULT_ROLE,
+  theme: DEFAULT_THEME,
   hydrated: false,
   route: "dashboard",
   incidentId: null,
@@ -52,7 +74,8 @@ export const useAppStore = create<AppState>((set) => ({
         set({
           apiBaseUrl: typeof parsed.apiBaseUrl === "string" ? normalizeBaseUrl(parsed.apiBaseUrl) : DEFAULT_BASE_URL,
           actor: typeof parsed.actor === "string" ? cleanActor(parsed.actor) : DEFAULT_ACTOR,
-          role: isRole(parsed.role) ? parsed.role : DEFAULT_ROLE
+          role: isRole(parsed.role) ? parsed.role : DEFAULT_ROLE,
+          theme: isTheme(parsed.theme) ? parsed.theme : DEFAULT_THEME
         });
       }
     } catch {
@@ -65,14 +88,16 @@ export const useAppStore = create<AppState>((set) => ({
     const next = {
       apiBaseUrl: normalizeBaseUrl(settings.apiBaseUrl),
       actor: cleanActor(settings.actor),
-      role: settings.role
+      role: settings.role,
+      theme: get().theme
     };
     set(next);
-    try {
-      await AsyncStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify(next));
-    } catch {
-      // The in-memory setting still applies for this session.
-    }
+    await persist(next);
+  },
+  setTheme: async (theme) => {
+    set({ theme });
+    const state = get();
+    await persist({ apiBaseUrl: state.apiBaseUrl, actor: state.actor, role: state.role, theme });
   },
   navigate: (route) => set({ route, incidentId: null }),
   openIncident: (id) => set({ route: "incident", incidentId: id }),

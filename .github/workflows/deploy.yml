@@ -34,6 +34,7 @@ jobs:
         env:
           SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
           INPUT_TAG: ${{ inputs.image_tag }}
+          OVERLAY: ${{ vars.K8S_OVERLAY || 'vps-full' }}
         run: |
           # metadata-action `type=sha` tags images sha-<7 chars>
           TAG="${INPUT_TAG:-sha-${SHA:0:7}}"
@@ -42,7 +43,7 @@ jobs:
             ${IMAGE_PREFIX}/core=${IMAGE_PREFIX}/core:$TAG \
             ${IMAGE_PREFIX}/web=${IMAGE_PREFIX}/web:$TAG
           cd -
-          kustomize build --load-restrictor LoadRestrictionsNone infra/k8s/overlays/vps > rendered.yaml
+          kustomize build --load-restrictor LoadRestrictionsNone infra/k8s/overlays/${OVERLAY} > rendered.yaml
       - uses: appleboy/scp-action@v0.1.7
         with:
           host: ${{ secrets.VPS_HOST }}

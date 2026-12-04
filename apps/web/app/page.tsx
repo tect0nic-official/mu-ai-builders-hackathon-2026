@@ -7,6 +7,7 @@ import { useMutation, usePoll } from "@/lib/hooks";
 import type { Control, Incident, Readyz } from "@/lib/types";
 import { OpsLinks } from "@/components/OpsLinks";
 import { RoleSwitcher } from "@/components/RoleSwitcher";
+import { ThemeToggle } from "@/components/ThemeToggle";
 import { Badge, Btn, Card, ErrorBox, inputCls, pct, sevTone, statusTone } from "@/components/ui";
 
 const SCENARIOS = ["A", "B", "C", "D", "E", "F", "G", "H"];
@@ -26,19 +27,19 @@ export default function Dashboard() {
   const engaged = ctl.data?.kill_switch ?? false;
   return (
     <main className="mx-auto max-w-6xl space-y-3 p-3">
-      <div className="flex items-center justify-between"><h1 className="text-lg font-semibold">CHA-BAGAN OPS AI</h1><RoleSwitcher /></div>
+      <div className="flex items-center justify-between gap-2"><h1 className="text-lg font-semibold">CHA-BAGAN OPS AI</h1><div className="flex items-center gap-2"><RoleSwitcher /><ThemeToggle /></div></div>
       {degraded && (
-        <div role="alert" className="rounded border border-amber-600 bg-amber-950 p-2 text-sm text-amber-200">
+        <div role="alert" className="rounded border border-amber-300 bg-amber-100 p-2 text-sm text-amber-900 dark:border-amber-700 dark:bg-amber-950 dark:text-amber-200">
           <b>DEGRADED mode:</b> {ready.error ? `API unreachable (${ready.error.body.message}) — showing last known data.` : down.map(([k, v]) => `${k}=${v}`).join(", ")}
         </div>
       )}
-      {engaged && <div role="alert" className="rounded border border-red-600 bg-red-950 p-2 text-sm text-red-200"><b>KILL SWITCH ENGAGED</b> — all incidents at L0 (human only).</div>}
+      {engaged && <div role="alert" className="rounded border border-red-300 bg-red-50 p-2 text-sm text-red-800 dark:border-red-600 dark:bg-red-950 dark:text-red-200"><b>KILL SWITCH ENGAGED</b> — all incidents at L0 (human only).</div>}
       <OpsLinks />
       <div className="grid gap-3 md:grid-cols-2">
         <Card title="Dependencies">
           <ul className="flex flex-wrap gap-2 text-sm">
             {Object.entries(ready.data?.dependencies ?? {}).map(([k, v]) => <li key={k}>{k} <Badge tone={v === "up" ? "green" : v === "down" ? "red" : "amber"}>{v}</Badge></li>)}
-            {ready.data && <li className="text-zinc-500">instance {ready.data.instance_id}</li>}
+            {ready.data && <li className="text-slate-500 dark:text-slate-400">instance {ready.data.instance_id}</li>}
           </ul>
         </Card>
         <Card title="Kill switch (admin)" right={<Badge tone={engaged ? "red" : "green"}>{engaged ? "engaged" : "off"}</Badge>}>
@@ -57,16 +58,16 @@ export default function Dashboard() {
         <ErrorBox error={inc.error} />
         <table className="w-full text-sm">
           <caption className="sr-only">Incidents</caption>
-          <thead><tr className="text-left text-zinc-400"><th scope="col">ID</th><th scope="col">Status</th><th scope="col">Severity</th><th scope="col">Service</th><th scope="col">Burn</th><th scope="col">Budget</th></tr></thead>
+          <thead><tr className="text-left text-slate-600 dark:text-slate-400"><th scope="col">ID</th><th scope="col">Status</th><th scope="col">Severity</th><th scope="col">Service</th><th scope="col">Burn</th><th scope="col">Budget</th></tr></thead>
           <tbody>
             {(inc.data ?? []).map((i) => (
-              <tr key={i.id} className="border-t border-zinc-800">
-                <th scope="row" className="text-left font-normal"><Link className="text-sky-400 underline" href={`/incidents/${encodeURIComponent(i.id)}`}>{i.id}</Link></th>
+              <tr key={i.id} className="border-t border-slate-200 dark:border-slate-800">
+                <th scope="row" className="text-left font-normal"><Link className="text-blue-700 underline dark:text-sky-400" href={`/incidents/${encodeURIComponent(i.id)}`}>{i.id}</Link></th>
                 <td><Badge tone={statusTone(i.status)}>{i.status}</Badge></td><td><Badge tone={sevTone(i.severity)}>{i.severity}</Badge></td>
                 <td>{i.service}</td><td>{i.indicator.burn_rate.toFixed(1)}x</td><td>{pct(i.budget_consumed_fraction, 0)}</td>
               </tr>
             ))}
-            {inc.loaded && (inc.data ?? []).length === 0 && <tr><td colSpan={6} className="text-zinc-400">No incidents.</td></tr>}
+            {inc.loaded && (inc.data ?? []).length === 0 && <tr><td colSpan={6} className="text-slate-600 dark:text-slate-400">No incidents.</td></tr>}
           </tbody>
         </table>
       </Card>

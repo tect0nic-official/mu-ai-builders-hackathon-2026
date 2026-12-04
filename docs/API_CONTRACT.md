@@ -72,6 +72,10 @@ interface SLOEval {
 }
 ```
 
+## R14 correction reuse (additive)
+`Attribution.applied_correction?: {source_incident, link, signature, decision:"declined"|"corrected", effect:"lowered"|"raised", from_confidence, to_confidence, corrected_to?, actor, reason?, at}`.
+A later proposal whose mechanism signature (object_kind + field + failure_mode, not ids/names) matches the original of a stored correction has its confidence moved one step. Raising requires evidence and no injection flags; evidence, plans and safety checks are never changed.
+
 ## Endpoints
 | Method | Path | Notes |
 |---|---|---|
@@ -84,6 +88,8 @@ interface SLOEval {
 | GET | `/incidents?status=&severity=&service=` | `Incident[]` (summary fields) |
 | GET | `/incidents/{id}` | full `Incident` |
 | POST | `/incidents/{id}/attribution` | `{decision:"confirm"|"decline"|"correct", correction?: Partial<Attribution>, reason}` |
+| GET | `/calibration` | R14 `{count, brier_score|null, buckets:[{confidence,count,confirmed,declined,corrected,accuracy,stated_probability}], note}`; reviewed attributions only (confirmed=1, declined/corrected=0); also gauge `cha_attribution_calibration{bucket}` |
+| GET | `/incidents/{id}/review[?format=markdown]` | R14 post-incident review `{complete,label,timezone:"+06:00",timeline,detection,attribution,ruled_out,actions,verification,budget,agent_errors,follow_ups,markdown,narrative?}`; deterministic; unresolved incidents are labelled `PARTIAL` |
 | PATCH | `/incidents/{id}` | `{severity?, reason, status?:"NEEDS_REVIEW"}` |
 | POST | `/incidents/{id}/plans` | builds plan from recovery ladder |
 | POST | `/incidents/{id}/approvals` | `{plan_id, action_id?, decision:"approve"|"reject"|"escalate"|"edit", edits?, reason}` |

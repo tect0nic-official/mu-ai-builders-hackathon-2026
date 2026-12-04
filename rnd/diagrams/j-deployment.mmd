@@ -1,26 +1,21 @@
 flowchart LR
-  subgraph host[Single host: docker compose + native Go processes]
-    subgraph native[Native processes]
-      api1[api-1 :8001]
-      api2[api-2 :8002]
-      worker[worker]
-      webui[web :3000]
-    end
-    subgraph dc[docker compose]
-      nginx[nginx :8080]
-      pg[(Postgres 18 :5432)]
-      oc[otel-collector :4317 / :4318]
-      prom[(Prometheus :9090)]
-      loki[(Loki :3100)]
-      tempo[(Tempo :3200)]
-      graf[Grafana :3001]
-    end
+  dev[Merge PR to main] --> ci[GitHub Actions: CI tests]
+  ci --> img[images.yml: build and push]
+  img --> ghcr[(GHCR images, tag sha-xxxxxxx)]
+  ci --> dep[deploy.yml: kustomize render with SHA, scp, ssh kubectl apply]
+  dep --> ro{rollout status 180s}
+  ro -->|fail| undo[rollout undo, job fails]
+  ro -->|ok| prune[prune pods and old images]
+  subgraph vps[VPS: k3s, namespace mu]
+    edge[edge nginx :8080 / :80]
+    api[api x2]
+    worker[worker x1]
+    web[web x1]
+    pg[(postgres StatefulSet)]
   end
-  gem[[Gemini API]]
-  webui --> nginx
-  nginx -->|passive health check| api1 & api2
-  api1 & api2 & worker --> pg
-  api1 & api2 & worker -->|OTLP| oc
-  oc --> prom & loki & tempo
-  prom & loki & tempo --> graf
-  worker -->|HTTPS, key pool| gem
+  dep --> vps
+  ghcr -. image pull .-> vps
+  edge --> api
+  edge --> web
+  api & worker --> pg
+  api -->|HTTPS key pool| gem[[Gemini API]]

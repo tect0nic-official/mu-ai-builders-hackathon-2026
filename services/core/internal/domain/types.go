@@ -151,6 +151,8 @@ type Attribution struct {
 	UpstreamDependency string            `json:"upstream_dependency,omitempty"`
 	MeshExonerated     bool              `json:"mesh_exonerated,omitempty"`
 	Exonerated         []RuledOut        `json:"exonerated,omitempty"`
+	// R14: a prior operator correction applied to this proposal (confidence only; never evidence or safety).
+	AppliedCorrection *AppliedCorrection `json:"applied_correction,omitempty"`
 }
 
 // RankedCandidate is one scored (or explicitly ruled-out) cause.

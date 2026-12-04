@@ -5,7 +5,7 @@ import { api, paths } from "../api/client";
 import { usePoll, useMutation } from "../api/hooks";
 import { useAppStore } from "../store/use-app-store";
 import type { Control, Incident, Replayable } from "../types";
-import { colors, spacing, typography, type Tone } from "../theme";
+import { spacing, typography, useThemeColors, useThemedStyles, type ColorTokens, type Tone } from "../theme";
 import { SCENARIOS, POLL_INTERVAL_MS } from "../utils/config";
 import { depTone, fmtTime, hostLabel, num, pct, sevTone, statusTone } from "../utils/format";
 import {
@@ -20,12 +20,12 @@ import {
   ScreenTitle
 } from "../components/ui";
 
-const SEVERITY_COLOR: Record<string, string> = {
+const SEVERITY_COLOR = (colors: ColorTokens): Record<string, string> => ({
   "SEV-1": colors.red,
-  "SEV-2": colors.amber,
-  "SEV-3": colors.accent,
+  "SEV-2": colors.orange,
+  "SEV-3": colors.amber,
   UNATTRIBUTED: colors.gray
-};
+});
 
 function roleTone(role: string): Tone {
   if (role === "admin") return "violet";
@@ -35,6 +35,9 @@ function roleTone(role: string): Tone {
 }
 
 export function DashboardScreen() {
+  const colors = useThemeColors();
+  const styles = useThemedStyles(createStyles);
+  const severityColor = SEVERITY_COLOR(colors);
   const apiBaseUrl = useAppStore((state) => state.apiBaseUrl);
   const role = useAppStore((state) => state.role);
   const openIncident = useAppStore((state) => state.openIncident);
@@ -269,7 +272,7 @@ export function DashboardScreen() {
                 onPress={() => openIncident(incident.id)}
                 style={({ pressed }) => [
                   styles.incidentCard,
-                  { borderLeftColor: SEVERITY_COLOR[incident.severity] ?? colors.gray },
+                  { borderLeftColor: severityColor[incident.severity] ?? colors.gray },
                   pressed && styles.incidentPressed
                 ]}
               >
@@ -313,7 +316,8 @@ export function DashboardScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (colors: ColorTokens) =>
+  StyleSheet.create({
   live: { flexDirection: "row", alignItems: "center", gap: 4 },
   liveText: { fontSize: typography.fontSize.xs, fontWeight: "700" },
   depRow: { flexDirection: "row", flexWrap: "wrap", gap: spacing.md },

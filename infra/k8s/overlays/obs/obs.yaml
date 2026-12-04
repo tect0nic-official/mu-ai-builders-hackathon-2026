@@ -19,6 +19,7 @@ kind: Deployment
 metadata: {name: prometheus}
 spec:
   replicas: 1
+  strategy: {type: Recreate}
   selector: {matchLabels: {app: prometheus}}
   template:
     metadata: {labels: {app: prometheus}}
@@ -27,11 +28,11 @@ spec:
       containers:
         - name: prometheus
           image: prom/prometheus:v2.54.1
-          args: [--config.file=/etc/prometheus/prometheus.yml, --storage.tsdb.retention.time=3d, --storage.tsdb.retention.size=512MB]
-          ports: [{containerPort: 9090}]
-          resources: {requests: {cpu: 50m, memory: 96Mi}, limits: {memory: 192Mi}}
-          volumeMounts: [{name: conf, mountPath: /etc/prometheus}]
-      volumes: [{name: conf, configMap: {name: prom-conf}}]
+          args: [--config.file=/etc/prometheus/prometheus.yml, --storage.tsdb.path=/prometheus, --storage.tsdb.retention.time=24h, --storage.tsdb.retention.size=300MB]
+          ports: [{containerPort: 9090, hostPort: 9090}]
+          resources: {requests: {cpu: 50m, memory: 96Mi}, limits: {memory: 160Mi}}
+          volumeMounts: [{name: conf, mountPath: /etc/prometheus}, {name: data, mountPath: /prometheus}]
+      volumes: [{name: conf, configMap: {name: prom-conf}}, {name: data, emptyDir: {sizeLimit: 400Mi}}]
 ---
 apiVersion: v1
 kind: Service
@@ -42,9 +43,95 @@ spec:
 ---
 apiVersion: apps/v1
 kind: Deployment
+metadata: {name: otel-collector}
+spec:
+  replicas: 1
+  strategy: {type: Recreate}
+  selector: {matchLabels: {app: otel-collector}}
+  template:
+    metadata: {labels: {app: otel-collector}}
+    spec:
+      containers:
+        - name: otel-collector
+          image: otel/opentelemetry-collector-contrib:0.111.0
+          args: [--config=/etc/otelcol/config.yaml]
+          ports: [{name: otlp-http, containerPort: 4318}, {name: otlp-grpc, containerPort: 4317}, {name: prom, containerPort: 8889}, {name: health, containerPort: 13133}]
+          env: [{name: GOMEMLIMIT, value: 90MiB}]
+          readinessProbe: {httpGet: {path: /, port: health}, periodSeconds: 10}
+          livenessProbe: {httpGet: {path: /, port: health}, initialDelaySeconds: 10, periodSeconds: 20}
+          resources: {requests: {cpu: 30m, memory: 64Mi}, limits: {memory: 112Mi}}
+          volumeMounts: [{name: conf, mountPath: /etc/otelcol}]
+      volumes: [{name: conf, configMap: {name: otel-conf}}]
+---
+apiVersion: v1
+kind: Service
+metadata: {name: otel-collector}
+spec:
+  selector: {app: otel-collector}
+  ports: [{name: otlp-http, port: 4318}, {name: otlp-grpc, port: 4317}, {name: prom, port: 8889}]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: loki}
+spec:
+  replicas: 1
+  strategy: {type: Recreate}
+  selector: {matchLabels: {app: loki}}
+  template:
+    metadata: {labels: {app: loki}}
+    spec:
+      containers:
+        - name: loki
+          image: grafana/loki:3.2.0
+          args: [-config.file=/etc/loki/loki.yaml]
+          ports: [{name: http, containerPort: 3100}]
+          env: [{name: GOMEMLIMIT, value: 100MiB}]
+          readinessProbe: {httpGet: {path: /ready, port: http}, periodSeconds: 15}
+          resources: {requests: {cpu: 30m, memory: 80Mi}, limits: {memory: 128Mi}}
+          volumeMounts: [{name: conf, mountPath: /etc/loki}, {name: data, mountPath: /loki}]
+      volumes: [{name: conf, configMap: {name: loki-conf}}, {name: data, emptyDir: {sizeLimit: 300Mi}}]
+---
+apiVersion: v1
+kind: Service
+metadata: {name: loki}
+spec:
+  selector: {app: loki}
+  ports: [{port: 3100}]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: tempo}
+spec:
+  replicas: 1
+  strategy: {type: Recreate}
+  selector: {matchLabels: {app: tempo}}
+  template:
+    metadata: {labels: {app: tempo}}
+    spec:
+      containers:
+        - name: tempo
+          image: grafana/tempo:2.6.0
+          args: [-config.file=/etc/tempo/tempo.yaml]
+          ports: [{name: http, containerPort: 3200}, {name: otlp-grpc, containerPort: 4317}]
+          env: [{name: GOMEMLIMIT, value: 100MiB}]
+          readinessProbe: {httpGet: {path: /ready, port: http}, periodSeconds: 15}
+          resources: {requests: {cpu: 30m, memory: 80Mi}, limits: {memory: 128Mi}}
+          volumeMounts: [{name: conf, mountPath: /etc/tempo}, {name: data, mountPath: /var/tempo}]
+      volumes: [{name: conf, configMap: {name: tempo-conf}}, {name: data, emptyDir: {sizeLimit: 300Mi}}]
+---
+apiVersion: v1
+kind: Service
+metadata: {name: tempo}
+spec:
+  selector: {app: tempo}
+  ports: [{name: http, port: 3200}, {name: otlp-grpc, port: 4317}]
+---
+apiVersion: apps/v1
+kind: Deployment
 metadata: {name: grafana}
 spec:
   replicas: 1
+  strategy: {type: Recreate}
   selector: {matchLabels: {app: grafana}}
   template:
     metadata: {labels: {app: grafana}}
@@ -55,10 +142,25 @@ spec:
           ports: [{containerPort: 3001, hostPort: 3001}]
           env:
             - {name: GF_SERVER_HTTP_PORT, value: "3001"}
-            - {name: GF_AUTH_ANONYMOUS_ENABLED, value: "false"}
+            - {name: GF_AUTH_ANONYMOUS_ENABLED, value: "true"}
+            - {name: GF_AUTH_ANONYMOUS_ORG_ROLE, value: Viewer}
+            - {name: GF_AUTH_DISABLE_LOGIN_FORM, value: "false"}
+            - {name: GF_ANALYTICS_REPORTING_ENABLED, value: "false"}
+            - {name: GOMEMLIMIT, value: 120MiB}
             - name: GF_SECURITY_ADMIN_PASSWORD
               valueFrom: {secretKeyRef: {name: mu-env, key: GF_ADMIN_PASSWORD}}
-          resources: {requests: {cpu: 30m, memory: 96Mi}, limits: {memory: 192Mi}}
+          readinessProbe: {httpGet: {path: /api/health, port: 3001}, periodSeconds: 15}
+          resources: {requests: {cpu: 30m, memory: 96Mi}, limits: {memory: 160Mi}}
+          volumeMounts:
+            - {name: ds, mountPath: /etc/grafana/provisioning/datasources}
+            - {name: prov, mountPath: /etc/grafana/provisioning/dashboards}
+            - {name: dash, mountPath: /var/lib/grafana/dashboards}
+            - {name: data, mountPath: /var/lib/grafana}
+      volumes:
+        - {name: ds, configMap: {name: grafana-ds}}
+        - {name: prov, configMap: {name: grafana-prov}}
+        - {name: dash, configMap: {name: grafana-dash}}
+        - {name: data, emptyDir: {sizeLimit: 100Mi}}
 ---
 apiVersion: v1
 kind: Service

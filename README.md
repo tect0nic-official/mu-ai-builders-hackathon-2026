@@ -82,15 +82,15 @@ Evidence labels: implemented (code + tests), simulated (against simulated cluste
 | R4 recovery ladder / plan | `domain/recovery.go`, `POST /incidents/{id}/plans` | implemented |
 | R5 safe remediation, approval, idempotent execute | `domain/safety.go`, `adapters/remediation/sim` | implemented (simulated cluster) |
 | R6 verification and human closure | `domain/lifecycle.go`, `app/lifecycle.go` | implemented |
-| R7 OTel collection | `infra/observability`, `tools/replay_otlp.py`; fixture adapters feed the pipeline | partial (replay to Collector; live query adapters not wired) |
-| R8 multi-method budgeting | `budgeting_method` in config; occurrences only | partial |
+| R7 OTel collection | `infra/observability`, `tools/replay_otlp.py`, `adapters/telemetrylive` (Prometheus/Loki/Tempo, `TELEMETRY_ADAPTER=live`), fixture adapters by default | implemented (live adapters with degraded mode; fixtures remain the default) |
+| R8 multi-method budgeting | `budgeting_method` (`occurrences` or `timeslices`) in config, `domain/slo_counters.go` | implemented (calculation; occurrences is the default) |
 | R9 evidence queries | fixture-backed ports | partial |
 | R10 correlation | via attribution | implemented (fixtures) |
 | R11 Git PR remediation | not present (simulated cluster only) | proposed |
 | R12 cause vs symptom verification | verification body has both flags | partial |
 | R13 platform self-telemetry | `internal/telemetry` spans per stage | partial |
 | R14 learning/calibration | not present | proposed |
-| R15/R16 bounded agent, guardrails | `adapters/reasoning/guard`, `domain/injection.go`, kill switch | implemented |
+| R15/R16 bounded agent, guardrails | `adapters/reasoning/guard`, `domain/injection.go`, `domain/safety.go` (kill switch, autonomy clamp) | implemented (guardrails and kill switch covered by tests; no chaos harness) |
 | R17 two instances + LB, failover | `infra/nginx`, shared Postgres, idempotency | implemented + measured (kill api-1, LB fails over, replay applied once) |
 
 ## AI approach
@@ -112,9 +112,9 @@ Acceptance cases from the organizer pack are mapped to scenarios A-H, Q in `tool
 
 ## Known limitations
 
-- Telemetry adapters are fixture-backed; Prometheus/Loki/Tempo are not queried as live adapters.
+- Telemetry defaults to fixtures; live Prometheus/Loki/Tempo adapters exist (`TELEMETRY_ADAPTER=live`) but the demo and acceptance tests run on fixtures.
 - Remediation executes against a simulated cluster; there is no Git pull-request adapter.
-- Only the occurrences budgeting method is implemented; R14 calibration is not built.
+- Occurrences is the default budgeting method (timeslices is supported in the SLO calculation); R11 Git PR remediation and R14 calibration are not built.
 - The role switcher is demo identity, not real authentication.
 - Scenarios beyond A-H, Q are not all exercised; kill-switch and agent budgets are covered by tests, not a chaos harness.
 - Gemini free-tier rate limits are handled by the key pool but can still degrade to rules.
@@ -123,6 +123,98 @@ Acceptance cases from the organizer pack are mapped to scenarios A-H, Q in `tool
 
 Fixtures, replay/check tools and baseline stack come from the organizers' pack (LotifurShabbir/pset_final); see `resources/pset/`. Open-source libraries per `go.mod` and `package.json`. Architecture and code written by the team.
 
+## Diagrams
+
+Each diagram is explained (what it shows, how to read it, a 30-second script, judge Q&A, code path) in [rnd/08-diagrams-explained.md](rnd/08-diagrams-explained.md). Sources: [rnd/diagrams/](rnd/diagrams/).
+
+### Problem & scope
+
+![Use case: who (viewer, operator, approver, admin, agent) can do what.](rnd/png/a-usecase.png)
+
+*Use case: who (viewer, operator, approver, admin, agent) can do what. Look at: Actors on the left, use cases in the middle; note the agent never approves or closes.*
+
+![Organizer figure: the five stages of the incident loop.](docs/figures/five-stages.png)
+
+*Organizer figure: the five stages of the incident loop. Look at: Follow the stages left to right and map them to our pipeline.*
+
+![Telemetry path (organizer fig 8)](docs/figures/fig8.png)
+
+*Telemetry path. Look at: load generator to OTel Collector to Prometheus/Loki/Tempo, query ports, then correlation in the domain core; join failure is a reported gap.*
+
+![Ports and adapters (organizer fig 9)](docs/figures/fig9.png)
+
+*Ports and adapters. Look at: the domain core in the centre, driven ports on the right, swappable adapters beyond them.*
+
+![Remediation safety chain (organizer fig 10)](docs/figures/fig10.png)
+
+*Remediation safety chain. Look at: the guard chain on top, then revert, approval, sync check, verification; red boxes are refusal and compensation paths.*
+
+![Bounded agent (organizer fig 11)](docs/figures/fig11.png)
+
+*Bounded agent. Look at: untrusted input, observe-plan-act loop, input/tool/output/budget guardrails, human checkpoint; budget breach escalates, never auto-approves.*
+
+### Architecture
+
+![C4 context.](rnd/png/i1-c4-context.png)
+
+*C4 context. Look at: Our system in the middle, operators and external systems around it.*
+
+![C4 container.](rnd/png/i2-c4-container.png)
+
+*C4 container. Look at: Web, two API instances, worker, Postgres, nginx, observability and LLM.*
+
+![Hexagonal layout.](rnd/png/l-hexagonal.png)
+
+*Hexagonal layout. Look at: The stdlib-only domain core in the centre; adapters on the outside, arrows point inward.*
+
+![8-stage pipeline.](rnd/png/h-pipeline.png)
+
+*8-stage pipeline. Look at: Collect to Learn with R-numbers per stage and where the chain can stop.*
+
+### Flows
+
+![Scenario A sequence.](rnd/png/c-seq-scenario-a.png)
+
+*Scenario A sequence. Look at: Detect (14.2%, 142x burn), attribute commit a41f9c2, plan, approve, execute, verify.*
+
+![Replay and failover.](rnd/png/d-seq-replay-failover.png)
+
+*Replay and failover. Look at: Kill api-1; the LB serves from api-2 and the replayed request is applied once.*
+
+![LLM sequence.](rnd/png/e-seq-llm.png)
+
+*LLM sequence. Look at: LLM output is validated; any failure falls back to rules.*
+
+![Safety chain.](rnd/png/g-safety-chain.png)
+
+*Safety chain. Look at: Each guard in order; the first refusal stops execution and is recorded.*
+
+![SLI data flow.](rnd/png/k-sli-dataflow.png)
+
+*SLI data flow. Look at: Raw requests, exclusions removed, user-visible SLI, burn.*
+
+### Data & state
+
+![Postgres ER diagram.](rnd/png/b-er.png)
+
+*Postgres ER diagram. Look at: Incidents, plans, history, outbox, idempotency, leases.*
+
+![Incident lifecycle.](rnd/png/f-state-lifecycle.png)
+
+*Incident lifecycle. Look at: States and allowed transitions; only a human resolves.*
+
+### Delivery
+
+![Deployment.](rnd/png/j-deployment.png)
+
+*Deployment. Look at: Merge, CI, GHCR SHA images, deploy job, k3s namespace mu, auto-undo on failed rollout.*
+
+## Deployment
+
+Merge to `main` runs CI, then builds images tagged with the commit SHA and pushes them to GHCR. The deploy job renders the kustomize manifests with that SHA, applies them to the VPS k3s cluster (namespace `mu`) and waits for rollout (180 s). A failed rollout triggers `kubectl rollout undo` and fails the job; a successful one prunes old pods and images. Details and one-time setup: [docs/DEPLOY.md](docs/DEPLOY.md).
+
 ## Team
 
-Team: _TBD_. Frozen commit hash: `_TBD at freeze (Sat 2026-12-05 08:00 BST)_`.
+Team: **tect0nic**
+
+Frozen commit hash: recorded at code freeze, Sat 2026-12-05 08:00 BST (see Releases/tag `freeze`)

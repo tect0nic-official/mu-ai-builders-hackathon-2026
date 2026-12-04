@@ -3,11 +3,13 @@ import { Alert, Linking, Pressable, StyleSheet, Text, View } from "react-native"
 import { ExternalLink, Link2, Server } from "lucide-react-native";
 import { Badge, Card, Mono, ScreenScroll, ScreenTitle } from "../components/ui";
 import { useAppStore } from "../store/use-app-store";
-import { colors, spacing, typography } from "../theme";
+import { spacing, typography, useThemeColors, useThemedStyles, type ColorTokens } from "../theme";
 import { buildLinkGroups, deriveHosts } from "../utils/links";
 import { GITHUB_REPO_URL } from "../utils/config";
 
 export function LinksScreen() {
+  const colors = useThemeColors();
+  const styles = useThemedStyles(createStyles);
   const apiBaseUrl = useAppStore((state) => state.apiBaseUrl);
   const groups = buildLinkGroups(apiBaseUrl);
   const hosts = deriveHosts(apiBaseUrl);
@@ -83,7 +85,8 @@ export function LinksScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (colors: ColorTokens) =>
+  StyleSheet.create({
   environment: { gap: 2 },
   envLabel: { color: colors.textMuted, fontSize: typography.fontSize.xs, fontWeight: "700", letterSpacing: 0.5 },
   envValue: { color: colors.textPrimary, fontSize: typography.fontSize.sm, marginBottom: 4 },

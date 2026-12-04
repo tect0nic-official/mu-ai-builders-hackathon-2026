@@ -3,6 +3,7 @@ kind: Deployment
 metadata:
   name: edge
 spec:
+  strategy: {type: Recreate}
   replicas: 1
   selector:
     matchLabels: {app: edge}
