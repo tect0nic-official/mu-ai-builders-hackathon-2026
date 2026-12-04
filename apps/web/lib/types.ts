@@ -12,6 +12,7 @@ export interface Indicator {
   exclusions: ExclusionResult[];
   user_visible: { requests: number; errors: number; error_rate: number };
   burn_rate: number; budget_consumed_fraction: number;
+  flap?: { low: number; high: number; low_source: string; cycles: number; revert_intervals_s: number[]; interval_source: string; backoff_growing: boolean; controller?: string; contenders?: string[]; note: string };
   ladder: LadderTier[];
   ladder_assumption?: "strict" | "sustained" | "clean_prior"; ladder_assumption_note?: string;
   budget_period_minutes?: number; budget_total_minutes?: number; budget_consumed_minutes?: number;

@@ -92,19 +92,21 @@ type LadderResult struct {
 }
 
 type Indicator struct {
-	Service        string            `json:"service"`
-	MeasuredAt     string            `json:"measured_at"`
-	Objective      float64           `json:"objective"`
-	WindowStart    time.Time         `json:"window_start"`
-	WindowEnd      time.Time         `json:"window_end"`
-	RawRequests    int64             `json:"raw_requests"`
-	RawErrors      int64             `json:"raw_errors"`
-	RawErrorRate   float64           `json:"raw_error_rate"`
-	Exclusions     []ExclusionResult `json:"exclusions"`
-	UserVisible    UserVisible       `json:"user_visible"`
-	BurnRate       float64           `json:"burn_rate"`
-	BudgetConsumed float64           `json:"budget_consumed_fraction"`
-	Ladder         []LadderResult    `json:"ladder"`
+	Service      string            `json:"service"`
+	MeasuredAt   string            `json:"measured_at"`
+	Objective    float64           `json:"objective"`
+	WindowStart  time.Time         `json:"window_start"`
+	WindowEnd    time.Time         `json:"window_end"`
+	RawRequests  int64             `json:"raw_requests"`
+	RawErrors    int64             `json:"raw_errors"`
+	RawErrorRate float64           `json:"raw_error_rate"`
+	Exclusions   []ExclusionResult `json:"exclusions"`
+	UserVisible  UserVisible       `json:"user_visible"`
+	BurnRate     float64           `json:"burn_rate"`
+	// Flap is set when a self-healing controller and an out-of-band fix contend for one object.
+	Flap           *Flap          `json:"flap,omitempty"`
+	BudgetConsumed float64        `json:"budget_consumed_fraction"`
+	Ladder         []LadderResult `json:"ladder"`
 	// LadderAssumption names how windows longer than the data were treated (errata 5).
 	LadderAssumption     string  `json:"ladder_assumption,omitempty"`
 	LadderAssumptionNote string  `json:"ladder_assumption_note,omitempty"`

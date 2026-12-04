@@ -35,6 +35,7 @@ Rule: depth before breadth. One scenario through the whole chain beats eight hal
 - Fixtures + OTel + LLM/agent + README → @owner-4
 
 ## Done
+- [x] Scenario G: flap 0.7%↔14% with growing self-heal backoff, contention evidence, escalates (#126)
 - [x] Web actions work on plain HTTP (idempotency key fallback), CORS allows PUT /slo (#123)
 - [x] Cloud-style architecture + request-flow diagrams with tech icons (#121)
 - [x] Android APK built on merge to main + GitHub Release (#79)
