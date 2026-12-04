@@ -1046,3 +1046,54 @@ func (s *Service) Reopen(ctx context.Context, a Actor, key, id string, req Reope
 		return 200, normalize(inc), nil
 	})
 }
+
+// ResolveFromIssue resolves an incident whose auto-filed GitHub issue was closed. The close is an
+// authenticated (signed webhook) human decision made outside the console, so the verification
+// gate of Close is not applied and the edge is recorded explicitly in history. Only off-path or
+// late-stage statuses resolve; an already RESOLVED incident is a no-op success.
+func (s *Service) ResolveFromIssue(ctx context.Context, incidentID, actor, note, key string) (Result, error) {
+	a := Actor{Name: "github:" + actor, Role: "operator"}
+	m, err := s.begin(ctx, a, incidentID, "github_issue_close", key, map[string]string{"actor": actor, "note": note}, map[string]string{})
+	if err != nil {
+		return Result{}, err
+	}
+	return s.mutate(ctx, m, func(tx ports.Tx) (int, any, error) {
+		inc, err := tx.Incident(incidentID)
+		if err != nil {
+			return 0, nil, err
+		}
+		switch inc.Status {
+		case domain.StatusResolved:
+			return 200, normalize(inc), nil
+		case domain.StatusNeedsReview, domain.StatusEscalated, domain.StatusVerifying, domain.StatusAwaitingApproval:
+		default:
+			return 0, nil, wrap(inc, &domain.InvalidTransitionError{From: inc.Status, To: domain.StatusResolved})
+		}
+		from := inc.Status
+		inc.Status = domain.StatusResolved
+		now := s.now()
+		dur := inc.Indicator.WindowEnd.Sub(inc.Indicator.WindowStart)
+		if d := now.Sub(inc.CreatedAt); d > dur {
+			dur = d
+		}
+		summary := note
+		if summary == "" {
+			summary = "resolved via GitHub issue close by " + actor
+		}
+		cons, consMin, rem, remMin := domain.ClosureBudget(inc.Indicator.BurnRate, inc.Indicator.Objective, s.budgetPeriod(), dur)
+		inc.Closure = &domain.Closure{Summary: summary, ClosedBy: a.Name, ClosedAt: now, DurationMinutes: dur.Minutes(),
+			BudgetConsumedFraction: cons, BudgetConsumedMinutes: consMin, BudgetRemainingFraction: rem, BudgetRemainingMinutes: remMin}
+		s.d.Instrument.Burn(incidentID, inc.Service, 0)
+		if err := s.hist(tx, incidentID, domain.EvIncidentResolved, a.Name, map[string]any{"summary": summary, "source": "github_issue_close", "from_status": string(from),
+			"duration_minutes": dur.Minutes(), "budget_consumed_fraction": cons, "budget_consumed_minutes": consMin, "budget_remaining_fraction": rem, "budget_remaining_minutes": remMin}); err != nil {
+			return 0, nil, err
+		}
+		if err := tx.Enqueue(ports.OutboxMessage{Aggregate: incidentID, Topic: TopicResolved, Payload: marshalJSON(map[string]string{"incident_id": incidentID})}); err != nil {
+			return 0, nil, err
+		}
+		if err := tx.SaveIncident(normalize(inc)); err != nil {
+			return 0, nil, err
+		}
+		return 200, normalize(inc), nil
+	})
+}
