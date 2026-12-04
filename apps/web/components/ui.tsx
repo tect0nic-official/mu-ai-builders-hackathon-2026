@@ -11,14 +11,15 @@ const TONES: Record<string, string> = {
   gray: "border-slate-300 bg-slate-100 text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300",
   purple: "border-violet-200 bg-violet-50 text-violet-700 dark:border-violet-800 dark:bg-violet-950/60 dark:text-violet-300",
 };
-export function Badge({ tone = "gray", children, title }: { tone?: keyof typeof TONES; children: ReactNode; title?: string }) {
+export type Tone = keyof typeof TONES;
+export function Badge({ tone = "gray", children, title }: { tone?: Tone; children: ReactNode; title?: string }) {
   return <span title={title} className={`inline-block rounded border px-1.5 py-0.5 text-xs font-medium ${TONES[tone]}`}>{children}</span>;
 }
 
 export function Card({ title, children, right }: { title: string; children: ReactNode; right?: ReactNode }) {
   return (
     <section className="rounded border border-slate-200 bg-white p-3 dark:border-slate-800 dark:bg-slate-900">
-      <div className="mb-2 flex items-center justify-between"><h2 className="text-sm font-semibold uppercase tracking-wide text-slate-600 dark:text-slate-400">{title}</h2>{right}</div>
+      <div className="mb-2 flex flex-wrap items-center justify-between gap-2"><h2 className="text-sm font-semibold uppercase tracking-wide text-slate-600 dark:text-slate-400">{title}</h2>{right}</div>
       {children}
     </section>
   );
@@ -34,7 +35,7 @@ export function Btn({ pending, tone = "gray", ...p }: React.ButtonHTMLAttributes
   return <button {...p} disabled={p.disabled || pending} aria-busy={pending} className={`rounded px-2.5 py-1 text-sm disabled:cursor-not-allowed disabled:opacity-50 ${c}`}>{pending ? "…" : p.children}</button>;
 }
 
-const KIND_TONE: Record<string, keyof typeof TONES> = { APPROVAL_MISSING: "amber", INVALID_TRANSITION: "purple", RECENT_HUMAN_CHANGE: "blue", VERIFICATION_MISSING: "red" };
+const KIND_TONE: Record<string, keyof typeof TONES> = { APPROVAL_MISSING: "amber", INVALID_TRANSITION: "purple", RECENT_HUMAN_CHANGE: "blue", VERIFICATION_MISSING: "red", FORBIDDEN: "orange", VALIDATION_FAILED: "amber", IDEMPOTENCY_MISMATCH: "purple" };
 
 /** Error banner; always rendered container so aria-live announces new errors. */
 export function ErrorBox({ error }: { error: ApiError | null }) {
@@ -60,6 +61,16 @@ const df = new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Dhaka", dateStyle:
 export function fmt(iso: string): string {
   const d = new Date(iso);
   return isNaN(d.getTime()) ? iso : df.format(d) + " +06";
+}
+export const num = (x: number | null | undefined, d = 2) => (x == null ? "n/a" : x.toFixed(d));
+export const dim = "text-slate-600 dark:text-slate-400";
+/** Long id/hash shortened with the full value in a tooltip. */
+export function Hash({ v, n = 12 }: { v: string; n?: number }) {
+  return <code title={v} className="break-all">{v.length > n ? `${v.slice(0, n)}…` : v}</code>;
+}
+/** Table container that scrolls inside the card instead of overflowing the page. */
+export function Scroll({ children }: { children: ReactNode }) {
+  return <div className="overflow-x-auto">{children}</div>;
 }
 export const pct = (x: number | null | undefined, d = 2) => (x == null ? "n/a" : (x * 100).toFixed(d) + "%");
 
