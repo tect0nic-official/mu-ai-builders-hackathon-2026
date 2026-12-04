@@ -328,6 +328,9 @@ func normalize(i domain.Incident) domain.Incident {
 		if a.InjectionFlags == nil {
 			a.InjectionFlags = []domain.InjectionFlag{}
 		}
+		if a.AdminSummary == "" { // never empty: the model may be down or omit it
+			a.AdminSummary = domain.ComposeAdminSummary(&i)
+		}
 	}
 	if b := i.BlastRadius; b != nil && b.AffectedServices == nil {
 		b.AffectedServices = []string{}
