@@ -7,7 +7,6 @@ resources:
   - web.yaml
   - api.yaml
   - core.yaml
-  - engine.yaml
   - ingress.yaml
   - networkpolicy.yaml
 # secret.example.yaml intentionally excluded.

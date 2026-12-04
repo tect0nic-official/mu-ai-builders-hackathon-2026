@@ -23,7 +23,6 @@ jobs:
           - { name: web, dockerfile: apps/web/Dockerfile }
           - { name: api, dockerfile: services/api/Dockerfile }
           - { name: core, dockerfile: services/core/Dockerfile }
-          - { name: engine, dockerfile: services/engine/Dockerfile }
     steps:
       - uses: actions/checkout@v5
       - uses: docker/setup-qemu-action@v3
