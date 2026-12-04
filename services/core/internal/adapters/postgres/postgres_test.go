@@ -3,6 +3,7 @@ package postgres_test
 import (
 	"context"
 	"fmt"
+	neturl "net/url"
 	"os"
 	"sync"
 	"testing"
@@ -221,7 +222,13 @@ func TestOptimisticLockConflict(t *testing.T) {
 
 func TestHistoryIsAppendOnlyForAppRole(t *testing.T) {
 	_, url := open(t)
-	c, err := pgx.Connect(context.Background(), url)
+	// always connect as the non-owner app role (migration 0001), whichever role TEST_DATABASE_URL uses
+	u, err := neturl.Parse(url)
+	if err != nil {
+		t.Fatal(err)
+	}
+	u.User = neturl.UserPassword("app_user", "change_me")
+	c, err := pgx.Connect(context.Background(), u.String())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -340,4 +347,38 @@ func TestNextIDNoTruncateAfter999(t *testing.T) {
 		}
 	}
 	_, _ = conn.Exec(ctx, `DELETE FROM id_counters WHERE prefix=$1`, prefix)
+}
+
+// slo_eval (Part II counter evaluation) must survive a save/load round trip and a later re-save.
+func TestSLOEvalRoundTrips(t *testing.T) {
+	st, _ := open(t)
+	svc, _ := newSvc(t, st)
+	ctx := context.Background()
+	run, err := svc.RunScenario(ctx, app.Actor{Name: "op", Role: "operator"}, fmt.Sprintf("se-%d", time.Now().UnixNano()), "B")
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := field(t, run, "id")
+	ev := &domain.SLOEval{Method: "occurrences", Objective: 0.999, Points: 4320, Alerts: []domain.SLOAlert{{Kind: "latency", Key: "/v1/x"}}, EvidenceGaps: []string{"traces: none"}}
+	if err := st.InTx(ctx, func(tx ports.Tx) error {
+		i, err := tx.Incident(id)
+		if err != nil {
+			return err
+		}
+		i.SLOEval = ev
+		return tx.SaveIncident(i)
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.InTx(ctx, func(tx ports.Tx) error { // a later writer that does not touch SLOEval keeps it
+		i, _ := tx.Incident(id)
+		i.Summary = "later"
+		return tx.SaveIncident(i)
+	}); err != nil {
+		t.Fatal(err)
+	}
+	got, err := st.Incident(ctx, id)
+	if err != nil || got.SLOEval == nil || got.SLOEval.Points != 4320 || len(got.SLOEval.Alerts) != 1 || got.SLOEval.Alerts[0].Key != "/v1/x" {
+		t.Fatalf("slo_eval lost: %+v %v", got.SLOEval, err)
+	}
 }

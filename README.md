@@ -4,6 +4,12 @@ SLO-driven incident operations for a payments platform. It measures an honest us
 
 ## Architecture
 
+![Architecture](docs/diagrams/architecture.png)
+
+![Request flow](docs/diagrams/request-flow.png)
+
+**Numbered flow** (architecture diagram badges): 1 operator opens Web or Mobile, HTTPS to the edge; 2 nginx routes UI to web and API to the 2 API pods; 3 fixtures and change events read by adapters; 4 telemetry replayed as OTLP to the collector; 5 domain pipeline (SLI, ladder, blast radius, attribute, plan, safety gate); 6 Gemini explains and proposes, falling back to recorded replay then rules; 7 incident, history and idempotency written synchronously to Postgres; 8 approved action queued in the outbox in the same transaction; 9 worker claims it (SKIP LOCKED), executes and verifies; 10 OTLP lands in Prometheus/Loki/Tempo and Grafana queries them. Source: `docs/diagrams/gen_architecture.py`.
+
 Hexagonal (ports and adapters): a stdlib-only domain core (SLI math, exclusions, attribution, safety chain, lifecycle) with adapters swapped by configuration. Details, C4 diagrams, pipeline and lifecycle: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). Section 19 patterns with code and test pointers: [docs/ARCHITECTURE-PATTERNS.md](docs/ARCHITECTURE-PATTERNS.md). ADRs: [docs/adr/](docs/adr/). API: [docs/API_CONTRACT.md](docs/API_CONTRACT.md). Demo script: [docs/DEMO.md](docs/DEMO.md).
 
 ## Stack
@@ -78,6 +84,8 @@ METRICS_ADAPTER=live LOGS_ADAPTER=fixture TRACES_ADAPTER=fixture GRAFANA_URL=htt
 - Limits: `replay-live` is local-only. The Collector OTLP port is bound to 127.0.0.1 in compose and is not exposed on the VPS; to replay against the k8s obs overlay use `kubectl -n mu port-forward svc/otel-collector 4318:4318` and `SCRAPE_WAIT=35` (Prometheus scrapes every 30s there). Replay posts counters as `0` then the totals, so original per-minute offsets are not preserved (sustained windows still match). Fixture trace ids such as `tr-a01` are not valid OTLP ids, so Part I traces are not replayed and live trace evidence appears only for real ids; Part II scenarios replay traces and logs with `make replay`.
 
 ## Demo roles
+
+Page-by-page UI explanation for presenters: [docs/UI-GUIDE.md](docs/UI-GUIDE.md).
 
 The UI role switcher sets `X-Role` (`viewer`, `operator`, `approver`, `admin`) and `X-Actor`. Viewers read; operators run and plan; approvers approve; admin flips the kill switch. The agent is never an approver: it cannot approve, close, or raise its own autonomy.
 

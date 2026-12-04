@@ -338,57 +338,61 @@ func TestSagaReplayIdempotent(t *testing.T) {
 // Same incident, adapter swapped by config: both reach VERIFYING with the cause measurably removed;
 // gitpr additionally leaves a merged field-level PR and the reverted value in the repository.
 func TestAdapterSwapSimVsGitpr(t *testing.T) {
-	s := newEnv(t, nil)
-	sid := s.attributed("D")
-	execRollback(s, sid)
-	sv := s.expect(s.do("POST", "/incidents/"+sid+"/verification", "operator", s.key(), map[string]any{}), 200, "")
+	forEachStore(t, func(t *testing.T) {
+		s := newEnv(t, nil)
+		sid := s.attributed("D")
+		execRollback(s, sid)
+		sv := s.expect(s.do("POST", "/incidents/"+sid+"/verification", "operator", s.key(), map[string]any{}), 200, "")
 
-	g := newSagaEnv(t, app.SagaConfig{}, true)
-	gid := g.attribute("D")
-	execRollback(g.env, gid)
-	gv := g.expect(g.do("POST", "/incidents/"+gid+"/verification", "operator", g.key(), map[string]any{}), 200, "")
-	if measure(sv.M)["cause_removed"] != true || measure(gv.M)["cause_removed"] != true || sv.M["status"] != gv.M["status"] {
-		t.Fatalf("sim %v gitpr %v", measure(sv.M), measure(gv.M))
-	}
-	if g.head(g.field) != g.previousVal {
-		t.Fatalf("repo head %q want %q", g.head(g.field), g.previousVal)
-	}
-	prs, err := g.git.PRsWithKeyPrefix("")
-	if err != nil || len(prs) == 0 || prs[0].Status != "merged" || prs[0].Diff == "" {
-		t.Fatalf("prs %v %v", prs, err)
-	}
+		g := newSagaEnv(t, app.SagaConfig{}, true)
+		gid := g.attribute("D")
+		execRollback(g.env, gid)
+		gv := g.expect(g.do("POST", "/incidents/"+gid+"/verification", "operator", g.key(), map[string]any{}), 200, "")
+		if measure(sv.M)["cause_removed"] != true || measure(gv.M)["cause_removed"] != true || sv.M["status"] != gv.M["status"] {
+			t.Fatalf("sim %v gitpr %v", measure(sv.M), measure(gv.M))
+		}
+		if g.head(g.field) != g.previousVal {
+			t.Fatalf("repo head %q want %q", g.head(g.field), g.previousVal)
+		}
+		prs, err := g.git.PRsWithKeyPrefix("")
+		if err != nil || len(prs) == 0 || prs[0].Status != "merged" || prs[0].Diff == "" {
+			t.Fatalf("prs %v %v", prs, err)
+		}
+	})
 }
 
 // Judges rename ids: nothing may be keyed on service, object or user names.
 func TestSagaRenamedIds(t *testing.T) {
-	root := t.TempDir()
-	if err := os.MkdirAll(filepath.Join(root, "corrected"), 0o700); err != nil {
-		t.Fatal(err)
-	}
-	rep := strings.NewReplacer("payments-to-ledger", "vault-route", ".retries.attempts", ".retries.tries")
-	for _, f := range []string{"index.json", "scenario-D.compact.json"} {
-		b, err := os.ReadFile(filepath.Join(correctFx, f))
-		if err != nil {
+	forEachStore(t, func(t *testing.T) {
+		root := t.TempDir()
+		if err := os.MkdirAll(filepath.Join(root, "corrected"), 0o700); err != nil {
 			t.Fatal(err)
 		}
-		if err := os.WriteFile(filepath.Join(root, "corrected", f), []byte(rep.Replace(string(b))), 0o600); err != nil {
-			t.Fatal(err)
+		rep := strings.NewReplacer("payments-to-ledger", "vault-route", ".retries.attempts", ".retries.tries")
+		for _, f := range []string{"index.json", "scenario-D.compact.json"} {
+			b, err := os.ReadFile(filepath.Join(correctFx, f))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(root, "corrected", f), []byte(rep.Replace(string(b))), 0o600); err != nil {
+				t.Fatal(err)
+			}
 		}
-	}
-	var g *gitpr.Adapter
-	tweakDeps = func(d *app.Deps, s *sim.Sim) {
-		g, _ = gitpr.New(d.Scenarios, filepath.Join(t.TempDir(), "r.git"), s)
-		d.Remediation, d.Git, d.Saga = g, g, app.SagaConfig{VerifyWindow: time.Minute}
-	}
-	t.Cleanup(func() { tweakDeps = nil })
-	e := &sagaEnv{env: newEnvFx(t, nil, filepath.Join(root, "corrected")), git: g}
-	id := e.attribute("D")
-	if strings.Contains(e.name, "ledger") || strings.Contains(e.field, "attempts") {
-		t.Fatalf("rename not applied: %s %s", e.name, e.field)
-	}
-	e.op(id, "operator", "open", 201, "")
-	e.op(id, "approver", "approve", 200, "")
-	if r := e.op(id, "operator", "advance", 200, ""); r.M["status"] != "completed" || e.head(e.field) != e.previousVal {
-		t.Fatalf("renamed saga: %s", r.Raw)
-	}
+		var g *gitpr.Adapter
+		tweakDeps = func(d *app.Deps, s *sim.Sim) {
+			g, _ = gitpr.New(d.Scenarios, filepath.Join(t.TempDir(), "r.git"), s)
+			d.Remediation, d.Git, d.Saga = g, g, app.SagaConfig{VerifyWindow: time.Minute}
+		}
+		t.Cleanup(func() { tweakDeps = nil })
+		e := &sagaEnv{env: newEnvFx(t, nil, filepath.Join(root, "corrected")), git: g}
+		id := e.attribute("D")
+		if strings.Contains(e.name, "ledger") || strings.Contains(e.field, "attempts") {
+			t.Fatalf("rename not applied: %s %s", e.name, e.field)
+		}
+		e.op(id, "operator", "open", 201, "")
+		e.op(id, "approver", "approve", 200, "")
+		if r := e.op(id, "operator", "advance", 200, ""); r.M["status"] != "completed" || e.head(e.field) != e.previousVal {
+			t.Fatalf("renamed saga: %s", r.Raw)
+		}
+	})
 }

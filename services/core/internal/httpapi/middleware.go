@@ -64,7 +64,7 @@ func (s *server) middleware(next http.Handler) http.Handler {
 			h.Set("Access-Control-Allow-Origin", origin)
 			h.Add("Vary", "Origin")
 			h.Set("Access-Control-Allow-Headers", "Content-Type, Idempotency-Key, X-Actor, X-Role, X-Request-Id, traceparent")
-			h.Set("Access-Control-Allow-Methods", "GET, POST, PATCH, OPTIONS")
+			h.Set("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, OPTIONS")
 			h.Set("Access-Control-Expose-Headers", "X-Request-Id, X-Instance-Id")
 			h.Set("Access-Control-Max-Age", "600")
 		}

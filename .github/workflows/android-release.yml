@@ -27,8 +27,6 @@ jobs:
       - uses: actions/checkout@v5
 
       - uses: pnpm/action-setup@v4
-        with:
-          version: 12
 
       - uses: actions/setup-node@v5
         with:
@@ -80,6 +78,7 @@ jobs:
       - name: Gradle performance flags
         run: |
           grep -q '^# ci-perf' android/gradle.properties || {
+            echo ""
             echo "# ci-perf"
             echo "org.gradle.caching=true"
             echo "org.gradle.parallel=true"

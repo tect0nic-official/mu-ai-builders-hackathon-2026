@@ -36,10 +36,10 @@ export function SloEvalCard({ e }: { e?: SLOEval }) {
       <p className={`text-xs ${dim}`}>{fmt(e.start)} – {fmt(e.end)} · {e.points} {t("slo.counterPoints")} · {t("ind.objective")} {pct(e.objective, 3)}</p>
       {(e.alerts ?? []).length > 0 && <ul className="mt-1 text-sm">{e.alerts.map((a, i) => <li key={i}><Badge tone={a.kind === "burn" ? "red" : "amber"}>{a.kind}</Badge> {a.sli}{a.tier != null ? ` T${a.tier}` : ""}: {a.message}</li>)}</ul>}
       {(e.slis ?? []).map((s) => (
-        <Scroll><table key={s.name + (s.key ?? "")} className="mt-2 w-full text-sm">
+        <Scroll><table key={s.name + (s.key ?? "")} className="tbl">
           <caption className="text-left text-xs"><b>{s.name}</b> <Badge tone={s.kind === "latency" ? "blue" : s.kind === "merchant" ? "purple" : "gray"}>{s.kind}{s.key ? `:${s.key}` : ""}</Badge> <span className={dim}>{s.errors}/{s.events} {t("slo.bad")}</span></caption>
-          <thead><tr className={`text-left ${dim}`}><th scope="col">{t("col.tier")}</th><th scope="col">{t("col.long")}</th><th scope="col">{t("col.short")}</th><th scope="col">{t("col.state")}</th></tr></thead>
-          <tbody>{s.tiers.map((t) => <tr key={t.tier}><th scope="row" className="text-left font-normal">T{t.tier} {t.factor}x</th><td>{t.long} · {num(t.long_burn)}</td><td>{t.short} · {num(t.short_burn)}</td><td><Badge tone={t.state === "firing" ? "red" : t.state === "ok" ? "green" : "amber"}>{t.state}</Badge></td></tr>)}</tbody>
+          <thead><tr><th scope="col">{t("col.tier")}</th><th scope="col">{t("col.long")}</th><th scope="col">{t("col.short")}</th><th scope="col">{t("col.state")}</th></tr></thead>
+          <tbody>{s.tiers.map((t) => <tr key={t.tier}><th scope="row">T{t.tier} {t.factor}x</th><td>{t.long} · {num(t.long_burn)}</td><td>{t.short} · {num(t.short_burn)}</td><td><Badge tone={t.state === "firing" ? "red" : t.state === "ok" ? "green" : "amber"}>{t.state}</Badge></td></tr>)}</tbody>
         </table></Scroll>
       ))}
       <div className="mt-2 grid gap-2 text-sm md:grid-cols-2">
@@ -59,9 +59,9 @@ export function CandidatesCard({ a }: { a: Attribution | null }) {
     <Card title={t("sec.candidates")}>
       {a.discriminator && <p className="mb-2 text-sm"><b>{t("cand.discriminator")}:</b> {a.discriminator}</p>}
       {a.ranked_candidates && a.ranked_candidates.length > 0 && (
-        <Scroll><table className="w-full text-sm">
+        <Scroll><table className="tbl">
           <caption className="sr-only">{t("cand.ranked")}</caption>
-          <thead><tr className={`text-left ${dim}`}><th scope="col">#</th><th scope="col">{t("cand.candidate")}</th><th scope="col">{t("cand.source")}</th><th scope="col">{t("cand.score")}</th><th scope="col">{t("cand.verdict")}</th></tr></thead>
+          <thead><tr><th scope="col">#</th><th scope="col">{t("cand.candidate")}</th><th scope="col">{t("cand.source")}</th><th scope="col">{t("cand.score")}</th><th scope="col">{t("cand.verdict")}</th></tr></thead>
           <tbody>{a.ranked_candidates.map((c) => <tr key={c.rank + c.candidate} className="border-t border-slate-200 align-top dark:border-slate-800"><td>{c.rank}</td><td>{c.candidate}<br /><span className="text-xs"><Hash v={c.change_event} n={16} /></span>{c.author && <span className={`text-xs ${dim}`}> · {c.author}{c.author_kind ? ` (${c.author_kind})` : ""}</span>}</td><td>{c.change_source}</td><td>{num(c.score)}</td><td><Badge tone={c.verdict === "candidate" ? "blue" : "gray"}>{c.verdict}</Badge> {c.reason}</td></tr>)}</tbody>
         </table></Scroll>
       )}

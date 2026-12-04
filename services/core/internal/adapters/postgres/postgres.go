@@ -103,6 +103,7 @@ type incExtra struct {
 	Reopens        []domain.Reopening `json:"reopens,omitempty"`
 	RecurrenceOf   string             `json:"recurrence_of,omitempty"`
 	ReviewQuestion string             `json:"review_question,omitempty"`
+	SLOEval        *domain.SLOEval    `json:"slo_eval,omitempty"`
 }
 
 func scanIncident(r pgx.Row) (domain.Incident, int, error) {
@@ -130,7 +131,7 @@ func scanIncident(r pgx.Row) (domain.Incident, int, error) {
 		if err := json.Unmarshal(extra, &x); err != nil {
 			return i, 0, err
 		}
-		i.SeverityReason, i.Closure, i.Reopens, i.RecurrenceOf, i.ReviewQuestion = x.SeverityReason, x.Closure, x.Reopens, x.RecurrenceOf, x.ReviewQuestion
+		i.SeverityReason, i.Closure, i.Reopens, i.RecurrenceOf, i.ReviewQuestion, i.SLOEval = x.SeverityReason, x.Closure, x.Reopens, x.RecurrenceOf, x.ReviewQuestion, x.SLOEval
 	}
 	i.Plans = []domain.Plan{}
 	return i, v, nil
@@ -147,7 +148,7 @@ func loadPlans(ctx context.Context, q queryer, incs []domain.Incident) error {
 		ids[n] = i.ID
 		idx[i.ID] = n
 	}
-	rows, err := q.Query(ctx, `SELECT id, incident_id, status, created_by, actions FROM plans WHERE incident_id = ANY($1) ORDER BY created_at, id`, ids)
+	rows, err := q.Query(ctx, `SELECT id, incident_id, status, created_by, actions, hold FROM plans WHERE incident_id = ANY($1) ORDER BY created_at, id`, ids)
 	if err != nil {
 		return err
 	}
@@ -156,7 +157,7 @@ func loadPlans(ctx context.Context, q queryer, incs []domain.Incident) error {
 		var p domain.Plan
 		var st string
 		var acts []byte
-		if err := rows.Scan(&p.ID, &p.IncidentID, &st, &p.CreatedBy, &acts); err != nil {
+		if err := rows.Scan(&p.ID, &p.IncidentID, &st, &p.CreatedBy, &acts, &p.Hold); err != nil {
 			return err
 		}
 		p.Status = domain.PlanStatus(st)
@@ -201,7 +202,7 @@ func (t *tx) SaveIncident(i domain.Incident) error {
 	attr, _ := jsonOrNull(i.Attribution)
 	blast, _ := jsonOrNull(i.BlastRadius)
 	ver, _ := jsonOrNull(i.Verification)
-	extra, err := json.Marshal(incExtra{SeverityReason: i.SeverityReason, Closure: i.Closure, Reopens: i.Reopens, RecurrenceOf: i.RecurrenceOf, ReviewQuestion: i.ReviewQuestion})
+	extra, err := json.Marshal(incExtra{SeverityReason: i.SeverityReason, Closure: i.Closure, Reopens: i.Reopens, RecurrenceOf: i.RecurrenceOf, ReviewQuestion: i.ReviewQuestion, SLOEval: i.SLOEval})
 	if err != nil {
 		return err
 	}
@@ -236,9 +237,9 @@ func (t *tx) SaveIncident(i domain.Incident) error {
 		if err != nil {
 			return err
 		}
-		if _, err := t.tx.Exec(t.ctx, `INSERT INTO plans (id, incident_id, status, created_by, actions) VALUES ($1,$2,$3,$4,$5)
-		 ON CONFLICT (id) DO UPDATE SET status=EXCLUDED.status, actions=EXCLUDED.actions`,
-			p.ID, i.ID, string(p.Status), p.CreatedBy, acts); err != nil {
+		if _, err := t.tx.Exec(t.ctx, `INSERT INTO plans (id, incident_id, status, created_by, actions, hold) VALUES ($1,$2,$3,$4,$5,$6)
+		 ON CONFLICT (id) DO UPDATE SET status=EXCLUDED.status, actions=EXCLUDED.actions, hold=EXCLUDED.hold`,
+			p.ID, i.ID, string(p.Status), p.CreatedBy, acts, p.Hold); err != nil {
 			return err
 		}
 	}

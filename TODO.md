@@ -35,10 +35,21 @@ Rule: depth before breadth. One scenario through the whole chain beats eight hal
 - Fixtures + OTel + LLM/agent + README → @owner-4
 
 ## Done
+- [x] Scenario/e2e/lifecycle tests run on both Postgres and in-memory stores in CI (#139)
+- [x] Part II slo_eval persisted; N/R/H outcomes per acceptance (#136)
+- [x] Console UI: sidebar, KPI header, tabs, SVG charts, scenario category cards (#135)
+- [x] Web UI layout + deslop pass (#131)
+- [x] UI guide: every page, panel and column explained (#130)
+- [x] Scenario G: flap 0.7%↔14% with growing self-heal backoff, contention evidence, escalates (#126)
+- [x] Scenario buttons show title + description, en/bn (#128)
+- [x] Demo fallback mirrors statement scenario A (#125)
+- [x] Web actions work on plain HTTP (idempotency key fallback), CORS allows PUT /slo (#123)
+- [x] Cloud-style architecture + request-flow diagrams with tech icons (#121)
 - [x] Android APK built on merge to main + GitHub Release (#79)
 - [x] Scenario R runnable: faulty model outputs rejected, step budget stops loop (#99)
 
 - [x] Live SLO change (PUT /slo + hot reload), errata 9/10, single NEEDS_REVIEW question (#84)
+- [x] NEEDS_REVIEW question handles changes without field/values (#114)
 - [x] Remediation dispatched via transactional outbox + worker, exactly-once (#83)
 - [x] R11 Git revert-PR Saga + gitpr remediation adapter (#62)
 - [x] Per-service SLIs at the edge + R6 monitored-service-down demo (#85)

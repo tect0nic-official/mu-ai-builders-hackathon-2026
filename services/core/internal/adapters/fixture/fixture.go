@@ -58,6 +58,7 @@ type Scenario struct {
 	Title        string          `json:"title"`
 	Window       Window          `json:"window"`
 	Context      json.RawMessage `json:"context"`
+	Corrections  []string        `json:"corrections"`
 	sources      []string
 	onset        time.Time
 	Observations []domain.Observation   `json:"-"`
@@ -123,6 +124,8 @@ func Load(r io.Reader) (*Scenario, error) {
 			err = dec.Decode(&sc.Title)
 		case "window":
 			err = dec.Decode(&sc.Window)
+		case "corrections":
+			err = dec.Decode(&sc.Corrections)
 		case "context":
 			err = dec.Decode(&sc.Context)
 		case "metric_series":
