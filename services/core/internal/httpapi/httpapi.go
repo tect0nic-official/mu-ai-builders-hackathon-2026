@@ -252,7 +252,22 @@ func post[T any](s *server, call func(context.Context, app.Actor, string, string
 	}
 }
 
+// liveScenarioID is the one scenario whose evidence is posted in the request body.
+const liveScenarioID = app.LiveScenarioID
+
+const maxIngestBody = 8 << 20
+
 func (s *server) runScenario(w http.ResponseWriter, r *http.Request) {
+	if r.PathValue("id") == liveScenarioID {
+		body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxIngestBody))
+		if err != nil {
+			s.fail(w, r, &domain.ValidationError{Fields: map[string]string{"body": "unreadable or larger than 8 MiB"}})
+			return
+		}
+		res, err := s.o.Service.IngestScenario(r.Context(), actor(r), r.Header.Get("Idempotency-Key"), body)
+		s.reply(w, r, res, err)
+		return
+	}
 	var req app.PlanReq
 	if err := decode(r, &req); err != nil {
 		s.fail(w, r, err)

@@ -3,6 +3,7 @@ package storetest_test
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"reflect"
 	"testing"
@@ -152,4 +153,30 @@ func TestIncidentRoundTripEveryField(t *testing.T) {
 			t.Errorf("round trip differs at byte %d\n in: ...%s\ngot: ...%s", n, a[lo:min(n+120, len(a))], b[lo:min(n+120, len(b))])
 		}
 	})
+}
+
+func TestLiveScenarioRoundTrip(t *testing.T) {
+	for _, kind := range []string{storetest.Mem, storetest.PG} {
+		t.Run(kind, func(t *testing.T) {
+			st := storetest.New(t, kind, fixedClock{})
+			ctx := context.Background()
+			var nf *domain.NotFoundError
+			if _, err := st.GetLiveScenario(ctx, "Kolapata"); !errors.As(err, &nf) {
+				t.Fatalf("absent doc must be NotFound, got %v", err)
+			}
+			for _, doc := range []string{`{"a":1}`, `{"a":2}`} { // second put proves the upsert
+				if err := st.PutLiveScenario(ctx, "Kolapata", []byte(doc)); err != nil {
+					t.Fatal(err)
+				}
+			}
+			got, err := st.GetLiveScenario(ctx, "Kolapata")
+			if err != nil {
+				t.Fatal(err)
+			}
+			var m map[string]int
+			if json.Unmarshal(got, &m) != nil || m["a"] != 2 {
+				t.Fatalf("got %s", got)
+			}
+		})
+	}
 }

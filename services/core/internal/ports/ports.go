@@ -153,6 +153,10 @@ type Store interface {
 	Trajectory(ctx context.Context, incidentID string) ([]domain.TrajectoryStep, error)
 	// AcquireLease implements leader election: true when holder owns (or just took) the lease.
 	AcquireLease(ctx context.Context, name, holder string, ttl time.Duration) (bool, error)
+	// PutLiveScenario upserts the raw live-ingested scenario document so every pod reads the same one.
+	PutLiveScenario(ctx context.Context, id string, doc []byte) error
+	// GetLiveScenario returns the stored document, or *domain.NotFoundError when absent.
+	GetLiveScenario(ctx context.Context, id string) ([]byte, error)
 }
 
 type Tx interface {

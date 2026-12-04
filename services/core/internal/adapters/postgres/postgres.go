@@ -547,4 +547,23 @@ func (s *Store) AcquireLease(ctx context.Context, name, holder string, ttl time.
 	return err == nil && h == holder, err
 }
 
+func (s *Store) PutLiveScenario(ctx context.Context, id string, doc []byte) error {
+	ctx, cancel := context.WithTimeout(ctx, queryTimeout)
+	defer cancel()
+	_, err := s.pool.Exec(ctx, `INSERT INTO live_scenarios (id, doc) VALUES ($1, $2::jsonb)
+	 ON CONFLICT (id) DO UPDATE SET doc = EXCLUDED.doc, updated_at = now()`, id, string(doc))
+	return err
+}
+
+func (s *Store) GetLiveScenario(ctx context.Context, id string) ([]byte, error) {
+	ctx, cancel := context.WithTimeout(ctx, queryTimeout)
+	defer cancel()
+	var doc []byte
+	err := s.pool.QueryRow(ctx, `SELECT doc FROM live_scenarios WHERE id = $1`, id).Scan(&doc)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, &domain.NotFoundError{Kind: "live scenario", ID: id}
+	}
+	return doc, err
+}
+
 var _ ports.Store = (*Store)(nil)

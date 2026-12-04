@@ -23,6 +23,7 @@ type outboxRow struct {
 }
 
 type state struct {
+	live        map[string][]byte
 	incidents   map[string]domain.Incident
 	history     []domain.HistoryEvent
 	idem        map[string]ports.IdempotencyRecord
@@ -392,6 +393,32 @@ func (st *Store) AcquireLease(ctx context.Context, name, holder string, ttl time
 	}
 	st.s.leases[name] = lease{holder, now.Add(ttl)}
 	return true, nil
+}
+
+func (st *Store) PutLiveScenario(ctx context.Context, id string, doc []byte) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	st.mu.Lock()
+	defer st.mu.Unlock()
+	if st.s.live == nil {
+		st.s.live = map[string][]byte{}
+	}
+	st.s.live[id] = append([]byte(nil), doc...)
+	return nil
+}
+
+func (st *Store) GetLiveScenario(ctx context.Context, id string) ([]byte, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	st.mu.Lock()
+	defer st.mu.Unlock()
+	d, ok := st.s.live[id]
+	if !ok {
+		return nil, &domain.NotFoundError{Kind: "live scenario", ID: id}
+	}
+	return append([]byte(nil), d...), nil
 }
 
 // Corrections returns recorded corrections, oldest first.
