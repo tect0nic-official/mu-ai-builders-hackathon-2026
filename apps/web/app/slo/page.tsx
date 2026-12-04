@@ -4,10 +4,7 @@ import { useState } from "react";
 import { api, getRole } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
 import { useMutation, usePoll } from "@/lib/hooks";
-import { LangToggle } from "@/components/LangToggle";
-import { RoleSwitcher } from "@/components/RoleSwitcher";
-import { ThemeToggle } from "@/components/ThemeToggle";
-import { Badge, Btn, Card, ErrorBox, Scroll, dim, fmt, inputCls, num, pct } from "@/components/ui";
+import { Badge, Body, Btn, Card, ConsoleHeader, Empty, ErrorBox, PageHeader, Scroll, Stats, dim, fmt, inputCls, linkCls, num, pct } from "@/components/ui";
 
 export default function SloPage() {
   const { t } = useI18n();
@@ -34,9 +31,17 @@ export default function SloPage() {
     void put.run(arg);
   };
   return (
-    <main className="mx-auto max-w-4xl space-y-3 p-3">
-      <div className="flex items-center justify-between gap-2"><Link href="/" className="text-sm text-blue-700 dark:text-sky-400">← {t("nav.dashboard")}</Link><div className="flex items-center gap-2"><RoleSwitcher /><LangToggle /><ThemeToggle /></div></div>
-      <h1 className="text-lg font-semibold">{t("sl.title")}</h1>
+    <>
+      <ConsoleHeader>
+        <PageHeader title={t("sl.title")} subtitle={t("sub.slo")} />
+        <Stats items={[
+          { label: t("sl.objective"), value: s ? pct(s.objective, 3) : "—" },
+          { label: t("sl.window"), value: s ? `${s.window_days}d` : "—" },
+          { label: t("sl.version", { v: "" }).trim(), value: s ? `v${s.version}` : "—" },
+          { label: t("sl.firing"), value: String((incs.data ?? []).filter((x) => x.indicator.ladder.some((l) => l.firing)).length) },
+        ]} />
+      </ConsoleHeader>
+      <Body>
       <ErrorBox error={slo.error} />
       {s && (
         <Card title={`${pct(s.objective, 3)} · ${s.window_days}d`} right={<span className="text-sm">{t("sl.version", { v: s.version })} · {s.version === 0 ? t("sl.baseline") : `${t("sl.by", { who: s.updated_by ?? "" })}${s.updated_at ? " · " + fmt(s.updated_at) : ""}`}</span>}>
@@ -49,23 +54,24 @@ export default function SloPage() {
           {!canEdit && <p className={`mt-1 text-xs ${dim}`}>{t("sl.approverOnly")}</p>}
           <ErrorBox error={put.error} />
           {done && <p role="status" className="mt-1 text-sm text-green-700 dark:text-green-400">{done}</p>}
-          <Scroll><table className="mt-3 w-full text-sm">
+          <Scroll><table className="tbl">
             <caption className="sr-only">{t("ind.ladder")}</caption>
-            <thead><tr className={`text-left ${dim}`}><th scope="col">{t("col.tier")}</th><th scope="col">{t("col.factor")}</th><th scope="col">{t("col.long")}</th><th scope="col">{t("col.short")}</th></tr></thead>
-            <tbody>{s.burn_rate_ladder.map((x) => <tr key={x.tier}><th scope="row" className="text-left font-normal">T{x.tier}</th><td>{x.factor}x</td><td>{x.long}</td><td>{x.short}</td></tr>)}</tbody>
+            <thead><tr><th scope="col">{t("col.tier")}</th><th scope="col" className="num">{t("col.factor")}</th><th scope="col">{t("col.long")}</th><th scope="col">{t("col.short")}</th></tr></thead>
+            <tbody>{s.burn_rate_ladder.map((x) => <tr key={x.tier}><th scope="row">T{x.tier}</th><td className="num">{x.factor}x</td><td>{x.long}</td><td>{x.short}</td></tr>)}</tbody>
           </table></Scroll>
         </Card>
       )}
       <Card title={t("sl.incidents")}>
-        {(incs.data ?? []).length === 0 && <p className={dim}>{t("sl.none")}</p>}
-        <Scroll><table className="w-full text-sm">
-          <thead><tr className={`text-left ${dim}`}><th scope="col">ID</th><th scope="col">{t("ind.objective")}</th><th scope="col">{t("col.burn")}</th><th scope="col">{t("sl.firing")}</th></tr></thead>
+        <Scroll><table className="tbl">
+          <thead><tr><th scope="col">ID</th><th scope="col" className="num">{t("ind.objective")}</th><th scope="col" className="num">{t("col.burn")}</th><th scope="col">{t("sl.firing")}</th></tr></thead>
           <tbody>{(incs.data ?? []).map((i) => {
             const firing = i.indicator.ladder.filter((x) => x.firing).length;
-            return <tr key={i.id} className="border-t border-slate-200 dark:border-slate-800"><th scope="row" className="text-left font-normal"><Link className="text-blue-700 underline dark:text-sky-400" href={`/incidents/${i.id}`}>{i.id}</Link></th><td>{pct(i.indicator.objective, 3)}</td><td className="font-semibold">{num(i.indicator.burn_rate, 2)}x</td><td><Badge tone={firing ? "red" : "green"}>{firing}/{i.indicator.ladder.length}</Badge></td></tr>;
+            return <tr key={i.id}><th scope="row"><Link className={linkCls} href={`/incidents/${i.id}`}>{i.id}</Link></th><td className="num">{pct(i.indicator.objective, 3)}</td><td className="num font-semibold">{num(i.indicator.burn_rate, 2)}x</td><td><Badge tone={firing ? "red" : "green"}>{firing}/{i.indicator.ladder.length}</Badge></td></tr>;
           })}</tbody>
         </table></Scroll>
+        {(incs.data ?? []).length === 0 && <Empty>{t("sl.none")}</Empty>}
       </Card>
-    </main>
+      </Body>
+    </>
   );
 }

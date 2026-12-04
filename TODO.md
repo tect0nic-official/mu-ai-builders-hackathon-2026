@@ -36,6 +36,8 @@ Rule: depth before breadth. One scenario through the whole chain beats eight hal
 
 ## Done
 - [x] Part II slo_eval persisted; N/R/H outcomes per acceptance (#136)
+- [x] Console UI: sidebar, KPI header, tabs, SVG charts, scenario category cards (#135)
+- [x] Web UI layout + deslop pass (#131)
 - [x] UI guide: every page, panel and column explained (#130)
 - [x] Scenario G: flap 0.7%↔14% with growing self-heal backoff, contention evidence, escalates (#126)
 - [x] Scenario buttons show title + description, en/bn (#128)
