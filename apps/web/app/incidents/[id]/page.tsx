@@ -7,6 +7,8 @@ import { usePoll } from "@/lib/hooks";
 import { AttributionCard } from "@/components/AttributionCard";
 import { IndicatorPanel } from "@/components/IndicatorPanel";
 import { BlastCard, HistoryCard, VerificationCard } from "@/components/LifecyclePanels";
+import { AgentPanel } from "@/components/AgentPanel";
+import { BlastExtras, BudgetCard, CandidatesCard, MeasuredCard, ReopenCard, SloEvalCard } from "@/components/InsightPanels";
 import { PlansPanel } from "@/components/PlansPanel";
 import { RoleSwitcher } from "@/components/RoleSwitcher";
 import { Stepper } from "@/components/Stepper";
@@ -38,8 +40,8 @@ export default function IncidentPage({ params }: { params: Promise<{ id: string 
             <Stepper status={i.status} />
           </header>
           <div className="grid gap-3 lg:grid-cols-2">
-            <div className="space-y-3"><IndicatorPanel ind={i.indicator} /><BlastCard b={i.blast_radius} /><HistoryCard events={hist.data ?? []} /></div>
-            <div className="space-y-3"><AttributionCard id={id} a={i.attribution} onChange={refresh} /><PlansPanel id={id} plans={i.plans} onChange={refresh} /><VerificationCard id={id} inc={i} onChange={refresh} /></div>
+            <div className="space-y-3"><IndicatorPanel ind={i.indicator} /><BudgetCard ind={i.indicator} inc={i} /><SloEvalCard e={i.slo_eval} /><BlastCard b={i.blast_radius} /><BlastExtras b={i.blast_radius} /><HistoryCard events={hist.data ?? []} /></div>
+            <div className="space-y-3"><AgentPanel id={id} inc={i} onChange={refresh} /><AttributionCard id={id} a={i.attribution} onChange={refresh} /><CandidatesCard a={i.attribution} /><PlansPanel id={id} plans={i.plans} onChange={refresh} /><VerificationCard id={id} inc={i} onChange={refresh} /><MeasuredCard v={i.verification} inc={i} /><ReopenCard id={id} inc={i} onChange={refresh} /></div>
           </div>
         </>
       )}

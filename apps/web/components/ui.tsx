@@ -34,7 +34,7 @@ export function Btn({ pending, tone = "gray", ...p }: React.ButtonHTMLAttributes
   return <button {...p} disabled={p.disabled || pending} aria-busy={pending} className={`rounded px-2.5 py-1 text-sm disabled:cursor-not-allowed disabled:opacity-50 ${c}`}>{pending ? "…" : p.children}</button>;
 }
 
-const KIND_TONE: Record<string, keyof typeof TONES> = { APPROVAL_MISSING: "amber", INVALID_TRANSITION: "purple", RECENT_HUMAN_CHANGE: "blue", VERIFICATION_MISSING: "red" };
+const KIND_TONE: Record<string, keyof typeof TONES> = { APPROVAL_MISSING: "amber", INVALID_TRANSITION: "purple", RECENT_HUMAN_CHANGE: "blue", VERIFICATION_MISSING: "red", FORBIDDEN: "orange", VALIDATION_FAILED: "amber", IDEMPOTENCY_MISMATCH: "purple" };
 
 /** Error banner; always rendered container so aria-live announces new errors. */
 export function ErrorBox({ error }: { error: ApiError | null }) {

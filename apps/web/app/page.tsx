@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useState } from "react";
-import { api, paths } from "@/lib/api";
+import { ApiError, api, paths } from "@/lib/api";
 import { DEMO_INCIDENT } from "@/lib/fixtures-demo";
 import { useMutation, usePoll } from "@/lib/hooks";
 import type { Control, Incident, Readyz } from "@/lib/types";
@@ -10,7 +10,8 @@ import { RoleSwitcher } from "@/components/RoleSwitcher";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { Badge, Btn, Card, ErrorBox, inputCls, pct, sevTone, statusTone } from "@/components/ui";
 
-const SCENARIOS = ["A", "B", "C", "D", "E", "F", "G", "H"];
+const BASELINE = "ABCDEFGH".split("");
+const ADVANCED = "IJKLMNOPQR".split("");
 const DEMO_READY: Readyz = { status: "ok", instance_id: "demo", dependencies: { postgres: "up", llm: "degraded", collector: "up" } };
 const DEMO_CONTROL: Control = { kill_switch: false, default_autonomy: "L1" };
 
@@ -20,7 +21,8 @@ export default function Dashboard() {
   const ctl = usePoll(api.control, DEMO_CONTROL);
   const [reason, setReason] = useState("");
   const refresh = () => { void inc.refresh(); void ctl.refresh(); };
-  const run = useMutation((s: string, key) => api.post<Incident>(paths.scenario(s), {}, key), refresh);
+  const [missing, setMissing] = useState<string[]>([]);
+  const run = useMutation((s: string, key) => api.post<Incident>(paths.scenario(s), {}, key).catch((e: unknown) => { if (e instanceof ApiError && e.status === 404) setMissing((m) => [...m, s]); throw e; }), refresh);
   const ks = useMutation((engaged: boolean, key) => api.post(paths.killSwitch, { engaged, reason }, key), refresh);
   const down = Object.entries(ready.data?.dependencies ?? {}).filter(([, v]) => v !== "up");
   const degraded = !!ready.error || down.length > 0;
@@ -34,6 +36,7 @@ export default function Dashboard() {
         </div>
       )}
       {engaged && <div role="alert" className="rounded border border-red-300 bg-red-50 p-2 text-sm text-red-800 dark:border-red-600 dark:bg-red-950 dark:text-red-200"><b>KILL SWITCH ENGAGED</b> — all incidents at L0 (human only).</div>}
+      <nav className="flex gap-3 text-sm"><Link className="text-blue-700 underline dark:text-sky-400" href="/calibration">Calibration</Link></nav>
       <OpsLinks />
       <div className="grid gap-3 md:grid-cols-2">
         <Card title="Dependencies">
@@ -51,7 +54,10 @@ export default function Dashboard() {
         </Card>
       </div>
       <Card title="Run scenario">
-        <div className="flex flex-wrap gap-2">{SCENARIOS.map((s) => <Btn key={s} pending={run.pending} onClick={() => void run.run(s)}>{s}</Btn>)}</div>
+        {[["Baseline A-H", BASELINE], ["Advanced I-R", ADVANCED]].map(([label, list]) => (
+          <div key={label as string} className="mb-2"><h3 className="mb-1 text-xs font-semibold text-slate-600 dark:text-slate-400">{label as string}</h3>
+            <div className="flex flex-wrap gap-2">{(list as string[]).map((s) => { const off = missing.includes(s); return <Btn key={s} pending={run.pending} disabled={off} title={off ? `Scenario ${s} is not available on this API (404)` : `Run scenario ${s}`} onClick={() => void run.run(s)}>{s}</Btn>; })}</div></div>
+        ))}
         <ErrorBox error={run.error} />
       </Card>
       <Card title="Incidents">
