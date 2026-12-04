@@ -10,8 +10,7 @@ import { RoleSwitcher } from "@/components/RoleSwitcher";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { Badge, Btn, Card, ErrorBox, inputCls, pct, sevTone, statusTone } from "@/components/ui";
 
-const BASELINE = "ABCDEFGH".split("");
-const ADVANCED = "IJKLMNOPQR".split("");
+const SCENARIO_GROUPS = [{ label: "Baseline A-H", ids: "ABCDEFGH".split("") }, { label: "Advanced I-R", ids: "IJKLMNOPQR".split("") }];
 const DEMO_READY: Readyz = { status: "ok", instance_id: "demo", dependencies: { postgres: "up", llm: "degraded", collector: "up" } };
 const DEMO_CONTROL: Control = { kill_switch: false, default_autonomy: "L1" };
 
@@ -54,9 +53,9 @@ export default function Dashboard() {
         </Card>
       </div>
       <Card title="Run scenario">
-        {[["Baseline A-H", BASELINE], ["Advanced I-R", ADVANCED]].map(([label, list]) => (
-          <div key={label as string} className="mb-2"><h3 className="mb-1 text-xs font-semibold text-slate-600 dark:text-slate-400">{label as string}</h3>
-            <div className="flex flex-wrap gap-2">{(list as string[]).map((s) => { const off = missing.includes(s); return <Btn key={s} pending={run.pending} disabled={off} title={off ? `Scenario ${s} is not available on this API (404)` : `Run scenario ${s}`} onClick={() => void run.run(s)}>{s}</Btn>; })}</div></div>
+        {SCENARIO_GROUPS.map((g) => (
+          <div key={g.label} className="mb-2"><h3 className="mb-1 text-xs font-semibold text-slate-600 dark:text-slate-400">{g.label}</h3>
+            <div className="grid grid-cols-[repeat(auto-fill,minmax(2.5rem,1fr))] gap-2">{g.ids.map((s) => { const off = missing.includes(s); return <Btn key={s} pending={run.pending} disabled={off} title={off ? `Scenario ${s} is not available on this API (404)` : `Run scenario ${s}`} onClick={() => void run.run(s)}>{s}</Btn>; })}</div></div>
         ))}
         <ErrorBox error={run.error} />
       </Card>

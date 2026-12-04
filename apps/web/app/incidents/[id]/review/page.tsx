@@ -15,8 +15,8 @@ function Markdown({ src }: { src: string }) {
   return (
     <div className="space-y-1 text-sm">
       {src.split("\n").map((l, i) => {
-        const h = /^(#{1,4})\s+(.*)/.exec(l) as [string, string, string] | null;
-        if (h) return <h3 key={i} className={`mt-2 font-semibold ${h[1].length === 1 ? "text-base" : ""}`}>{inline(h[2])}</h3>;
+        const h = /^(#{1,4})\s+(.*)/.exec(l);
+        if (h) return <h3 key={i} className={`mt-2 font-semibold ${h[1]!.length === 1 ? "text-base" : ""}`}>{inline(h[2]!)}</h3>;
         if (/^\s*[-*]\s+/.test(l)) return <li key={i} className="ml-5 list-disc">{inline(l.replace(/^\s*[-*]\s+/, ""))}</li>;
         if (l.trim() === "") return null;
         return <p key={i}>{inline(l)}</p>;
@@ -37,7 +37,7 @@ export default function ReviewPage({ params }: { params: Promise<{ id: string }>
       {!d && <p className="text-slate-600 dark:text-slate-400">{r.loaded ? "Review not available." : "Loading…"}</p>}
       {d && (
         <>
-          <div className="flex gap-2"><Badge tone={d.complete ? "green" : "amber"}>{d.label || (d.complete ? "COMPLETE" : "PARTIAL")}</Badge><Badge>{d.status}</Badge><Badge>tz {d.timezone}</Badge></div>
+          <div className="flex flex-wrap gap-2"><Badge tone={d.complete ? "green" : "amber"}>{d.label || (d.complete ? "COMPLETE" : "PARTIAL")}</Badge><Badge>{d.status}</Badge><Badge>tz {d.timezone}</Badge></div>
           <Card title="Review (markdown)">{d.markdown ? <Markdown src={d.markdown} /> : <p className="text-sm">No markdown.</p>}{d.narrative && <p className="mt-2 text-sm"><b>Narrative:</b> {d.narrative}</p>}</Card>
           <Card title="Summary (JSON)">
             <p className="text-sm">Budget: consumed {pct(d.budget?.consumed_fraction, 1)}, remaining {pct(d.budget?.remaining_fraction, 1)} ({d.budget?.basis})</p>

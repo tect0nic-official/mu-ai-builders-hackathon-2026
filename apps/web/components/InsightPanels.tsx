@@ -4,16 +4,13 @@ import { useState } from "react";
 import { api, paths } from "@/lib/api";
 import { useMutation } from "@/lib/hooks";
 import type { Attribution, BlastRadius, Incident, Indicator, SLOEval, Verification } from "@/lib/types";
-import { Badge, Btn, Card, ErrorBox, fmt, inputCls, pct } from "./ui";
-
-const dim = "text-slate-600 dark:text-slate-400";
-const num = (x: number | null | undefined, d = 2) => (x == null ? "n/a" : x.toFixed(d));
+import { Badge, Btn, Card, ErrorBox, Hash, Scroll, dim, fmt, inputCls, num, pct } from "./ui";
 
 export function BudgetCard({ ind, inc }: { ind: Indicator; inc: Incident }) {
   const c = inc.closure;
   return (
     <Card title="Error budget">
-      <dl className="grid grid-cols-[13rem_1fr] gap-y-0.5 text-sm">
+      <dl className="grid grid-cols-[9rem_1fr] sm:grid-cols-[13rem_1fr] gap-y-0.5 text-sm">
         <dt className={dim}>Remaining</dt><dd>{ind.budget_remaining_fraction == null ? "n/a (older incident)" : `${pct(ind.budget_remaining_fraction, 1)} · ${num(ind.budget_remaining_minutes, 1)} min`}</dd>
         <dt className={dim}>Consumed (window)</dt><dd>{pct(ind.budget_consumed_fraction, 1)}{ind.budget_consumed_minutes != null && ` · ${num(ind.budget_consumed_minutes, 1)} min`}</dd>
         <dt className={dim}>Total budget</dt><dd>{ind.budget_total_minutes != null ? `${num(ind.budget_total_minutes, 1)} min over ${ind.budget_period_minutes ?? "?"} min period` : "n/a"}</dd>
@@ -36,11 +33,11 @@ export function SloEvalCard({ e }: { e?: SLOEval }) {
       <p className={`text-xs ${dim}`}>{fmt(e.start)} – {fmt(e.end)} · {e.points} points · objective {pct(e.objective, 3)}</p>
       {(e.alerts ?? []).length > 0 && <ul className="mt-1 text-sm">{e.alerts.map((a, i) => <li key={i}><Badge tone={a.kind === "burn" ? "red" : "amber"}>{a.kind}</Badge> {a.sli}{a.tier != null ? ` T${a.tier}` : ""}: {a.message}</li>)}</ul>}
       {(e.slis ?? []).map((s) => (
-        <table key={s.name + (s.key ?? "")} className="mt-2 w-full text-sm">
+        <Scroll><table key={s.name + (s.key ?? "")} className="mt-2 w-full text-sm">
           <caption className="text-left text-xs"><b>{s.name}</b> <Badge tone={s.kind === "latency" ? "blue" : s.kind === "merchant" ? "purple" : "gray"}>{s.kind}{s.key ? `:${s.key}` : ""}</Badge> <span className={dim}>{s.errors}/{s.events} bad</span></caption>
           <thead><tr className={`text-left ${dim}`}><th scope="col">Tier</th><th scope="col">Long</th><th scope="col">Short</th><th scope="col">State</th></tr></thead>
           <tbody>{s.tiers.map((t) => <tr key={t.tier}><th scope="row" className="text-left font-normal">T{t.tier} {t.factor}x</th><td>{t.long} · {num(t.long_burn)}</td><td>{t.short} · {num(t.short_burn)}</td><td><Badge tone={t.state === "firing" ? "red" : t.state === "ok" ? "green" : "amber"}>{t.state}</Badge></td></tr>)}</tbody>
-        </table>
+        </table></Scroll>
       ))}
       <div className="mt-2 grid gap-2 text-sm md:grid-cols-2">
         <div><h3 className={`text-xs ${dim}`}>No-data gaps (never interpolated)</h3>{(e.gaps ?? []).length ? <ul className="list-disc pl-5">{e.gaps.map((g, i) => <li key={i}>{g.sli}: {fmt(g.start)} – {fmt(g.end)} ({g.points} pts)</li>)}</ul> : <p>none</p>}</div>
@@ -58,11 +55,11 @@ export function CandidatesCard({ a }: { a: Attribution | null }) {
     <Card title="Candidates and sources">
       {a.discriminator && <p className="mb-2 text-sm"><b>Discriminator:</b> {a.discriminator}</p>}
       {a.ranked_candidates && a.ranked_candidates.length > 0 && (
-        <table className="w-full text-sm">
+        <Scroll><table className="w-full text-sm">
           <caption className="sr-only">Ranked candidates</caption>
           <thead><tr className={`text-left ${dim}`}><th scope="col">#</th><th scope="col">Candidate</th><th scope="col">Source</th><th scope="col">Score</th><th scope="col">Verdict / reason</th></tr></thead>
-          <tbody>{a.ranked_candidates.map((c) => <tr key={c.rank + c.candidate} className="border-t border-slate-200 align-top dark:border-slate-800"><td>{c.rank}</td><td>{c.candidate}<br /><code className="text-xs">{c.change_event}</code>{c.author && <span className={`text-xs ${dim}`}> · {c.author}{c.author_kind ? ` (${c.author_kind})` : ""}</span>}</td><td>{c.change_source}</td><td>{c.score.toFixed(2)}</td><td><Badge tone={c.verdict === "candidate" ? "blue" : "gray"}>{c.verdict}</Badge> {c.reason}</td></tr>)}</tbody>
-        </table>
+          <tbody>{a.ranked_candidates.map((c) => <tr key={c.rank + c.candidate} className="border-t border-slate-200 align-top dark:border-slate-800"><td>{c.rank}</td><td>{c.candidate}<br /><span className="text-xs"><Hash v={c.change_event} n={16} /></span>{c.author && <span className={`text-xs ${dim}`}> · {c.author}{c.author_kind ? ` (${c.author_kind})` : ""}</span>}</td><td>{c.change_source}</td><td>{num(c.score)}</td><td><Badge tone={c.verdict === "candidate" ? "blue" : "gray"}>{c.verdict}</Badge> {c.reason}</td></tr>)}</tbody>
+        </table></Scroll>
       )}
       {a.sources_searched && a.sources_searched.length > 0 && (
         <ul className="mt-2 text-sm">{a.sources_searched.map((s) => <li key={s.source}><Badge tone={s.searched ? "green" : "gray"}>{s.searched ? "searched" : "not searched"}</Badge> <b>{s.source}</b>: {s.found} found. {s.summary}</li>)}</ul>
@@ -81,11 +78,11 @@ export function BlastExtras({ b }: { b: BlastRadius | null }) {
   const r = b.retry_counters;
   return (
     <Card title="Blast radius detail">
-      <dl className="grid grid-cols-[10rem_1fr] gap-y-0.5 text-sm">
+      <dl className="grid grid-cols-[7rem_1fr] sm:grid-cols-[10rem_1fr] gap-y-0.5 text-sm">
         {b.affected_routes && <><dt className={dim}>Routes</dt><dd>{b.affected_routes.join(", ") || "none"}</dd></>}
         {b.affected_pods && <><dt className={dim}>Pods</dt><dd>{b.affected_pods.join(", ") || "none"}</dd></>}
         {b.user_visible_requests != null && <><dt className={dim}>User-visible</dt><dd>{b.user_visible_errors ?? 0} errors / {b.user_visible_requests} requests</dd></>}
-        {r && <><dt className={dim}>Retry counters</dt><dd>attempts {r.attempts}, retries {r.retries}, requests {r.requests}, amplification {r.amplification.toFixed(2)}x</dd></>}
+        {r && <><dt className={dim}>Retry counters</dt><dd>attempts {r.attempts}, retries {r.retries}, requests {r.requests}, amplification {num(r.amplification)}x</dd></>}
       </dl>
     </Card>
   );
@@ -98,18 +95,18 @@ export function MeasuredCard({ v, inc }: { v: Verification | null; inc: Incident
   return (
     <Card title="Measured verification" right={v?.source && <Badge tone={v.source === "override" ? "amber" : "green"}>{v.source === "override" ? `OVERRIDE: ${(v.overrides ?? []).join(", ")}` : "measured"}</Badge>}>
       {m ? (
-        <dl className="grid grid-cols-[11rem_1fr] gap-y-0.5 text-sm">
+        <dl className="grid grid-cols-[8rem_1fr] sm:grid-cols-[11rem_1fr] gap-y-0.5 text-sm">
           <dt className={dim}>Window</dt><dd>{m.window} ({fmt(m.window_start)} – {fmt(m.window_end)}) · {m.evaluator}</dd>
           <dt className={dim}>Requests / errors</dt><dd>{m.requests} / {m.errors} (upstream errors {m.upstream_errors})</dd>
           <dt className={dim}>User-visible rate</dt><dd>{pct(m.user_visible_error_rate)} vs allowed {pct(m.allowed_error_rate)} (objective {pct(m.objective, 3)})</dd>
-          <dt className={dim}>Burn</dt><dd>{m.burn_rate.toFixed(2)}x{m.no_data && " · NO DATA"}</dd>
+          <dt className={dim}>Burn</dt><dd>{num(m.burn_rate)}x{m.no_data && " · NO DATA"}</dd>
           {m.breached_slis && m.breached_slis.length > 0 && <><dt className={dim}>Breached SLIs</dt><dd>{m.breached_slis.join(", ")}</dd></>}
           <dt className={dim}>Cause evidence</dt><dd>{m.cause_evidence}</dd>
           <dt className={dim}>Symptom evidence</dt><dd>{m.symptom_evidence}</dd>
         </dl>
       ) : <p className={`text-sm ${dim}`}>No measured values recorded.</p>}
       {v?.metastable && <p className="mt-2 text-sm"><Badge tone="amber">metastable</Badge> cause removed but symptom persists.</p>}
-      {held.map((p) => <p key={p.id} className="mt-2 rounded border border-amber-300 bg-amber-50 p-2 text-sm text-slate-900 dark:border-amber-700 dark:bg-amber-950/60 dark:text-slate-100"><b>Held shed_load plan</b> <code>{p.id}</code> ({p.status}): {p.actions.map((x) => `${x.kind} ${x.target}${x.hold_minutes ? ` hold ${x.hold_minutes}m` : ""} [${x.state}]`).join("; ")}. Approval required; closure blocked until symptom measured resolved.</p>)}
+      {held.map((p) => <p key={p.id} className="mt-2 rounded border border-amber-300 bg-amber-50 p-2 text-sm text-slate-900 dark:border-amber-700 dark:bg-amber-950/60 dark:text-slate-100"><b>Held shed_load plan</b> <Hash v={p.id} /> ({p.status}): {p.actions.map((x) => `${x.kind} ${x.target}${x.hold_minutes ? ` hold ${x.hold_minutes}m` : ""} [${x.state}]`).join("; ")}. Approval required; closure blocked until symptom measured resolved.</p>)}
     </Card>
   );
 }

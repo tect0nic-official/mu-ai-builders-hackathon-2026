@@ -1,6 +1,6 @@
 "use client";
 import Link from "next/link";
-import { use } from "react";
+import { use, type ReactNode } from "react";
 import { api } from "@/lib/api";
 import { DEMO_HISTORY, DEMO_INCIDENT } from "@/lib/fixtures-demo";
 import { usePoll } from "@/lib/hooks";
@@ -13,7 +13,11 @@ import { PlansPanel } from "@/components/PlansPanel";
 import { RoleSwitcher } from "@/components/RoleSwitcher";
 import { Stepper } from "@/components/Stepper";
 import { ThemeToggle } from "@/components/ThemeToggle";
-import { Badge, ErrorBox, sevTone, statusTone } from "@/components/ui";
+import { Badge, ErrorBox, Hash, sevTone, statusTone } from "@/components/ui";
+
+function Section({ title, children }: { title: string; children: ReactNode }) {
+  return <section aria-label={title} className="space-y-3"><h2 className="text-base font-semibold">{title}</h2><div className="grid items-start gap-3 lg:grid-cols-2 [&>*:only-child]:lg:col-span-2">{children}</div></section>;
+}
 
 export default function IncidentPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
@@ -35,14 +39,17 @@ export default function IncidentPage({ params }: { params: Promise<{ id: string 
               <Badge tone={statusTone(i.status)}>{i.status}</Badge><Badge tone={sevTone(i.severity)}>{i.severity}</Badge>
               <Badge tone={i.autonomy === "L0" ? "red" : "gray"}>autonomy {i.autonomy}</Badge>
               <Badge tone={i.processing_state === "failed" ? "red" : i.processing_state === "processing" ? "amber" : "gray"}>{i.processing_state}</Badge>
-              <span className="text-slate-500 dark:text-slate-400"><code>{i.id}</code> · scenario {i.scenario}</span>
+              <span className="text-slate-500 dark:text-slate-400"><Hash v={i.id} n={24} /> · scenario {i.scenario}</span>
             </div>
             <Stepper status={i.status} />
           </header>
-          <div className="grid gap-3 lg:grid-cols-2">
-            <div className="space-y-3"><IndicatorPanel ind={i.indicator} /><BudgetCard ind={i.indicator} inc={i} /><SloEvalCard e={i.slo_eval} /><BlastCard b={i.blast_radius} /><BlastExtras b={i.blast_radius} /><HistoryCard events={hist.data ?? []} /></div>
-            <div className="space-y-3"><AgentPanel id={id} inc={i} onChange={refresh} /><AttributionCard id={id} a={i.attribution} onChange={refresh} /><CandidatesCard a={i.attribution} /><PlansPanel id={id} plans={i.plans} onChange={refresh} /><VerificationCard id={id} inc={i} onChange={refresh} /><MeasuredCard v={i.verification} inc={i} /><ReopenCard id={id} inc={i} onChange={refresh} /></div>
-          </div>
+          <Section title="SLO, budget and ladder"><IndicatorPanel ind={i.indicator} /><BudgetCard ind={i.indicator} inc={i} /><SloEvalCard e={i.slo_eval} /></Section>
+          <Section title="Blast radius"><BlastCard b={i.blast_radius} /><BlastExtras b={i.blast_radius} /></Section>
+          <Section title="Attribution"><AttributionCard id={id} a={i.attribution} onChange={refresh} /><CandidatesCard a={i.attribution} /></Section>
+          <Section title="Plans and actions"><PlansPanel id={id} plans={i.plans} onChange={refresh} /></Section>
+          <Section title="Verification"><VerificationCard id={id} inc={i} onChange={refresh} /><MeasuredCard v={i.verification} inc={i} /><ReopenCard id={id} inc={i} onChange={refresh} /></Section>
+          <Section title="Agent trajectory"><AgentPanel id={id} inc={i} onChange={refresh} /></Section>
+          <Section title="History"><HistoryCard events={hist.data ?? []} /></Section>
         </>
       )}
     </main>
