@@ -513,7 +513,7 @@ func (s *Service) Approvals(ctx context.Context, a Actor, key, id string, req Ap
 			}
 			inc.Status, plan.Status, evType = domain.StatusEscalated, domain.PlanEscalated, domain.EvIncidentEscalated
 		default:
-			if inc.Status != domain.StatusAwaitingApproval && !(inc.Status == domain.StatusVerifying && plan.Hold) {
+			if inc.Status != domain.StatusAwaitingApproval && (inc.Status != domain.StatusVerifying || !plan.Hold) {
 				return 0, nil, &Detailed{Err: &domain.InvalidTransitionError{From: inc.Status, To: domain.StatusAwaitingApproval}, Status: inc.Status, Detail: "approvals apply only while the incident is AWAITING_APPROVAL"}
 			}
 			switch req.Decision {
