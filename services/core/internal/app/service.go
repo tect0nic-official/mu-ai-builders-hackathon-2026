@@ -125,6 +125,9 @@ type Detailed struct {
 	Status domain.Status
 	Detail string
 	Guard  string
+	// Human/ChangedAt name the recent human change behind a refusal, when there is one.
+	Human     string
+	ChangedAt time.Time
 }
 
 func (e *Detailed) Error() string { return e.Err.Error() }

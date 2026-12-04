@@ -107,6 +107,9 @@ func (s *server) fail(w http.ResponseWriter, r *http.Request, err error) {
 	b := errBody{}
 	if errors.As(err, &d) {
 		b.Detail, b.CurrentStatus, b.Guard = d.Detail, string(d.Status), d.Guard
+		if d.Human != "" {
+			b.Human, b.ChangedAt = d.Human, d.ChangedAt.UTC().Format(time.RFC3339)
+		}
 	}
 	status := http.StatusInternalServerError
 	var (

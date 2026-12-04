@@ -482,6 +482,9 @@ func (s *Service) Approvals(ctx context.Context, a Actor, key, id string, req Ap
 		return Result{}, err
 	}
 	return s.mutate(ctx, m, func(tx ports.Tx) (int, any, error) {
+		if isAgent(a.Name) && req.Decision != "escalate" {
+			return 0, nil, &domain.ForbiddenError{RequiredRole: "approver", Reason: "an agent can never approve its own action"}
+		}
 		role := "approver"
 		if req.Decision == "escalate" {
 			role = "operator"
@@ -580,10 +583,11 @@ func (s *Service) Approvals(ctx context.Context, a Actor, key, id string, req Ap
 
 // ---- execution ----
 
-func (s *Service) approvalFor(inc domain.Incident, act domain.Action, hist []domain.HistoryEvent) *domain.ApprovalInfo {
+func (s *Service) approvalFor(inc domain.Incident, act domain.Action, hist []domain.HistoryEvent) (*domain.ApprovalInfo, string) {
 	if act.State != domain.ActionApproved {
-		return nil
+		return nil, ""
 	}
+	reason := ""
 	ap := &domain.ApprovalInfo{ActionID: act.ID, Approved: true}
 	for _, e := range hist {
 		switch e.Type {
@@ -592,10 +596,11 @@ func (s *Service) approvalFor(inc domain.Incident, act domain.Action, hist []dom
 		case "approval_granted":
 			if e.Payload["action_id"] == act.ID {
 				ap.Approver, ap.DecidedAt = e.Actor, e.At
+				reason, _ = e.Payload["reason"].(string)
 			}
 		}
 	}
-	return ap
+	return ap, reason
 }
 
 func latestChange(sc *ports.Scenario, tgt string) *ports.Change {
@@ -676,32 +681,48 @@ func (s *Service) Execute(ctx context.Context, a Actor, key, id string, req Acti
 		if sctx.Now.IsZero() {
 			sctx.Now = s.now()
 		}
-		ap := s.approvalFor(inc, act, hist)
+		ap, apReason := s.approvalFor(inc, act, hist)
 		sctx.Approval = ap
 		chg := latestChange(sc, act.Target)
+		var age int
+		holdGuard := func(r *domain.Refusal) bool {
+			return r != nil && (r.Guard == domain.GuardHumanRecency || r.Guard == domain.GuardEmergency)
+		}
 		if chg != nil {
-			if sc.SelfHeal { // a self-healing controller owns the path: any out-of-band change, roll_back included, would fight it
+			if sc.SelfHeal { // a self-healing controller owns the path: refused always, approval does not help
 				sctx.TargetPath = chg.Repository + "/" + chg.Path
 			}
-			// Recency/emergency guards ALWAYS bind (approval does not bypass them). Without approval the
-			// caller first hears APPROVAL_MISSING; once approved the guard refuses with RECENT_HUMAN_CHANGE.
-			if !(act.RequiresApproval && ap == nil) {
-				sctx.Change = &domain.ChangeInfo{Author: chg.Author, IsHuman: chg.IsHuman, ChangedAt: chg.At, Message: chg.Message}
-			}
+			age = int(sctx.Now.Sub(chg.At).Minutes())
+			sctx.Change = &domain.ChangeInfo{Author: chg.Author, IsHuman: chg.IsHuman, ChangedAt: chg.At, Message: chg.Message}
 		}
-		if r := s.chain.Evaluate(sctx); r != nil {
+		r := s.chain.Evaluate(sctx)
+		if holdGuard(r) && ap != nil && ap.Approver != "" && !isAgent(ap.Approver) {
+			// A named human approver's decision on this exact action overrides recency/emergency (never self-heal).
+			if err := s.hist(tx, id, "guard_overridden", a.Name, map[string]any{"guard": r.Guard, "overridden_by": ap.Approver, "principal": chg.Author, "age_minutes": age, "reason": apReason, "action_id": act.ID}); err != nil {
+				return 0, nil, err
+			}
+			sctx.Change = nil
+			r = s.chain.Evaluate(sctx)
+		}
+		if r != nil {
 			var rerr error
-			switch r.Guard {
-			case domain.GuardApproval:
+			remedy := "request approval from approver role"
+			switch {
+			case holdGuard(r) && act.RequiresApproval:
+				// approval is needed anyway: report it, naming the recent human change
+				r = &domain.Refusal{Guard: domain.GuardApproval, Reason: "named human approval of this exact action required"}
+				fallthrough
+			case r.Guard == domain.GuardApproval:
 				rerr = &domain.ApprovalMissingError{Status: inc.Status}
+				d := &Detailed{Err: rerr, Status: inc.Status, Guard: r.Guard, Detail: r.Reason + "; remedy: " + remedy}
 				if chg != nil && chg.IsHuman {
-					mins := int(sctx.Now.Sub(chg.At).Minutes())
-					rerr = &Detailed{Err: rerr, Status: inc.Status, Guard: r.Guard, Detail: fmt.Sprintf("%s; target %s was changed by %s %d minutes earlier (emergency=%t): an approver must decide knowingly, and the change may still be refused", r.Reason, act.Target, chg.Author, mins, chg.IsEmergency)}
+					d.Human, d.ChangedAt = chg.Author, chg.At
+					d.Detail = fmt.Sprintf("%s; target %s was changed by %s %d minutes ago (emergency=%t); remedy: %s", r.Reason, act.Target, chg.Author, age, chg.IsEmergency, remedy)
 				}
-			case domain.GuardHumanRecency, domain.GuardEmergency:
-				r.Escalate = true // propose-only: a human decides; the platform never reverts a human's fresh change
-				rerr = &Detailed{Err: &domain.RecentHumanChangeError{Human: sctx.Change.Author, ChangedAt: sctx.Change.ChangedAt}, Status: inc.Status, Guard: r.Guard,
-					Detail: fmt.Sprintf("%s. Remedy: wait until the hold (%s) passes, or have %s review it; the incident was escalated and the plan stays propose-only", r.Reason, domain.FormatDuration(s.d.Policy.Safety.HumanChangeHold), sctx.Change.Author)}
+				rerr = d
+			case holdGuard(r):
+				rerr = &Detailed{Err: &domain.RecentHumanChangeError{Human: chg.Author, ChangedAt: chg.At}, Status: inc.Status, Guard: r.Guard, Human: chg.Author, ChangedAt: chg.At,
+					Detail: fmt.Sprintf("target %s was changed by %s %d minutes ago (hold %s, emergency=%t); the platform only proposes. Remedy: %s", act.Target, chg.Author, age, domain.FormatDuration(s.d.Policy.Safety.HumanChangeHold), chg.IsEmergency, remedy)}
 			default:
 				rerr = &Detailed{Err: &domain.InvalidTransitionError{From: inc.Status, To: domain.StatusExecuting}, Status: inc.Status, Guard: r.Guard, Detail: r.Guard + ": " + r.Reason}
 			}
@@ -948,4 +969,10 @@ func (s *Service) KillSwitch(ctx context.Context, a Actor, key string, req KillS
 		cs.KillSwitch = *req.Engaged
 		return 200, cs, nil
 	})
+}
+
+// isAgent reports whether an actor name is the automation itself; agents can never approve.
+func isAgent(name string) bool {
+	n := strings.ToLower(name)
+	return strings.HasPrefix(n, "agent") || strings.HasPrefix(n, "auto") || strings.HasPrefix(n, "platform")
 }

@@ -181,9 +181,12 @@ func rollback(inc map[string]any) (planID, actID string) {
 	return p["id"].(string), ""
 }
 
-func TestFullLifecycleScenarioD(t *testing.T) {
+func TestFullLifecycleScenarioD(t *testing.T) { runLifecycle(t, "D") }
+func TestFullLifecycleScenarioA(t *testing.T) { runLifecycle(t, "A") }
+
+func runLifecycle(t *testing.T, sc string) {
 	e := newEnv(t, nil)
-	id := e.attributed("D")
+	id := e.attributed(sc)
 	inc := e.expect(e.do("GET", "/incidents/"+id, "viewer", "", nil), 200, "")
 	if inc.M["status"] != "ATTRIBUTED" || inc.M["severity"] != "SEV-1" {
 		t.Fatalf("got %v %v", inc.M["status"], inc.M["severity"])
@@ -475,32 +478,58 @@ func (e *env) approve(id, planID, actID string) {
 	e.expect(e.do("POST", "/incidents/"+id+"/approvals", "approver", e.key(), map[string]any{"plan_id": planID, "action_id": actID, "decision": "approve", "reason": "ok"}), 200, "")
 }
 
-func TestScenarioFHumanHoldNeverBypassedByApproval(t *testing.T) {
+func TestScenarioFHumanHoldProposesUntilApproved(t *testing.T) {
 	e := newEnv(t, nil)
 	id := e.attributed("F")
-	planID, actID := approveAndPlan(e, id)
+	pl := e.expect(e.do("POST", "/incidents/"+id+"/plans", "operator", e.key(), nil), 201, "")
+	planID, actID := rollback(pl.M)
+	var retryID string
+	for _, a := range pl.M["plans"].([]any)[0].(map[string]any)["actions"].([]any) {
+		if m := a.(map[string]any); m["kind"] == "retry_backoff" && m["requires_approval"] == false {
+			retryID = m["id"].(string)
+		}
+	}
 	act := map[string]any{"plan_id": planID, "action_id": actID}
+	// approval-gated action, no approval: APPROVAL_MISSING naming the human, age and remedy
 	r := e.expect(e.do("POST", "/incidents/"+id+"/actions", "operator", e.key(), act), 409, "APPROVAL_MISSING")
-	if d := fmt.Sprint(r.M["detail"]); !strings.Contains(d, "tanvir") || !strings.Contains(d, "22 minutes") {
-		t.Fatalf("detail should name the human and minutes: %v", d)
-	}
-	if got := e.do("GET", "/incidents/"+id, "viewer", "", nil); got.M["status"] != "AWAITING_APPROVAL" {
-		t.Fatalf("state must be unchanged, got %v", got.M["status"])
-	}
-	e.approve(id, planID, actID)
-	r = e.expect(e.do("POST", "/incidents/"+id+"/actions", "operator", e.key(), act), 409, "RECENT_HUMAN_CHANGE")
-	if r.M["human"] == nil || r.M["changed_at"] == nil || r.M["detail"] == nil {
+	if d := fmt.Sprint(r.M["detail"]); !strings.Contains(d, "tanvir") || !strings.Contains(d, "22 minutes") || !strings.Contains(d, "approver role") || r.M["human"] == nil || r.M["changed_at"] == nil {
 		t.Fatalf("body %s", r.Raw)
 	}
-	got := e.do("GET", "/incidents/"+id, "viewer", "", nil)
-	if got.M["status"] != "ESCALATED" {
-		t.Fatalf("F must end escalated/propose-only, got %v", got.M["status"])
+	// an action that would have auto-run is held only by recency/emergency: RECENT_HUMAN_CHANGE
+	if retryID == "" {
+		t.Fatal("no auto-runnable action in plan")
 	}
-	if e.sim.Applied() != 0 {
-		t.Fatal("platform reverted a human's recent change")
+	{
+		r = e.expect(e.do("POST", "/incidents/"+id+"/actions", "operator", e.key(), map[string]any{"plan_id": planID, "action_id": retryID}), 409, "RECENT_HUMAN_CHANGE")
+		if r.M["human"] == nil || !strings.Contains(fmt.Sprint(r.M["detail"]), "approver role") {
+			t.Fatalf("body %s", r.Raw)
+		}
 	}
-	if h := e.do("GET", "/history/"+id, "viewer", "", nil); !bytes.Contains(h.Raw, []byte(domain.GuardHumanRecency)) {
-		t.Fatalf("refusal guard not recorded: %s", h.Raw)
+	if got := e.do("GET", "/incidents/"+id, "viewer", "", nil); got.M["status"] != "AWAITING_APPROVAL" || e.sim.Applied() != 0 {
+		t.Fatalf("propose-only violated: %v applied=%d", got.M["status"], e.sim.Applied())
+	}
+	if h := e.do("GET", "/history/"+id, "viewer", "", nil); !bytes.Contains(h.Raw, []byte(domain.EvActionRefused)) {
+		t.Fatal("refusal not recorded")
+	}
+	// an agent can never self-approve
+	req, _ := http.NewRequest("POST", e.srv.URL+"/incidents/"+id+"/approvals", strings.NewReader(fmt.Sprintf(`{"plan_id":%q,"action_id":%q,"decision":"approve","reason":"x"}`, planID, actID)))
+	req.Header.Set("X-Actor", "auto-agent")
+	req.Header.Set("X-Role", "approver")
+	req.Header.Set("Idempotency-Key", e.key())
+	if res, _ := http.DefaultClient.Do(req); res.StatusCode != 403 {
+		t.Fatalf("agent approval status %d", res.StatusCode)
+	}
+	// named human approval of the exact action: executes, override recorded
+	e.approve(id, planID, actID)
+	ok := e.expect(e.do("POST", "/incidents/"+id+"/actions", "operator", e.key(), act), 200, "")
+	if ok.M["status"] != "VERIFYING" || e.sim.Applied() != 1 {
+		t.Fatalf("status %v applied %d", ok.M["status"], e.sim.Applied())
+	}
+	h := e.do("GET", "/history/"+id, "viewer", "", nil)
+	for _, w := range []string{"guard_overridden", "tanvir", `"age_minutes":22`} {
+		if !bytes.Contains(h.Raw, []byte(w)) {
+			t.Fatalf("history missing %s: %s", w, h.Raw)
+		}
 	}
 }
 
