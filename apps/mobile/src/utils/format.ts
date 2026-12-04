@@ -42,6 +42,7 @@ export function actionStateTone(state: string): Tone {
   if (state === "executed") return "green";
   if (state === "refused" || state === "failed" || state === "compensated") return "red";
   if (state === "approved") return "blue";
+  if (state === "queued") return "amber";
   return "gray";
 }
 

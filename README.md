@@ -39,6 +39,7 @@ No Docker: set `STORE=memory` in `.env` (in-process store and worker, dev only, 
 | Variable | Purpose |
 |---|---|
 | `STORE` | `postgres` or `memory` |
+| `EXECUTION_MODE` | `outbox` (POST /actions returns 202, the worker executes exactly once) or `inline` (executes in the request, single-process dev only). Default: `outbox` for postgres, `inline` for memory |
 | `DATABASE_URL` | Postgres DSN |
 | `INSTANCE_ID` | api-1 / api-2 (set by `make api1/api2`) |
 | `PORT`, `WORKER_PORT` | listen ports |
@@ -104,7 +105,7 @@ Evidence labels: implemented (code + tests), simulated (against simulated cluste
 | R2 attribution + evidence + ruled-out | `domain/attribution.go`, `domain/attribution_r10.go`, `adapters/reasoning/*` | implemented |
 | R3 blast radius, severity | `domain/blast.go` | implemented |
 | R4 recovery ladder / plan | `domain/recovery.go`, `POST /incidents/{id}/plans` | implemented |
-| R5 safe remediation, approval, idempotent execute | `domain/safety.go`, `adapters/remediation/sim` | implemented (simulated cluster; outbox dispatch proposed (#83)) |
+| R5 safe remediation, approval, idempotent execute | `domain/safety.go`, `adapters/remediation/sim` | implemented (simulated cluster; executed via transactional outbox + worker (#83)) |
 | R6 verification and human closure | `domain/lifecycle.go`, `app/lifecycle.go` | implemented |
 | R7 OTel collection | `infra/observability/otel-collector.yaml`, `adapters/telemetrylive`, `make collector-outage` | implemented (prometheus receiver and fault detection proposed (#86)) |
 | R8 multi-method budgeting, 72 h counters | `domain/slo_counters.go`, `domain/slo_export.go` | implemented |

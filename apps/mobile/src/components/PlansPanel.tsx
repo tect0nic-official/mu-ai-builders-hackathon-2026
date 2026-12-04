@@ -1,5 +1,5 @@
 import { useI18n } from "../i18n";
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
 import { api, paths } from "../api/client";
 import { useMutation } from "../api/hooks";
@@ -74,7 +74,7 @@ function ActionCard({
     void approval.run({ decision, reason });
   };
 
-  const terminal = action.state === "executed" || action.state === "refused";
+  const terminal = action.state === "executed" || action.state === "refused" || action.state === "queued";
   const busy = approval.pending || execution.pending;
 
   return (
@@ -135,7 +135,7 @@ function ActionCard({
           variant="primary"
           compact
           onPress={() => void execution.run(null)}
-          disabled={action.state === "executed" || action.state === "refused"}
+          disabled={action.state === "executed" || action.state === "refused" || action.state === "queued"}
           pending={busy}
         />
       </View>
@@ -153,6 +153,13 @@ export function PlansPanel({ id, plans, onChange }: { id: string; plans: Plan[];
     (_arg, key) => api.post<Incident>(paths.plans(id), {}, key),
     () => onChange()
   );
+  // POST /actions answers 202 (queued for the outbox worker): poll fast until no action is queued.
+  const queued = plans.some((p) => p.actions.some((a) => a.state === "queued"));
+  useEffect(() => {
+    if (!queued) return;
+    const timer = setInterval(onChange, 1000);
+    return () => clearInterval(timer);
+  }, [queued, onChange]);
 
   return (
     <Card

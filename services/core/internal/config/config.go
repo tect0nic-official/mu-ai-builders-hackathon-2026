@@ -9,16 +9,18 @@ import (
 
 // Env is the process environment (secrets and wiring only; policy lives in YAML).
 type Env struct {
-	Port         string
-	WorkerPort   string
-	InstanceID   string
-	Store        string // postgres | memory
-	DatabaseURL  string
-	ConfigDir    string
-	FixturesDir  string
-	CORSOrigins  []string
-	AppEnv       string
-	OTLPEndpoint string
+	Port       string
+	WorkerPort string
+	InstanceID string
+	Store      string // postgres | memory
+	// ExecutionMode: outbox (worker executes remediation) | inline (request executes). Default: outbox for postgres, inline for memory.
+	ExecutionMode string
+	DatabaseURL   string
+	ConfigDir     string
+	FixturesDir   string
+	CORSOrigins   []string
+	AppEnv        string
+	OTLPEndpoint  string
 	// TelemetryAdapter selects the telemetry query path: fixture | live.
 	TelemetryAdapter string
 	PrometheusURL    string
@@ -81,6 +83,10 @@ func Load() (Env, error) {
 	case "fixture", "live":
 	default:
 		errs0 = append(errs0, errors.New("TELEMETRY_ADAPTER must be fixture or live"))
+	}
+	e.ExecutionMode = getenv("EXECUTION_MODE", map[bool]string{true: "inline", false: "outbox"}[e.Store == "memory"])
+	if e.ExecutionMode != "outbox" && e.ExecutionMode != "inline" {
+		errs0 = append(errs0, errors.New("EXECUTION_MODE must be outbox or inline"))
 	}
 	errs := errs0
 	switch e.Store {
