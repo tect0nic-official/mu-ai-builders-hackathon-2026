@@ -5,7 +5,6 @@ Freeze: **Sat 2026-12-05 08:00 BST**. Build R1-R17 on scenarios A-R (Part II ove
 Rule: depth before breadth. One scenario through the whole chain beats eight half-chains.
 
 ## In progress
-- [ ] R7 live Collector + Prometheus/Loki/Tempo adapters, degraded mode; R13 platform self-telemetry, own SLO, dead-man's switch, alerts fire + clear (#31)
 
 ## Next (open an issue before starting)
 - [ ] R12 scenario M: cause removed vs symptom persists, held load-shedding
@@ -33,6 +32,7 @@ Rule: depth before breadth. One scenario through the whole chain beats eight hal
 - Fixtures + OTel + LLM/agent + README → @owner-4
 
 ## Done
+- [x] R7 live Prometheus/Loki/Tempo adapters + degraded mode; R13 self-telemetry, alerts (CollectorDown verified fire+clear) (#31)
 - [x] R10 all four change sources, candidate ranking + discriminator (I, J, K, L), authorship roles (#32)
 - [x] Bootstrap scaffold, CI/CD, agent rules (#1)
 - [x] Organizer fixtures, tools, reference stack, Makefile; Rust removed (#5)

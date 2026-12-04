@@ -18,9 +18,15 @@ type Env struct {
 	CORSOrigins  []string
 	AppEnv       string
 	OTLPEndpoint string
+	// TelemetryAdapter selects the telemetry query path: fixture | live.
+	TelemetryAdapter string
+	PrometheusURL    string
+	LokiURL          string
+	TempoURL         string
 }
 
 func Load() (Env, error) {
+	var errs0 []error
 	e := Env{
 		Port:         getenv("PORT", "8001"),
 		WorkerPort:   getenv("WORKER_PORT", "8003"),
@@ -32,8 +38,18 @@ func Load() (Env, error) {
 		CORSOrigins:  split(os.Getenv("CORS_ORIGINS")),
 		AppEnv:       getenv("APP_ENV", "development"),
 		OTLPEndpoint: os.Getenv("OTEL_EXPORTER_OTLP_ENDPOINT"),
+
+		TelemetryAdapter: getenv("TELEMETRY_ADAPTER", "fixture"),
+		PrometheusURL:    getenv("PROMETHEUS_URL", "http://localhost:9090"),
+		LokiURL:          getenv("LOKI_URL", "http://localhost:3100"),
+		TempoURL:         getenv("TEMPO_URL", "http://localhost:3200"),
 	}
-	var errs []error
+	switch e.TelemetryAdapter {
+	case "fixture", "live":
+	default:
+		errs0 = append(errs0, errors.New("TELEMETRY_ADAPTER must be fixture or live"))
+	}
+	errs := errs0
 	switch e.Store {
 	case "memory":
 	case "postgres":

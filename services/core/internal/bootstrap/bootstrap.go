@@ -3,9 +3,11 @@ package bootstrap
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/tect0nic-official/mu-ai-builders-hackathon-2026/services/core/internal/adapters/fixture"
@@ -14,6 +16,7 @@ import (
 	"github.com/tect0nic-official/mu-ai-builders-hackathon-2026/services/core/internal/adapters/reasoning"
 	"github.com/tect0nic-official/mu-ai-builders-hackathon-2026/services/core/internal/adapters/reasoning/rules"
 	"github.com/tect0nic-official/mu-ai-builders-hackathon-2026/services/core/internal/adapters/remediation/sim"
+	"github.com/tect0nic-official/mu-ai-builders-hackathon-2026/services/core/internal/adapters/telemetrylive"
 	"github.com/tect0nic-official/mu-ai-builders-hackathon-2026/services/core/internal/app"
 	"github.com/tect0nic-official/mu-ai-builders-hackathon-2026/services/core/internal/config"
 	"github.com/tect0nic-official/mu-ai-builders-hackathon-2026/services/core/internal/domain"
@@ -27,8 +30,10 @@ type Runtime struct {
 	Store   ports.Store
 	SLO     *config.SLO
 	Metrics *telemetry.Metrics
-	Log     *slog.Logger
-	Close   func()
+	// Telemetry is the query path chosen by TELEMETRY_ADAPTER (fixture|live); Health probes it plus the collector.
+	Telemetry *telemetrylive.Bundle
+	Log       *slog.Logger
+	Close     func()
 }
 
 type clock struct{}
@@ -114,7 +119,32 @@ func Build(ctx context.Context, env config.Env, service string, log *slog.Logger
 		closeFn()
 		return nil, err
 	}
-	return &Runtime{Env: env, Svc: svc, Store: store, SLO: slo, Metrics: m, Log: log, Close: closeFn}, nil
+	return &Runtime{Env: env, Svc: svc, Store: store, SLO: slo, Metrics: m, Log: log, Close: closeFn, Telemetry: NewTelemetry(env, src)}, nil
+}
+
+// NewTelemetry builds the query ports for the configured adapter. Swapping fixture and live is config only.
+func NewTelemetry(env config.Env, src *fixture.Source) *telemetrylive.Bundle {
+	if env.TelemetryAdapter == "live" {
+		return telemetrylive.NewLive(env.PrometheusURL, env.LokiURL, env.TempoURL, telemetrylive.Options{})
+	}
+	q := fixture.Queries{Src: src}
+	return &telemetrylive.Bundle{Metrics: q, Logs: q, Traces: q, Mode: "fixture", Health: func(context.Context) error { return nil }}
+}
+
+// TelemetryProbe checks the whole telemetry path: live backends (live mode) and the
+// Collector's OTLP port (when an endpoint is configured).
+func (rt *Runtime) TelemetryProbe(ctx context.Context) error {
+	var bad []string
+	if err := rt.Telemetry.Health(ctx); err != nil {
+		bad = append(bad, err.Error())
+	}
+	if rt.Env.OTLPEndpoint != "" && !telemetry.DialOK(rt.Env.OTLPEndpoint) {
+		bad = append(bad, "otel-collector unreachable")
+	}
+	if len(bad) > 0 {
+		return errors.New(strings.Join(bad, "; "))
+	}
+	return nil
 }
 
 func autonomy(s string) domain.Autonomy { return domain.Autonomy(s) }

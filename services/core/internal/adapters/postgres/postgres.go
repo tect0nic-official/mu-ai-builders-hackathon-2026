@@ -407,6 +407,16 @@ func (s *Store) Control(ctx context.Context) (ports.Control, error) {
 	return c, err
 }
 
+// OutboxStats reports pending depth and the oldest pending message's age.
+func (s *Store) OutboxStats(ctx context.Context) (int, time.Duration, error) {
+	ctx, cancel := context.WithTimeout(ctx, queryTimeout)
+	defer cancel()
+	var n int
+	var age float64
+	err := s.pool.QueryRow(ctx, `SELECT count(*), COALESCE(EXTRACT(EPOCH FROM now() - min(created_at))::float8, 0) FROM outbox WHERE published_at IS NULL AND attempts < 8`).Scan(&n, &age)
+	return n, time.Duration(age * float64(time.Second)), err
+}
+
 func (s *Store) ClaimOutbox(ctx context.Context, limit int, lease time.Duration, maxAttempts int) ([]ports.OutboxMessage, error) {
 	ctx, cancel := context.WithTimeout(ctx, queryTimeout)
 	defer cancel()
