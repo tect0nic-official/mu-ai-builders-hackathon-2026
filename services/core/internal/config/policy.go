@@ -78,6 +78,9 @@ type SLO struct {
 type Agent struct {
 	Reasoning struct {
 		Adapter string `yaml:"adapter"`
+		LLM     struct {
+			TimeoutSeconds int `yaml:"timeout_seconds"`
+		} `yaml:"llm"`
 	} `yaml:"reasoning"`
 	Autonomy struct {
 		Default    string            `yaml:"default"`

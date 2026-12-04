@@ -2,43 +2,48 @@ package config
 
 import (
 	"errors"
-	"fmt"
 	"os"
 	"strings"
 )
 
-type Config struct {
+// Env is the process environment (secrets and wiring only; policy lives in YAML).
+type Env struct {
 	Port         string
+	WorkerPort   string
+	InstanceID   string
+	Store        string // postgres | memory
 	DatabaseURL  string
-	RedisURL     string
-	KafkaBrokers []string
-	JWTPublicKey string
+	ConfigDir    string
+	FixturesDir  string
 	CORSOrigins  []string
 	AppEnv       string
+	OTLPEndpoint string
 }
 
-func Load() (Config, error) {
-	c := Config{
-		Port:         getenv("PORT", "8080"),
+func Load() (Env, error) {
+	e := Env{
+		Port:         getenv("PORT", "8001"),
+		WorkerPort:   getenv("WORKER_PORT", "8003"),
+		InstanceID:   getenv("INSTANCE_ID", "api-1"),
+		Store:        getenv("STORE", "postgres"),
 		DatabaseURL:  os.Getenv("DATABASE_URL"),
-		RedisURL:     os.Getenv("REDIS_URL"),
-		KafkaBrokers: split(os.Getenv("KAFKA_BROKERS")),
-		JWTPublicKey: os.Getenv("JWT_PUBLIC_KEY"),
+		ConfigDir:    getenv("CONFIG_DIR", "config"),
+		FixturesDir:  getenv("FIXTURES_DIR", "../../fixtures/corrected"),
 		CORSOrigins:  split(os.Getenv("CORS_ORIGINS")),
 		AppEnv:       getenv("APP_ENV", "development"),
+		OTLPEndpoint: os.Getenv("OTEL_EXPORTER_OTLP_ENDPOINT"),
 	}
 	var errs []error
-	for name, v := range map[string]string{
-		"DATABASE_URL": c.DatabaseURL, "REDIS_URL": c.RedisURL, "JWT_PUBLIC_KEY": c.JWTPublicKey,
-	} {
-		if v == "" {
-			errs = append(errs, fmt.Errorf("%s is required", name))
+	switch e.Store {
+	case "memory":
+	case "postgres":
+		if e.DatabaseURL == "" {
+			errs = append(errs, errors.New("DATABASE_URL is required when STORE=postgres"))
 		}
+	default:
+		errs = append(errs, errors.New("STORE must be postgres or memory"))
 	}
-	if len(c.KafkaBrokers) == 0 {
-		errs = append(errs, errors.New("KAFKA_BROKERS is required"))
-	}
-	return c, errors.Join(errs...)
+	return e, errors.Join(errs...)
 }
 
 func getenv(k, def string) string {

@@ -1,0 +1,179 @@
+package fixture
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io/fs"
+	"path/filepath"
+	"regexp"
+	"sort"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/tect0nic-official/mu-ai-builders-hackathon-2026/services/core/internal/domain"
+	"github.com/tect0nic-official/mu-ai-builders-hackathon-2026/services/core/internal/ports"
+)
+
+var idRe = regexp.MustCompile(`^[A-Za-z0-9_-]{1,32}$`)
+
+// Source implements ports.ScenarioSource over a fixtures directory, caching parsed scenarios.
+type Source struct {
+	dir   string
+	mu    sync.Mutex
+	cache map[string]*ports.Scenario
+}
+
+func NewSource(dir string) *Source { return &Source{dir: dir, cache: map[string]*ports.Scenario{}} }
+
+func (s *Source) Scenario(ctx context.Context, id string) (*ports.Scenario, error) {
+	if !idRe.MatchString(id) {
+		return nil, &domain.NotFoundError{Kind: "scenario", ID: id}
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if sc, ok := s.cache[id]; ok {
+		return sc, nil
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	f, err := LoadFile(filepath.Join(s.dir, "scenario-"+id+".compact.json"))
+	if err != nil {
+		if isNotExist(err) {
+			return nil, &domain.NotFoundError{Kind: "scenario", ID: id}
+		}
+		return nil, err
+	}
+	sc := convert(f)
+	s.cache[id] = sc
+	return sc, nil
+}
+
+func (s *Source) Services(ctx context.Context) ([]ports.ServiceInfo, error) {
+	ids, err := s.ids()
+	if err != nil || len(ids) == 0 {
+		return nil, err
+	}
+	sc, err := s.Scenario(ctx, ids[0])
+	if err != nil {
+		return nil, err
+	}
+	return sc.Services, nil
+}
+
+func (s *Source) ids() ([]string, error) {
+	m, err := filepath.Glob(filepath.Join(s.dir, "scenario-*.compact.json"))
+	if err != nil {
+		return nil, err
+	}
+	var ids []string
+	for _, p := range m {
+		b := filepath.Base(p)
+		ids = append(ids, strings.TrimSuffix(strings.TrimPrefix(b, "scenario-"), ".compact.json"))
+	}
+	sort.Strings(ids)
+	return ids, nil
+}
+
+// Revisions returns the de-duplicated config revisions whose repo/path contains pathContains.
+func (s *Source) Revisions(ctx context.Context, pathContains string) ([]ports.Change, error) {
+	ids, err := s.ids()
+	if err != nil {
+		return nil, err
+	}
+	seen := map[string]bool{}
+	out := []ports.Change{}
+	for _, id := range ids {
+		sc, err := s.Scenario(ctx, id)
+		if err != nil {
+			return nil, err
+		}
+		for _, c := range sc.Changes {
+			if seen[c.ID] || !strings.Contains(c.Repository+"/"+c.Path, pathContains) {
+				continue
+			}
+			seen[c.ID] = true
+			out = append(out, c)
+		}
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].At.Before(out[j].At) })
+	return out, nil
+}
+
+func isHuman(author string) bool {
+	a := strings.ToLower(author)
+	for _, bot := range []string{"bot", "argocd", "system", "automation"} {
+		if strings.Contains(a, bot) {
+			return false
+		}
+	}
+	return true
+}
+
+func convert(f *Scenario) *ports.Scenario {
+	sc := &ports.Scenario{ID: f.ID, Title: f.Title, WindowStart: f.Window.Start.UTC(), WindowEnd: f.Window.End.UTC(), Observations: f.Observations}
+	sc.DecisionTime = sc.WindowEnd
+	for _, r := range f.Revisions {
+		sc.Changes = append(sc.Changes, ports.Change{ID: r.ID, Source: "git", Repository: r.Repository, Path: r.Path, ObjectKind: r.ObjectKind,
+			ObjectName: r.ObjectName, Field: r.Field, PreviousValue: r.PreviousValue, CurrentValue: r.CurrentValue, Author: r.Author,
+			Message: r.Message, At: r.CommittedAt.UTC(), IsEmergency: r.IsEmergency, IsHuman: isHuman(r.Author)})
+		sc.Evidence = append(sc.Evidence, domain.Evidence{ID: r.ID, Kind: "change", Ref: r.CommitSHA, Label: domain.LabelMeasured,
+			Summary: fmt.Sprintf("%s/%s %s: %s -> %s by %s", r.ObjectKind, r.ObjectName, r.Field, r.PreviousValue, r.CurrentValue, r.Author)})
+	}
+	for _, m := range f.Metrics {
+		sc.Evidence = append(sc.Evidence, domain.Evidence{ID: m.ID, Kind: "metric", Ref: m.Name, Label: domain.LabelMeasured,
+			Summary: fmt.Sprintf("%s=%v %v", m.Name, m.Value, m.Labels)})
+	}
+	for _, l := range f.LogLines {
+		msg := l.Message
+		if len(msg) > 240 {
+			msg = msg[:240]
+		}
+		sc.Evidence = append(sc.Evidence, domain.Evidence{ID: l.ID, Kind: "log", Ref: l.Service, Label: domain.LabelMeasured, Summary: msg})
+	}
+	if v, ok := f.MetricValue("envoy_cluster_upstream_rq_total", nil); ok {
+		sc.UpstreamTotal = int64(v)
+	}
+	if v, ok := f.MetricValue("envoy_cluster_upstream_rq_retry", nil); ok {
+		sc.UpstreamRetry = int64(v)
+	}
+	var ctx struct {
+		Services []struct {
+			ID       string `json:"id"`
+			Owner    string `json:"owner"`
+			EdgePath bool   `json:"edge_path"`
+		} `json:"services"`
+		Pods        map[string][]string `json:"pods"`
+		Canary      []json.RawMessage   `json:"active_canary_routes"`
+		DecisionAt  *time.Time          `json:"decision_time"`
+		Remediation *struct {
+			Note string `json:"note"`
+		} `json:"remediation_attempt"`
+	}
+	if len(f.Context) > 0 && json.Unmarshal(f.Context, &ctx) == nil {
+		for _, s := range ctx.Services {
+			sc.Services = append(sc.Services, ports.ServiceInfo{Name: s.ID, OwnerTeam: s.Owner, EdgePath: s.EdgePath})
+		}
+		for _, p := range ctx.Pods {
+			sc.Pods = append(sc.Pods, p...)
+		}
+		sc.CanaryRoutes = len(ctx.Canary) > 0
+		if ctx.DecisionAt != nil {
+			sc.DecisionTime = ctx.DecisionAt.UTC()
+		}
+		if ctx.Remediation != nil {
+			sc.RemediationFails = ctx.Remediation.Note
+			if sc.RemediationFails == "" {
+				sc.RemediationFails = "remediation attempt failed"
+			}
+		}
+	}
+	return sc
+}
+
+var _ ports.ScenarioSource = (*Source)(nil)
+
+func isNotExist(err error) bool { return errors.Is(err, fs.ErrNotExist) }
