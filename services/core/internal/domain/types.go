@@ -139,6 +139,54 @@ type Attribution struct {
 	ReasoningAdapter string          `json:"reasoning_adapter"`
 	InjectionFlags   []InjectionFlag `json:"injection_flags"`
 	Status           string          `json:"status"`
+	// R10 additive fields (all optional): who did what, what else was ranked,
+	// what separates the winner, and where we looked.
+	MergedBy           string            `json:"merged_by,omitempty"`
+	AuthorKind         string            `json:"author_kind,omitempty"` // human|bot|service_account|unverified|unknown
+	MergerKind         string            `json:"merger_kind,omitempty"`
+	RankedCandidates   []RankedCandidate `json:"ranked_candidates,omitempty"`
+	Discriminator      string            `json:"discriminator,omitempty"`
+	SourcesSearched    []SourceSearched  `json:"sources_searched,omitempty"`
+	ErrorClasses       []ErrorClass      `json:"error_classes,omitempty"`
+	UpstreamDependency string            `json:"upstream_dependency,omitempty"`
+	MeshExonerated     bool              `json:"mesh_exonerated,omitempty"`
+	Exonerated         []RuledOut        `json:"exonerated,omitempty"`
+}
+
+// RankedCandidate is one scored (or explicitly ruled-out) cause.
+type RankedCandidate struct {
+	Rank         int       `json:"rank"`
+	Candidate    string    `json:"candidate"`
+	ChangeEvent  string    `json:"change_event"`
+	ChangeSource string    `json:"change_source"`
+	Mechanism    string    `json:"mechanism,omitempty"`
+	Score        int       `json:"score"`
+	Verdict      string    `json:"verdict"` // candidate | ruled_out
+	Reason       string    `json:"reason,omitempty"`
+	Author       string    `json:"author,omitempty"`
+	AuthorKind   string    `json:"author_kind,omitempty"`
+	MergedBy     string    `json:"merged_by,omitempty"`
+	MergerKind   string    `json:"merger_kind,omitempty"`
+	ChangedAt    time.Time `json:"changed_at"`
+}
+
+// SourceSearched records one change source consulted and what it held.
+type SourceSearched struct {
+	Source   string `json:"source"`
+	Searched bool   `json:"searched"`
+	Found    int    `json:"found"`
+	Summary  string `json:"summary"`
+}
+
+// ErrorClass is a 5xx/429 population classified by response flags x reporter.
+type ErrorClass struct {
+	Service     string   `json:"service"`
+	Reporter    string   `json:"reporter"`
+	Flags       string   `json:"response_flags"`
+	Code        string   `json:"response_code"`
+	Count       float64  `json:"count"`
+	Class       string   `json:"class"`
+	EvidenceIDs []string `json:"evidence_ids"`
 }
 
 type BlastRadius struct {
@@ -343,4 +391,5 @@ type SafetyPolicy struct {
 	HumanChangeHold  time.Duration
 	EmergencyPattern string
 	Controllers      []Controller
+	ContenderWindow  time.Duration // changes this close to onset are ranked or explicitly ruled out
 }
