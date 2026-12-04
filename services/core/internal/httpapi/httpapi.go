@@ -68,6 +68,8 @@ func NewRouter(o Options) http.Handler {
 	mux.HandleFunc("GET /observations", s.observations)
 	mux.HandleFunc("GET /incidents", s.listIncidents)
 	mux.HandleFunc("GET /incidents/{id}", s.getIncident)
+	mux.HandleFunc("GET /calibration", s.calibration)
+	mux.HandleFunc("GET /incidents/{id}/review", s.review)
 	mux.HandleFunc("POST /incidents/{id}/attribution", post(s, o.Service.DecideAttribution))
 	mux.HandleFunc("PATCH /incidents/{id}", post(s, o.Service.Patch))
 	mux.HandleFunc("POST /incidents/{id}/plans", post(s, o.Service.CreatePlan))
@@ -429,4 +431,27 @@ func (s *server) sloExport(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/yaml; charset=utf-8")
 	w.WriteHeader(200)
 	_, _ = w.Write([]byte(out))
+}
+
+func (s *server) calibration(w http.ResponseWriter, r *http.Request) {
+	c, err := s.o.Service.Calibration(r.Context())
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	writeJSON(w, 200, c)
+}
+
+func (s *server) review(w http.ResponseWriter, r *http.Request) {
+	p, err := s.o.Service.Review(r.Context(), r.PathValue("id"))
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	if r.URL.Query().Get("format") == "markdown" {
+		w.Header().Set("Content-Type", "text/markdown; charset=utf-8")
+		_, _ = w.Write([]byte(p.Markdown))
+		return
+	}
+	writeJSON(w, 200, p)
 }

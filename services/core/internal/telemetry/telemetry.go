@@ -32,6 +32,7 @@ type Metrics struct {
 	BurnRate    *prometheus.GaugeVec
 	Breaker     *prometheus.GaugeVec
 	DegradedG   prometheus.Gauge
+	Calib       *prometheus.GaugeVec
 	Reverts     *prometheus.CounterVec
 	QueueAge    prometheus.Gauge
 	QueueDepth  prometheus.Gauge
@@ -47,13 +48,14 @@ func NewMetrics(instance string) *Metrics {
 	m.BurnRate = prometheus.NewGaugeVec(prometheus.GaugeOpts{Name: "cha_burn_rate", Help: "Burn rate at incident detection."}, []string{"incident", "service"})
 	m.Breaker = prometheus.NewGaugeVec(prometheus.GaugeOpts{Name: "cha_llm_breaker_state", Help: "LLM circuit breaker per provider: 0 closed, 1 open, 2 half-open."}, []string{"provider"})
 	m.DegradedG = prometheus.NewGauge(prometheus.GaugeOpts{Name: "cha_reasoning_degraded", Help: "1 when the last attribution fell back from reasoning."})
+	m.Calib = prometheus.NewGaugeVec(prometheus.GaugeOpts{Name: "cha_attribution_calibration", Help: "Attribution accuracy per confidence bucket; bucket=brier is the Brier score."}, []string{"bucket"})
 	m.Reverts = prometheus.NewCounterVec(prometheus.CounterOpts{Name: "cha_controller_reverts_total", Help: "Platform actions reverted by a controller or compensation."}, []string{"reason"})
 	m.QueueAge = prometheus.NewGauge(prometheus.GaugeOpts{Name: "cha_outbox_oldest_age_seconds", Help: "Age of the oldest unprocessed outbox message (0 when empty)."})
 	m.QueueDepth = prometheus.NewGauge(prometheus.GaugeOpts{Name: "cha_outbox_depth", Help: "Unprocessed outbox messages."})
 	m.TelemetryUp = prometheus.NewGauge(prometheus.GaugeOpts{Name: "cha_telemetry_up", Help: "1 when the telemetry path (collector/backends) is reachable."})
 	m.TelemetryUp.Set(1)
 	m.Registry.MustRegister(m.Reverts, m.QueueAge, m.QueueDepth, m.TelemetryUp, collectors.NewGoCollector(), collectors.NewProcessCollector(collectors.ProcessCollectorOpts{}),
-		m.HTTPTotal, m.HTTPLatency, m.StageDur, m.Heartbeat, m.BurnRate, m.Breaker, m.DegradedG)
+		m.HTTPTotal, m.HTTPLatency, m.StageDur, m.Heartbeat, m.BurnRate, m.Breaker, m.DegradedG, m.Calib)
 	return m
 }
 
@@ -87,6 +89,8 @@ func (i *Instr) Revert(reason string) { i.M.Reverts.WithLabelValues(reason).Inc(
 func (i *Instr) Breaker(provider string, code int) {
 	i.M.Breaker.WithLabelValues(provider).Set(float64(code))
 }
+
+func (i *Instr) Calibration(bucket string, v float64) { i.M.Calib.WithLabelValues(bucket).Set(v) }
 
 func (i *Instr) Degraded(b bool) {
 	if b {
