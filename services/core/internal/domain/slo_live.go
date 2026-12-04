@@ -169,25 +169,44 @@ func SideSignals(service string, obs []Observation) (CanaryHealth, ShedRate) {
 
 // ---- NEEDS_REVIEW asks one specific question ----
 
-// ReviewQuestionFor names the most recent change and asks whether it was intentional.
+// ReviewQuestionFor names the most recent complete change and asks whether it was intentional.
+// A change is complete only when its ID, Field, Previous and Current are all recorded.
+// If changes exist but none is complete, it asks for the missing evidence instead.
 // The question is built only from structured fields (no free-form commit text).
 func ReviewQuestionFor(changes []AttrChange) string {
-	var best *AttrChange
+	var best, latest *AttrChange
 	for i := range changes {
 		c := &changes[i]
-		if c.ReadOnly || c.ID == "" {
+		if c.ReadOnly {
+			continue
+		}
+		if latest == nil || c.At.After(latest.At) {
+			latest = c
+		}
+		if !changeComplete(c) {
 			continue
 		}
 		if best == nil || c.At.After(best.At) {
 			best = c
 		}
 	}
-	if best == nil {
+	if latest == nil {
 		return "No change event precedes this incident: which deploy, config change or dependency incident should be checked first?"
+	}
+	if best == nil {
+		id := latest.ID
+		if id == "" {
+			id = "the latest change"
+		}
+		return fmt.Sprintf("Change %s has no recorded object, field or values (history may be rewritten): who can confirm what it changed, and from which source of truth?", id)
 	}
 	field := best.Field
 	if i := strings.LastIndex(field, "."); i >= 0 {
 		field = field[i+1:]
 	}
 	return fmt.Sprintf("Was %s's %s %s -> %s intentional?", best.ID, field, best.Previous, best.Current)
+}
+
+func changeComplete(c *AttrChange) bool {
+	return c.ID != "" && c.Field != "" && c.Previous != "" && c.Current != ""
 }
