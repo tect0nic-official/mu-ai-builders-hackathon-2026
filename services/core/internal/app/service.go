@@ -78,6 +78,9 @@ type Deps struct {
 	Log             *slog.Logger
 	// AgentModel chooses the next typed tool when reasoning is an LLM; nil = deterministic fallback policy.
 	AgentModel ports.AgentModel
+	// Git and Saga enable the R11 Git remediation Saga (REMEDIATION_ADAPTER=gitpr); nil Git disables it.
+	Git  ports.GitOps
+	Saga SagaConfig
 	// Notifier receives operator notifications from the event bus subscriber; nil disables.
 	Notifier ports.Notification
 }
