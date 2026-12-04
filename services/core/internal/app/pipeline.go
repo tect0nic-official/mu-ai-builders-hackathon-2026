@@ -207,6 +207,8 @@ func (s *Service) RunScenario(ctx context.Context, a Actor, key, id string) (Res
 		return Result{}, err
 	}
 	aut := domain.EffectiveAutonomy(ctl.DefaultAutonomy, ctl.KillSwitch)
+	flap := bl.sc.Flap
+	ind.Flap = flap
 	req := map[string]string{"scenario": id}
 	return s.mutate(ctx, mutation{scope: "global", key: key, hash: hashOf("scenario.run", req), actor: a, op: "scenario.run"}, func(tx ports.Tx) (int, any, error) {
 		if err := need(a, "operator"); err != nil {
@@ -220,6 +222,9 @@ func (s *Service) RunScenario(ctx context.Context, a Actor, key, id string) (Res
 		inc := domain.Incident{ID: incID, Scenario: id, Service: s.edge, Status: domain.StatusDetected, ProcessingState: "idle",
 			Severity: sev, Autonomy: aut, Indicator: ind, SLOEval: slo, BlastRadius: &blast, BudgetConsumed: ind.BudgetConsumed, SeverityReason: sevReason, CreatedAt: now, UpdatedAt: now,
 			Summary: fmt.Sprintf("%s: %.2f%% user-visible errors (raw %.2f%%), burn %.1fx, scenario %s", s.edge, ind.UserVisible.ErrorRate*100, ind.RawErrorRate*100, ind.BurnRate, id)}
+		if flap != nil {
+			inc.Summary += ". " + flap.Note
+		}
 		inc = normalize(inc)
 		if err := tx.SaveIncident(inc); err != nil {
 			return 0, nil, err
@@ -349,6 +354,12 @@ func (s *Service) Attribute(ctx context.Context, id string) error {
 		s.d.Instrument.Breaker(name, code)
 	}
 	needs := out.Confidence == "insufficient_evidence"
+	contended := sc.Flap != nil && sc.SelfHeal && reason == "" && !needs
+	if contended { // two writers fight over the object: cite both and refuse to join the fight
+		object := out.ObjectKind + "/" + out.ObjectName
+		out.Evidence = append(out.Evidence, domain.ContentionEvidence("FLAP-"+id, sc.Flap, object))
+		out.Narrative += " Contention: " + sc.Flap.Note + " The platform refuses to act on a path owned by a self-healing controller and escalates to a human."
+	}
 	switch {
 	case reason != "":
 		s.stageStop(ctx, id, &domain.Stop{Stage: "attribute", Reason: reason})
@@ -432,6 +443,13 @@ func (s *Service) Attribute(ctx context.Context, id string) error {
 			}
 			if err := s.hist(tx, id, domain.EvCauseAttributed, "platform", p); err != nil {
 				return err
+			}
+			if contended && domain.CanTransition(cur.Status, domain.StatusEscalated) {
+				reason := domain.GuardSelfHeal + ": GitOps controller " + sc.Flap.Controller + " self-heals this object; error rate flaps between two writers"
+				cur.Status = domain.StatusEscalated
+				if err := s.hist(tx, id, domain.EvIncidentEscalated, "platform", map[string]any{"reason": reason}); err != nil {
+					return err
+				}
 			}
 			return tx.SaveIncident(normalize(cur))
 		})

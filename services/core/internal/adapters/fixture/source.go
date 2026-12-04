@@ -132,6 +132,7 @@ func convert(f *Scenario) *ports.Scenario {
 	sc.DecisionTime = sc.WindowEnd
 	sc.Counters = f.Counters
 	sc.ReasoningAdapter = f.ReasoningAdapter
+	sc.Flap = detectFlap(f)
 	sc.TraceSpans = len(f.Spans)
 	for _, sp := range f.Spans {
 		if sp.Status != "ERROR" {
