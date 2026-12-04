@@ -467,7 +467,9 @@ func (a *Adapter) tryKeys(ctx context.Context, ps *provState, req chatReq) (stri
 		attempts++
 		cctx, span := otel.Tracer("cha-bagan/llm").Start(ctx, "llm.call", trace.WithAttributes(
 			attribute.String("llm.provider", ps.p.Name), attribute.Int("llm.key_index", i+1), attribute.String("llm.model", req.Model)))
+		t0 := time.Now()
 		content, err := a.once(cctx, ps.p, keys[i], req)
+		span.SetAttributes(attribute.Int64("llm.latency_ms", time.Since(t0).Milliseconds()), attribute.Int("llm.tokens_est", len(content)/4), attribute.Bool("llm.fallback", attempts > 1))
 		if err != nil {
 			span.SetStatus(codes.Error, "llm call failed")
 		}

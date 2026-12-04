@@ -134,3 +134,26 @@ export function ReopenCard({ id, inc, onChange }: { id: string; inc: Incident; o
     </Card>
   );
 }
+
+export function DedupCard({ inc }: { inc: Incident }) {
+  const { t } = useI18n();
+  const a = inc.attribution;
+  const syms = inc.symptoms ?? [];
+  const gaps = a?.missing_evidence ?? [];
+  if (syms.length === 0 && gaps.length === 0) return null;
+  return (
+    <Card title={t("dedup.title")} right={<Badge>{inc.observations_total ?? 0} → {syms.length}</Badge>}>
+      {syms.length > 0 && <p className={`text-xs ${dim}`}>{inc.observations_total ?? 0} {t("dedup.summary")} ({inc.deduplicated ?? 0} {t("dedup.merged")})</p>}
+      <ul className="mt-1 text-sm">
+        {syms.map((s, i) => <li key={i}><Badge tone={s.primary ? "red" : "gray"}>{s.primary ? t("dedup.cause") : t("dedup.symptom")}</Badge> {s.service} · {s.kind} × {s.count}</li>)}
+      </ul>
+      {gaps.length > 0 && (
+        <div className="mt-2 text-sm">
+          <p><Badge tone="amber">{t("dedup.evidenceInsufficient")}</Badge> {a?.history_rewritten && <Badge tone="orange">{t("dedup.rewritten")}</Badge>}</p>
+          <p className="mt-1"><b>{t("dedup.missing")}:</b></p>
+          <ul className="list-disc pl-5">{gaps.map((g, i) => <li key={i}><b>{g.kind}</b>: {g.detail}</li>)}</ul>
+        </div>
+      )}
+    </Card>
+  );
+}

@@ -34,6 +34,7 @@ type SpanRecord struct {
 	Kind       string         `json:"span_kind"`
 	Status     string         `json:"status_code"`
 	Attributes map[string]any `json:"attributes"`
+	At         time.Time      `json:"at,omitempty"`
 }
 
 type ctxFacts struct {
@@ -116,6 +117,7 @@ func (s *Scenario) AttributionInput(service string, pol domain.SafetyPolicy) dom
 			MergedBy: r.MergedBy, Verb: r.Verb, ReadOnly: readOnlyVerb(r.Verb), Unsigned: r.Unsigned,
 		})
 	}
+	in.DataGaps = scrapeGaps(s.Counters)
 	if len(s.sources) > 0 {
 		in.Sources = append([]string(nil), s.sources...)
 		in.OnsetAt = s.onset
@@ -320,6 +322,7 @@ type advDoc struct {
 						Status  struct {
 							Code int `json:"code"`
 						} `json:"status"`
+						Start string     `json:"startTimeUnixNano"`
 						Name  string     `json:"name"`
 						Attrs []otlpAttr `json:"attributes"`
 					} `json:"spans"`
@@ -430,7 +433,12 @@ func LoadAdvancedFile(file string, points int) (*Scenario, error) {
 				if sp.Kind == 3 {
 					attrs["name"] = sp.Name
 				}
-				sc.Spans = append(sc.Spans, SpanRecord{ID: fmt.Sprintf("SPN-%04d", n), TraceID: sp.TraceID, SpanID: sp.SpanID, ParentID: sp.Parent, Service: service, Kind: fmt.Sprint(sp.Kind), Status: st, Attributes: attrs})
+				var at time.Time
+				var sn int64
+				if _, err := fmt.Sscan(sp.Start, &sn); err == nil && sn > 0 {
+					at = time.Unix(0, sn).UTC()
+				}
+				sc.Spans = append(sc.Spans, SpanRecord{At: at, ID: fmt.Sprintf("SPN-%04d", n), TraceID: sp.TraceID, SpanID: sp.SpanID, ParentID: sp.Parent, Service: service, Kind: fmt.Sprint(sp.Kind), Status: st, Attributes: attrs})
 			}
 		}
 	}
@@ -442,4 +450,24 @@ func LoadAdvancedFile(file string, points int) (*Scenario, error) {
 	sc.sources = append([]string(nil), allSources...)
 	sc.onset = onsetOf(sc.Counters, d.Window.Start, time.Duration(d.Window.StepSeconds)*time.Second)
 	return sc, nil
+}
+
+// scrapeGaps reports the longest run of null (missing) scrape points per scenario.
+func scrapeGaps(cs []domain.CounterSeries) []string {
+	most := 0
+	for _, c := range cs {
+		n := 0
+		for _, v := range c.Values {
+			if v == nil {
+				n++
+			}
+		}
+		if n > most {
+			most = n
+		}
+	}
+	if most == 0 {
+		return nil
+	}
+	return []string{fmt.Sprintf("%d scrape sample(s) missing in the counter series", most)}
 }

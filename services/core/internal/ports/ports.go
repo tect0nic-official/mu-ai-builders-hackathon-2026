@@ -234,6 +234,8 @@ type Scenario struct {
 	TraceSpans int
 	// ReasoningAdapter, when "fault", forces the fault adapter for incidents of this fixture scenario only.
 	ReasoningAdapter string
+	// Alerts are raw error observations (error spans/logs) for the dedup layer.
+	Alerts []domain.ObsEvent
 }
 
 type ServiceInfo struct {

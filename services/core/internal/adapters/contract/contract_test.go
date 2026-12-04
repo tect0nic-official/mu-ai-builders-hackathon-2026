@@ -23,6 +23,7 @@ import (
 	"github.com/tect0nic-official/mu-ai-builders-hackathon-2026/services/core/internal/adapters/reasoning/replay"
 	"github.com/tect0nic-official/mu-ai-builders-hackathon-2026/services/core/internal/adapters/reasoning/rules"
 	"github.com/tect0nic-official/mu-ai-builders-hackathon-2026/services/core/internal/adapters/reasoning/testsupport"
+	"github.com/tect0nic-official/mu-ai-builders-hackathon-2026/services/core/internal/adapters/remediation/gitpr"
 	"github.com/tect0nic-official/mu-ai-builders-hackathon-2026/services/core/internal/adapters/remediation/sim"
 	"github.com/tect0nic-official/mu-ai-builders-hackathon-2026/services/core/internal/adapters/telemetrylive"
 	"github.com/tect0nic-official/mu-ai-builders-hackathon-2026/services/core/internal/domain"
@@ -86,6 +87,15 @@ func TestRemediationContract(t *testing.T) {
 	t.Run("sim", func(t *testing.T) {
 		act := domain.Action{ID: "P-A1", Kind: domain.ActRollBack, Target: "DestinationRule/ledger-service", Idempotent: true, Reversible: true}
 		contract.Remediation(t, scenarioCtx(), sim.New(fixture.NewSource(fixturesDir)), act)
+	})
+	t.Run("gitpr", func(t *testing.T) {
+		src := fixture.NewSource(fixturesDir)
+		g, err := gitpr.New(src, filepath.Join(t.TempDir(), "gitops.git"), sim.New(src))
+		if err != nil {
+			t.Fatal(err)
+		}
+		act := domain.Action{ID: "P-A1", Kind: domain.ActRollBack, Target: "DestinationRule/ledger-service", Idempotent: true, Reversible: true}
+		contract.Remediation(t, scenarioCtx(), g, act)
 	})
 }
 

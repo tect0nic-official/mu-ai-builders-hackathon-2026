@@ -95,6 +95,7 @@ A later proposal whose mechanism signature (object_kind + field + failure_mode, 
 | GET | `/slo` | config SLOs + exclusions + ladder |
 | GET | `/observations?scenario=A` | Indicator for scenario window |
 | GET | `/slo/export?format=openslo\|prometheus` | OpenSLO v1 YAML or Prometheus recording + multi-window alert rules from config (default `openslo`) |
+| GET | `/slo/services?scenario=ID` | Per-service edge SLI, burn, budget remaining and `user_path`. Routes map to services via `slo.yaml` `service_slis.route_services`. Off-path services (`edge_path:false`) are `internal_only`: never charged to the user budget. A service with no edge data is `no_data`, never healthy (R6). Scenario variants `<id>-down` (100% 5xx) and `<id>-dark` (no data) demo a fully-down monitored service: the platform stays up (`/readyz` ready), `POST /scenarios/A-down/run` raises SEV-1 |
 | POST | `/scenarios/{id}/run` | `A`-`H` (Part I) or `I`-`R` (Part II, `fixtures/advanced/`); Part II incidents carry `slo_eval`. `R` declares `"reasoning_adapter":"fault"` (honoured for fixture scenarios only): attribution replays the canned faulty model outputs, each rejected by its named guardrail and recorded in `/history` as `guardrail_rejected` `{guard, reason, layer, fault}`; the attribution falls back to rules. `POST /incidents/{id}/agent/run` on R makes the model repeat one plan: the repeat guard rejects (`repeated_output` trajectory steps), then the step budget stops the loop (`budget_exhausted` trajectory step, `agent_budget_exhausted` history, ESCALATED) |
 | GET | `/incidents?status=&severity=&service=` | `Incident[]` (summary fields) |
 | GET | `/incidents/{id}` | full `Incident` |
@@ -150,3 +151,38 @@ interface Verification {
 Approvals and actions on a hold plan work while the incident stays VERIFYING. An empty verification window leaves the
 incident VERIFYING with `measured.no_data:true` and no plan. Window, hold, tolerated upstream errors and the simulator
 baseline come from `config/slo.yaml` `verification:`.
+
+## Git remediation Saga (R11, #62, additive)
+`REMEDIATION_ADAPTER=sim|gitpr` (default `sim`), `GITOPS_REPO_DIR` (local bare repo, default `data/gitops.git`). Sync windows,
+verification window and the controller interval live in `config/saga.yaml`. Without `gitpr` the saga endpoints answer 400
+`VALIDATION_FAILED` (`fields.remediation_adapter`); `/actions` roll_back works with either adapter (gitpr lands it as a merged PR).
+
+`POST /incidents/{id}/remediation/git` body `{ "op": "open|approve|reject|advance|abort", "reason"?: string }`, `Idempotency-Key` required.
+`open` (operator+, 201) runs the safety chain and opens a field-level revert PR: the incident goes AWAITING_APPROVAL and the saga
+`awaiting_approval` (autonomy L1: a human approves every Git remediation). `approve`/`reject` need `approver` (reason required, never an
+agent). `advance` (operator+) without approval is 409 `APPROVAL_MISSING`; with it, merges, syncs and verifies (incident VERIFYING when
+`completed`). `abort` (operator+) compensates. A closed deny sync window holds the sync step (200, `status:"held"`, `hold.guard:"sync_window"`,
+PR already merged); `advance` again after the window closes. Any failure, conflict or regression compensates executed steps in reverse
+(close PR / delete branch, field-level unmerge, restore cluster state) and escalates (`outcome` says why); all of these are 200.
+
+`GET /incidents/{id}/saga` returns the latest saga (404 when none):
+```ts
+interface Saga {
+  id: string; incident_id: string; status: "awaiting_approval"|"running"|"held"|"completed"|"compensated";
+  outcome?: "completed"|"noop"|"conflict"|"regression"|"failed"|"rejected"|"aborted"|"refused";
+  autonomy: Autonomy; object_kind: string; object_name: string; field: string; attributed_value: string; revert_to: string;
+  steps: { step: "safety_chain"|"open_pr"|"approval"|"merge_pr"|"sync"|"verify";
+           status: "pending"|"done"|"failed"|"held"|"compensated"|"compensation_failed"; detail?: string; at: string }[];
+  pr?: { id: string; branch: string; path: string; field: string; from: string; to: string; diff: string;
+         status: "open"|"merged"|"closed"|"noop"; base_sha?: string; merged_sha?: string };
+  approval?: { approver: string; reason: string; at: string };
+  conflict?: { field: string; base: string; ours: string; theirs: string };  // field changed again after the attributed commit
+  hold?: { guard: string; reason: string }; prediction?: string; regression?: string; notes?: string[];
+  incident_status?: Status; created_at: string; updated_at: string;
+}
+```
+History gains `saga_step {saga_id, step, status, detail, idempotency_key}` (one per step transition, compensations included) and
+`saga_state` (full snapshot, the persisted source of `GET .../saga`). Revert conflict: the value written by the attributed commit
+(`base`), at head now (`ours`) and wanted (`theirs`) are compared per field; head==base reverts, head==theirs is a `noop`, otherwise
+`conflict` escalates with the three values. Edits to other fields survive. If the controller interval exceeds the verification window
+(Flux-style), `prediction` says so and verification covers the full interval; a symptom return inside it is a `regression`.

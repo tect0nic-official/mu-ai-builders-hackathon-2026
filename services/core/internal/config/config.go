@@ -24,6 +24,9 @@ type Env struct {
 	PrometheusURL    string
 	LokiURL          string
 	TempoURL         string
+	// RemediationAdapter selects how actions land: sim | gitpr (local bare git repo at GitOpsRepoDir).
+	RemediationAdapter string
+	GitOpsRepoDir      string
 	// NotifyAdapter selects the Notification adapter: log | none. NotifyWebhookURL optionally also posts there.
 	NotifyAdapter    string
 	NotifyWebhookURL string
@@ -58,6 +61,8 @@ func Load() (Env, error) {
 		LiveWindow:         getenv("TELEMETRY_LIVE_WINDOW", "now"),
 		NotifyAdapter:      getenv("NOTIFY_ADAPTER", "log"),
 		NotifyWebhookURL:   os.Getenv("NOTIFY_WEBHOOK_URL"),
+		RemediationAdapter: getenv("REMEDIATION_ADAPTER", "sim"),
+		GitOpsRepoDir:      getenv("GITOPS_REPO_DIR", "data/gitops.git"),
 		BulkheadMax:        atoi(getenv("BULKHEAD_MAX", "16"), 16),
 		RetryBudgetPercent: atoi(getenv("RETRY_BUDGET_PERCENT", "10"), 10),
 	}
@@ -76,6 +81,11 @@ func Load() (Env, error) {
 	case "log", "none":
 	default:
 		errs0 = append(errs0, errors.New("NOTIFY_ADAPTER must be log or none"))
+	}
+	switch e.RemediationAdapter {
+	case "sim", "gitpr":
+	default:
+		errs0 = append(errs0, errors.New("REMEDIATION_ADAPTER must be sim or gitpr"))
 	}
 	switch e.TelemetryAdapter {
 	case "fixture", "live":

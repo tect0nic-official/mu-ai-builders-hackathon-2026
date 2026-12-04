@@ -82,6 +82,9 @@ type Deps struct {
 	// reasoning_adapter "fault" (scenario R). Other scenarios never see them.
 	FaultReasoning ports.Reasoning
 	FaultAgent     ports.AgentModel
+	// Git and Saga enable the R11 Git remediation Saga (REMEDIATION_ADAPTER=gitpr); nil Git disables it.
+	Git  ports.GitOps
+	Saga SagaConfig
 	// Notifier receives operator notifications from the event bus subscriber; nil disables.
 	Notifier ports.Notification
 }
@@ -333,7 +336,10 @@ func normalize(i domain.Incident) domain.Incident {
 
 func (s *Service) Incident(ctx context.Context, id string) (domain.Incident, error) {
 	i, err := s.d.Store.Incident(ctx, id)
-	return normalize(i), err
+	if err != nil {
+		return normalize(i), err
+	}
+	return normalize(s.withDedup(ctx, i)), nil
 }
 
 func (s *Service) ListIncidents(ctx context.Context, status, severity, service string) ([]domain.Incident, error) {

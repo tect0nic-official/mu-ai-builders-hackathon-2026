@@ -40,6 +40,13 @@ func (s *Source) Scenario(ctx context.Context, id string) (*ports.Scenario, erro
 	if sc, ok := s.cache[id]; ok {
 		return sc, nil
 	}
+	if base, variant, ok := splitVariant(id); ok {
+		sc, err := s.variantLocked(ctx, id, base, variant)
+		if err != nil {
+			return nil, err
+		}
+		return sc, nil
+	}
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
@@ -126,6 +133,29 @@ func convert(f *Scenario) *ports.Scenario {
 	sc.Counters = f.Counters
 	sc.ReasoningAdapter = f.ReasoningAdapter
 	sc.TraceSpans = len(f.Spans)
+	for _, sp := range f.Spans {
+		if sp.Status != "ERROR" {
+			continue
+		}
+		svc, _ := sp.Attributes["server.address"].(string)
+		if svc == "" {
+			svc = sp.Service
+		}
+		kind, _ := sp.Attributes["response_flags"].(string)
+		if kind == "" {
+			kind = "error_span"
+		}
+		sc.Alerts = append(sc.Alerts, domain.ObsEvent{ID: sp.ID, Source: "trace", Service: svc, Kind: kind, At: sp.At})
+	}
+	for _, l := range f.Logs {
+		if l.Level == "warn" || l.Level == "error" || l.Level == "warning" {
+			kind := "log_" + l.Level
+			if l.ResponseFlags != "" {
+				kind = l.ResponseFlags
+			}
+			sc.Alerts = append(sc.Alerts, domain.ObsEvent{ID: l.ID, Source: "log", Service: l.Service, Kind: kind, At: l.Timestamp})
+		}
+	}
 	if f.Window.StepSeconds > 0 {
 		sc.Step = time.Duration(f.Window.StepSeconds) * time.Second
 	}

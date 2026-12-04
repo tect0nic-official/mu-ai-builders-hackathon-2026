@@ -58,6 +58,9 @@ func (noCause) Attribute(context.Context, ports.AttributionRequest) (domain.Attr
 // wrapRemediation lets a test decorate the simulator (e.g. to serve an empty window).
 var wrapRemediation func(*sim.Sim) ports.Remediation
 
+// tweakDeps lets a test swap the remediation adapter or enable the Git Saga on the service deps.
+var tweakDeps func(*app.Deps, *sim.Sim)
+
 // testNotifier, when set, is wired as the Notification adapter.
 var testNotifier ports.Notification
 
@@ -117,6 +120,10 @@ func newEnvWith(t *testing.T, r ports.Reasoning, fxDir string, model ports.Agent
 	deps := app.Deps{ReasoningStatus: rstat, Instrument: telemetry.NewInstr(m), Store: store, Scenarios: src, Reasoning: r, Remediation: sm, Clock: clk, Policy: pol, InstanceID: "api-t", AgentModel: model, Notifier: testNotifier}
 	if err := bootstrap.WithFaultScenario(&deps, config.Env{ConfigDir: "../../config", FixturesDir: fxDir}, src, slo.SafetyPolicy()); err != nil {
 		t.Fatal(err)
+	}
+	if tweakDeps != nil {
+		s0, _ := sm.(*sim.Sim)
+		tweakDeps(&deps, s0)
 	}
 	svc, err := app.New(deps)
 	if err != nil {
