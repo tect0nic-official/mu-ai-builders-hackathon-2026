@@ -400,7 +400,7 @@ func (s *Service) Attribute(ctx context.Context, id string) error {
 			cur.Status, cur.Attribution, cur.ProcessingState = next, out, "idle"
 			cur.ReviewQuestion = ""
 			if needs {
-				cur.ReviewQuestion = reviewQuestion(changes)
+				cur.ReviewQuestion = reviewQuestion(changes, out)
 			}
 			if prior != nil && cur.RecurrenceOf == "" && len(cur.Reopens) == 0 {
 				cur.RecurrenceOf = prior.ID

@@ -2,6 +2,7 @@ package domain
 
 import (
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -173,11 +174,19 @@ func SideSignals(service string, obs []Observation) (CanaryHealth, ShedRate) {
 // A change is complete only when its ID, Field, Previous and Current are all recorded.
 // If changes exist but none is complete, it asks for the missing evidence instead.
 // The question is built only from structured fields (no free-form commit text).
-func ReviewQuestionFor(changes []AttrChange) string {
+//
+// ruledOut holds change IDs attribution already excluded; they are never asked about.
+// symptoms names the observed symptoms, used when no live change remains.
+func ReviewQuestionFor(changes []AttrChange, ruledOut, symptoms []string) string {
 	var best, latest *AttrChange
+	dropped := false
 	for i := range changes {
 		c := &changes[i]
 		if c.ReadOnly {
+			continue
+		}
+		if c.ID != "" && slices.Contains(ruledOut, c.ID) {
+			dropped = true
 			continue
 		}
 		if latest == nil || c.At.After(latest.At) {
@@ -189,6 +198,9 @@ func ReviewQuestionFor(changes []AttrChange) string {
 		if best == nil || c.At.After(best.At) {
 			best = c
 		}
+	}
+	if latest == nil && dropped && len(symptoms) > 0 {
+		return fmt.Sprintf("No recorded change explains %s: which deploy, node or dependency incident should be checked first?", strings.Join(symptoms, ", "))
 	}
 	if latest == nil {
 		return "No change event precedes this incident: which deploy, config change or dependency incident should be checked first?"
