@@ -264,12 +264,12 @@ def architecture():
     s.text(46, 622, "Systems of record", 16, 700, "#fff")
     s.text(46, 641, "simulated Kolapata world · read-only", 12, 400, "#D1D5DB")
     s.tile(180, 720, "Mesh objects", "fixtures/ · services, deps", C["slate"], ("g", "mesh"), size=64)
-    s.tile(180, 880, "Change events", "Git · GitOps · K8s audit · flags", C["git"], ("si", "git"), size=64)
+    s.tile(180, 982, "Change events", "Git · GitOps · K8s audit · flags", C["git"], ("si", "git"), size=64)
     s.tile(180, 1245, "Telemetry", "tools/replay_otlp.py", C["py"], ("si", "python"), size=64)
-    s.text(180, 1120, "Replays OTLP metrics, logs and", 12, 400, MUTED, "middle")
-    s.text(180, 1136, "traces on the scenario clock", 12, 400, MUTED, "middle")
+    s.text(180, 1345, "Replays OTLP metrics, logs and", 12, 400, MUTED, "middle")
+    s.text(180, 1361, "traces on the scenario clock", 12, 400, MUTED, "middle")
     s.arrow([(216, 720), (300, 720), (300, 700), (582, 700)], head=True)
-    s.arrow([(216, 880), (300, 880), (300, 720)], head=False)
+    s.arrow([(216, 982), (300, 982), (300, 720)], head=False)
     s.dot(300, 720)
     s.label(462, 682, "fixtures +", size=12)
     s.label(462, 696, "change events", size=12)
@@ -334,7 +334,7 @@ def request_flow():
     # 10 steps; group boundaries fit: 1-3 detect, 4-6 decide, 7-10 act
     steps = [
         ("Scenario run", "replay_otlp.py + fixtures", C["py"], ("si", "python"), "Load generator replays", "OTLP + change events"),
-        ("Edge SLI", "OTel Collector · Prometheus", C["otel"], ("si", "opentelemetry"), "User-visible SLI,", "exclusions explained"),
+        ("Edge SLI", "Go core · edge observations", C["go"], ("si", "go"), "User-visible SLI,", "3 exclusions explained"),
         ("Ladder", "Go · burn-rate ladders", C["go"], ("si", "go"), "14.2% errors = 142x", "burn, page ladder"),
         ("Attribution", "Gemini → replay → rules", C["gem"], ("si", "googlegemini"), "Culprit commit with", "cited evidence + ruled-out"),
         ("Plan", "Go · recovery ladder", C["go"], ("si", "go"), "Revert PR / rollback", "ranked by blast radius"),
@@ -354,7 +354,7 @@ def request_flow():
         s.text(x, cy + 146, d2, 12.5, 400, "#374151", "middle")
         if i < 9:
             s.arrow([(x + 40, cy), (xs[i + 1] - 40, cy)], dashed=(i == 0))
-    s.label((xs[0] + xs[1]) / 2, cy - 12, "OTLP", size=12)
+    s.label((xs[0] + xs[1]) / 2, cy - 12, "fixtures + OTLP", size=12)
     s.label((xs[6] + xs[7]) / 2, cy - 12, "202", size=12)
     s.label((xs[7] + xs[8]) / 2, cy - 12, "claim", size=12)
     # audit bar
