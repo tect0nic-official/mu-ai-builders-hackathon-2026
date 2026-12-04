@@ -36,6 +36,9 @@ Rule: depth before breadth. One scenario through the whole chain beats eight hal
 
 ## Done
 - [x] next_id no-truncate + versioned migrations on deploy (#75)
+- [x] Bounded agent loop, typed tools, trajectory, budgets, autonomy (#51)
+- [x] Ladder tiers, budget remaining, blast radius detail, reopen/recurrence (#50)
+- [x] Measured verification + scenario M hold (#49)
 - [x] README team + all diagrams + diagram explainer (#54)
 - [x] R14 correction reuse, calibration, post-incident review (#52)
 - [x] Light theme for web + mobile (#46); prod host for ops links + mobile default (#55)

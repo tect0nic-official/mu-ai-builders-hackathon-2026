@@ -24,15 +24,23 @@ type Policy struct {
 	Tiers    []domain.LadderTier
 	Safety   domain.SafetyPolicy
 	// Counters configures the Part II counter SLO evaluator and export.
-	Counters        domain.CounterSLOConfig
-	Recovery        domain.RecoveryPolicy
-	ApprovalTimeout time.Duration
-	DefaultAutonomy domain.Autonomy
-	MaxBlast        domain.BlastLevel
-	ReasoningTimout time.Duration
+	Counters         domain.CounterSLOConfig
+	Recovery         domain.RecoveryPolicy
+	LadderAssume     string        // strict|sustained|clean_prior (errata 5)
+	RecurrenceWindow time.Duration // 0 = recurrence linking off
+	ApprovalTimeout  time.Duration
+	DefaultAutonomy  domain.Autonomy
+	MaxBlast         domain.BlastLevel
+	ReasoningTimout  time.Duration
 	// ConfidenceProb maps a confidence label to its nominal probability (config; R14 Brier score).
 	ConfidenceProb map[string]float64
 	ActionTimeout  time.Duration
+	// Verification: window, hold and simulator baseline (slo.yaml verification:).
+	Verification domain.VerificationPolicy
+	// MaxAutonomy caps PATCH /incidents/{id}/autonomy (agent.yaml autonomy.max); empty = L3.
+	MaxAutonomy domain.Autonomy
+	// Budgets bound the agent loop (agent.yaml budgets); zero values fail closed.
+	Budgets domain.AgentBudgets
 }
 
 // Instrument receives telemetry; the zero value is a no-op.
@@ -68,6 +76,8 @@ type Deps struct {
 	// ReasoningStatus reports adapter health (breaker, fallbacks); nil = unknown.
 	ReasoningStatus func() ReasoningStatus
 	Log             *slog.Logger
+	// AgentModel chooses the next typed tool when reasoning is an LLM; nil = deterministic fallback policy.
+	AgentModel ports.AgentModel
 }
 
 type Service struct {
@@ -87,11 +97,17 @@ func New(d Deps) (*Service, error) {
 	if d.Log == nil {
 		d.Log = slog.Default()
 	}
+	if !domain.ValidAssumption(d.Policy.LadderAssume) {
+		d.Policy.LadderAssume = domain.AssumeSustained // config default (errata 5 assumption)
+	}
 	if d.Policy.ReasoningTimout <= 0 {
 		d.Policy.ReasoningTimout = 30 * time.Second
 	}
 	if d.Policy.ActionTimeout <= 0 {
 		d.Policy.ActionTimeout = 15 * time.Second
+	}
+	if !d.Policy.MaxAutonomy.Valid() {
+		d.Policy.MaxAutonomy = domain.L3
 	}
 	if !d.Policy.DefaultAutonomy.Valid() {
 		d.Policy.DefaultAutonomy = domain.L1

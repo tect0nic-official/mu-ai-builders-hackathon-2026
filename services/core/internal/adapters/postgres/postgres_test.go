@@ -56,11 +56,12 @@ func newSvc(t *testing.T, st ports.Store) (*app.Service, *sim.Sim) {
 	}
 	agent, _ := config.LoadAgent("../../../config/agent.yaml")
 	rules, _ := slo.ExclusionRules()
-	pol := app.Policy{Services: map[string]domain.ServiceSLO{}, Rules: rules, Tiers: slo.Tiers(), Safety: slo.SafetyPolicy(), Recovery: agent.RecoveryPolicy(),
+	pol := app.Policy{Services: map[string]domain.ServiceSLO{}, Rules: rules, Tiers: slo.Tiers(), Safety: slo.SafetyPolicy(), Recovery: agent.RecoveryPolicy(), MaxAutonomy: agent.MaxAutonomy(), Budgets: agent.AgentBudgets(),
 		ApprovalTimeout: agent.ApprovalTimeout(), DefaultAutonomy: domain.L1}
 	for n := range slo.Services {
 		pol.Services[n], _ = slo.Service(n)
 	}
+	pol.Verification = slo.VerificationPolicy()
 	src := fixture.NewSource("../../../../../fixtures/corrected")
 	sm := sim.New(src)
 	svc, err := app.New(app.Deps{Store: st, Scenarios: src, Reasoning: goodReasoning{}, Remediation: sm, Clock: wall{}, Policy: pol, InstanceID: "pg-test"})

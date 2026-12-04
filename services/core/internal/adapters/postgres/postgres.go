@@ -89,20 +89,28 @@ type tx struct {
 }
 
 const incCols = `id, coalesce(scenario,''), service, status, processing_state, coalesce(severity,''), coalesce(autonomy,''),
- coalesce(summary,''), indicator, attribution, blast_radius, verification, coalesce(budget_consumed_fraction,0)::float8, version, created_at, updated_at`
+ coalesce(summary,''), indicator, attribution, blast_radius, verification, coalesce(budget_consumed_fraction,0)::float8, version, created_at, updated_at, extra`
 
 type queryer interface {
 	Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error)
 	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
 }
 
+// incExtra holds incident fields without their own column (migration 0004).
+type incExtra struct {
+	SeverityReason string             `json:"severity_reason,omitempty"`
+	Closure        *domain.Closure    `json:"closure,omitempty"`
+	Reopens        []domain.Reopening `json:"reopens,omitempty"`
+	RecurrenceOf   string             `json:"recurrence_of,omitempty"`
+}
+
 func scanIncident(r pgx.Row) (domain.Incident, int, error) {
 	var i domain.Incident
 	var status, sev, aut string
-	var ind, attr, blast, ver []byte
+	var ind, attr, blast, ver, extra []byte
 	var v int
 	if err := r.Scan(&i.ID, &i.Scenario, &i.Service, &status, &i.ProcessingState, &sev, &aut, &i.Summary,
-		&ind, &attr, &blast, &ver, &i.BudgetConsumed, &v, &i.CreatedAt, &i.UpdatedAt); err != nil {
+		&ind, &attr, &blast, &ver, &i.BudgetConsumed, &v, &i.CreatedAt, &i.UpdatedAt, &extra); err != nil {
 		return i, 0, err
 	}
 	i.Status, i.Severity, i.Autonomy = domain.Status(status), domain.Severity(sev), domain.Autonomy(aut)
@@ -115,6 +123,13 @@ func scanIncident(r pgx.Row) (domain.Incident, int, error) {
 				return i, 0, err
 			}
 		}
+	}
+	if len(extra) > 0 {
+		var x incExtra
+		if err := json.Unmarshal(extra, &x); err != nil {
+			return i, 0, err
+		}
+		i.SeverityReason, i.Closure, i.Reopens, i.RecurrenceOf = x.SeverityReason, x.Closure, x.Reopens, x.RecurrenceOf
 	}
 	i.Plans = []domain.Plan{}
 	return i, v, nil
@@ -185,13 +200,17 @@ func (t *tx) SaveIncident(i domain.Incident) error {
 	attr, _ := jsonOrNull(i.Attribution)
 	blast, _ := jsonOrNull(i.BlastRadius)
 	ver, _ := jsonOrNull(i.Verification)
+	extra, err := json.Marshal(incExtra{SeverityReason: i.SeverityReason, Closure: i.Closure, Reopens: i.Reopens, RecurrenceOf: i.RecurrenceOf})
+	if err != nil {
+		return err
+	}
 	i.UpdatedAt = t.clock.Now()
 	if v, read := t.versions[i.ID]; read {
 		tag, err := t.tx.Exec(t.ctx, `UPDATE incidents SET scenario=$2, service=$3, status=$4, processing_state=$5, severity=$6, autonomy=$7,
-		 summary=$8, indicator=$9, attribution=$10, blast_radius=$11, verification=$12, budget_consumed_fraction=$13, updated_at=$14, version=version+1
+		 summary=$8, indicator=$9, attribution=$10, blast_radius=$11, verification=$12, budget_consumed_fraction=$13, updated_at=$14, extra=$16, version=version+1
 		 WHERE id=$1 AND version=$15`,
 			i.ID, i.Scenario, i.Service, string(i.Status), i.ProcessingState, string(i.Severity), string(i.Autonomy), i.Summary,
-			ind, attr, blast, ver, i.BudgetConsumed, i.UpdatedAt, v)
+			ind, attr, blast, ver, i.BudgetConsumed, i.UpdatedAt, v, extra)
 		if err != nil {
 			return err
 		}
@@ -204,9 +223,9 @@ func (t *tx) SaveIncident(i domain.Incident) error {
 			i.CreatedAt = i.UpdatedAt
 		}
 		if _, err := t.tx.Exec(t.ctx, `INSERT INTO incidents (id, scenario, service, status, processing_state, severity, autonomy, summary, indicator,
-		 attribution, blast_radius, verification, budget_consumed_fraction, created_at, updated_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)`,
+		 attribution, blast_radius, verification, budget_consumed_fraction, created_at, updated_at, extra) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16)`,
 			i.ID, i.Scenario, i.Service, string(i.Status), i.ProcessingState, string(i.Severity), string(i.Autonomy), i.Summary,
-			ind, attr, blast, ver, i.BudgetConsumed, i.CreatedAt, i.UpdatedAt); err != nil {
+			ind, attr, blast, ver, i.BudgetConsumed, i.CreatedAt, i.UpdatedAt, extra); err != nil {
 			return err
 		}
 		t.versions[i.ID] = 1
@@ -319,6 +338,24 @@ func (t *tx) SetAllAutonomy(a domain.Autonomy) (int, error) {
 	return int(tag.RowsAffected()), err
 }
 
+func (t *tx) AppendTrajectory(s domain.TrajectoryStep) error {
+	_, err := t.tx.Exec(t.ctx, `INSERT INTO agent_trajectory (incident_id, loop_id, seq, tool, args_hash, result_summary, tokens, latency_ms, guard, status, at)
+	 VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`, s.IncidentID, s.LoopID, s.Seq, s.Tool, s.ArgsHash, s.ResultSummary, s.Tokens, s.LatencyMs, s.Guard, s.Status, s.At)
+	return err
+}
+
+func (t *tx) CountTrajectory(tool, status, incidentID string, since time.Time) (int, error) {
+	var n int
+	err := t.tx.QueryRow(t.ctx, `SELECT count(*) FROM agent_trajectory WHERE tool=$1 AND status=$2 AND at >= $3 AND ($4 = '' OR incident_id = $4)`,
+		tool, status, since, incidentID).Scan(&n)
+	return n, err
+}
+
+func (t *tx) LockGlobal(name string) error {
+	_, err := t.tx.Exec(t.ctx, `SELECT pg_advisory_xact_lock(hashtext($1))`, name)
+	return err
+}
+
 func (t *tx) NextID(prefix string) (string, error) {
 	var id string
 	err := t.tx.QueryRow(t.ctx, `SELECT next_id($1)`, prefix).Scan(&id)
@@ -391,6 +428,26 @@ func (s *Store) History(ctx context.Context, entityID string) ([]domain.HistoryE
 			return nil, err
 		}
 		out = append(out, e)
+	}
+	return out, rows.Err()
+}
+
+func (s *Store) Trajectory(ctx context.Context, incidentID string) ([]domain.TrajectoryStep, error) {
+	ctx, cancel := context.WithTimeout(ctx, queryTimeout)
+	defer cancel()
+	rows, err := s.pool.Query(ctx, `SELECT id, incident_id, loop_id, seq, tool, args_hash, result_summary, tokens, latency_ms, guard, status, at
+	 FROM agent_trajectory WHERE incident_id=$1 ORDER BY id LIMIT `+strconv.Itoa(maxHistory), incidentID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []domain.TrajectoryStep{}
+	for rows.Next() {
+		var st domain.TrajectoryStep
+		if err := rows.Scan(&st.ID, &st.IncidentID, &st.LoopID, &st.Seq, &st.Tool, &st.ArgsHash, &st.ResultSummary, &st.Tokens, &st.LatencyMs, &st.Guard, &st.Status, &st.At); err != nil {
+			return nil, err
+		}
+		out = append(out, st)
 	}
 	return out, rows.Err()
 }

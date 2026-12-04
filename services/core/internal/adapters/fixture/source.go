@@ -175,6 +175,7 @@ func convert(f *Scenario) *ports.Scenario {
 		for _, p := range ctx.Pods {
 			sc.Pods = append(sc.Pods, p...)
 		}
+		sc.AffectedPods = affectedPods(f, sc.Pods)
 		sc.CanaryRoutes = len(ctx.Canary) > 0
 		for _, c := range ctx.Controllers {
 			sc.SelfHeal = sc.SelfHeal || c.SelfHeal
@@ -212,4 +213,50 @@ func revSource(r Revision) string {
 		return "git"
 	}
 	return r.Source
+}
+
+// affectedPods names pods that error evidence points at: JSON "pod" in error logs, pod
+// attributes on error spans, pod labels on metrics. When the context lists the deployment's
+// pods, only those are accepted (telemetry text is data, not an instruction to widen scope).
+func affectedPods(f *Scenario, known []string) []string {
+	ok := map[string]bool{}
+	for _, p := range known {
+		ok[p] = true
+	}
+	found := map[string]bool{}
+	add := func(p string) {
+		if p != "" && (len(ok) == 0 || ok[p]) {
+			found[p] = true
+		}
+	}
+	for _, l := range f.Logs {
+		if l.Level != "error" && l.Level != "ERROR" {
+			continue
+		}
+		var m struct {
+			Pod string `json:"pod"`
+		}
+		if json.Unmarshal([]byte(l.Message), &m) == nil {
+			add(m.Pod)
+		}
+	}
+	for _, sp := range f.Spans {
+		if sp.Status != "ERROR" {
+			continue
+		}
+		for _, k := range []string{"k8s.pod.name", "pod"} {
+			if v, isStr := sp.Attributes[k].(string); isStr {
+				add(v)
+			}
+		}
+	}
+	for _, m := range f.Metrics {
+		add(m.Labels["pod"])
+	}
+	out := make([]string, 0, len(found))
+	for p := range found {
+		out = append(out, p)
+	}
+	sort.Strings(out)
+	return out
 }

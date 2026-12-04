@@ -157,8 +157,14 @@ func TestCorrectedScenariosMatchAcceptance(t *testing.T) {
 			}
 			// severity from measured impact.
 			if c.Severity != "" {
-				sev := domain.ClassifySeverity(domain.SeverityInput{BurnRate: ind.BurnRate, PageThreshold: 14.4,
-					Subset: c.ID == "E", UserVisible: ind.UserVisible.Errors > 0})
+				in := sliInput(t, sc, 0)
+				in.LadderAssume = domain.AssumeSustained
+				sres, _ := domain.ComputeSLI(in)
+				si := domain.SeverityInput{Subset: c.ID == "E", UserVisible: ind.UserVisible.Errors > 0}
+				if r, ok := domain.PageFiring(sres.Indicator.Ladder); ok {
+					si.PageFiring, si.FiringTier, si.Threshold = true, r.Tier, r.Factor
+				}
+				sev := domain.ClassifySeverity(si)
 				if string(sev) != c.Severity {
 					t.Errorf("severity %s want %s", sev, c.Severity)
 				}
