@@ -48,4 +48,5 @@ Rule: depth before breadth. One scenario through the whole chain beats eight hal
 - Fixtures + OTel + LLM/agent + README → @owner-4
 
 ## Done
+- [x] R7 live Prometheus/Loki/Tempo adapters + degraded mode; R13 self-telemetry, alerts (CollectorDown verified fire+clear) (#31)
 - [x] Bootstrap scaffold (#1)
