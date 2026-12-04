@@ -37,9 +37,9 @@ func setup(t *testing.T, files map[string]string) (url, dir string, conn *pgx.Co
 		t.Fatal(err)
 	}
 	t.Cleanup(func() {
-		conn.Close(ctx)
-		admin.Exec(ctx, "DROP DATABASE "+name+" WITH (FORCE)")
-		admin.Close(ctx)
+		_ = conn.Close(ctx)
+		_, _ = admin.Exec(ctx, "DROP DATABASE "+name+" WITH (FORCE)")
+		_ = admin.Close(ctx)
 	})
 	dir = t.TempDir()
 	for n, s := range files {
@@ -59,7 +59,9 @@ func versions(t *testing.T, c *pgx.Conn) []string {
 	var v []string
 	for rows.Next() {
 		var s string
-		rows.Scan(&s)
+		if err := rows.Scan(&s); err != nil {
+			t.Fatal(err)
+		}
 		v = append(v, s)
 	}
 	return v
@@ -110,7 +112,9 @@ func TestFailingMigrationRollsBack(t *testing.T) {
 		t.Fatalf("expected failure after 0001: %v %v", got, err)
 	}
 	var ex bool
-	c.QueryRow(context.Background(), `SELECT to_regclass('mt_a') IS NOT NULL`).Scan(&ex)
+	if err := c.QueryRow(context.Background(), `SELECT to_regclass('mt_a') IS NOT NULL`).Scan(&ex); err != nil {
+		t.Fatal(err)
+	}
 	if ex || !reflect.DeepEqual(versions(t, c), []string{"0001_a"}) {
 		t.Fatal("failed migration was not rolled back")
 	}

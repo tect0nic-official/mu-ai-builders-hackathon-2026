@@ -319,7 +319,7 @@ func TestNextIDNoTruncateAfter999(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer conn.Close(ctx)
+	defer func() { _ = conn.Close(ctx) }()
 	prefix := fmt.Sprintf("T%d", time.Now().UnixNano())
 	seen := map[string]bool{}
 	for i := 1; i <= 1005; i++ {
@@ -338,5 +338,5 @@ func TestNextIDNoTruncateAfter999(t *testing.T) {
 			t.Fatalf("got %s", id)
 		}
 	}
-	conn.Exec(ctx, `DELETE FROM id_counters WHERE prefix=$1`, prefix)
+	_, _ = conn.Exec(ctx, `DELETE FROM id_counters WHERE prefix=$1`, prefix)
 }
