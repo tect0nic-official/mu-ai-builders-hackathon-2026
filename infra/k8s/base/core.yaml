@@ -34,6 +34,8 @@ spec:
           envFrom: [{secretRef: {name: mu-env}}]
           env:
             - {name: PORT, value: "8080"}
+            - {name: NOTIFY_ADAPTER, value: "github"}
+            - {name: GITHUB_ISSUE_REPO, value: "tect0nic-official/mu-ai-builders-hackathon-2026"}
             - name: INSTANCE_ID
               valueFrom: {fieldRef: {fieldPath: metadata.name}}
             # In-cluster backend URLs so GET /health probes the real services.
@@ -92,6 +94,8 @@ spec:
           envFrom: [{secretRef: {name: mu-env}}]
           env:
             - {name: WORKER_PORT, value: "8003"}
+            - {name: NOTIFY_ADAPTER, value: "github"}
+            - {name: GITHUB_ISSUE_REPO, value: "tect0nic-official/mu-ai-builders-hackathon-2026"}
             - name: INSTANCE_ID
               valueFrom: {fieldRef: {fieldPath: metadata.name}}
           readinessProbe: {tcpSocket: {port: http}, periodSeconds: 10}

@@ -12,6 +12,7 @@ import (
 
 	"github.com/tect0nic-official/mu-ai-builders-hackathon-2026/services/core/internal/adapters/fixture"
 	"github.com/tect0nic-official/mu-ai-builders-hackathon-2026/services/core/internal/adapters/memstore"
+	notifygithub "github.com/tect0nic-official/mu-ai-builders-hackathon-2026/services/core/internal/adapters/notify/github"
 	notifylog "github.com/tect0nic-official/mu-ai-builders-hackathon-2026/services/core/internal/adapters/notify/log"
 	"github.com/tect0nic-official/mu-ai-builders-hackathon-2026/services/core/internal/adapters/postgres"
 	"github.com/tect0nic-official/mu-ai-builders-hackathon-2026/services/core/internal/adapters/reasoning"
@@ -147,6 +148,9 @@ func Build(ctx context.Context, env config.Env, service string, log *slog.Logger
 
 // NewNotifier builds the Notification adapter chosen by NOTIFY_ADAPTER / NOTIFY_WEBHOOK_URL.
 func NewNotifier(env config.Env, log *slog.Logger) ports.Notification {
+	if env.NotifyAdapter == "github" {
+		return notifygithub.New(notifygithub.Options{Repo: env.GithubIssueRepo, Token: env.PATToken, Log: log})
+	}
 	return notifylog.New(notifylog.Options{Log: log, WebhookURL: env.NotifyWebhookURL, MaxConcurrent: env.BulkheadMax, RetryRatio: float64(env.RetryBudgetPercent) / 100})
 }
 
