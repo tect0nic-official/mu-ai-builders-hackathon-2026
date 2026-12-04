@@ -97,3 +97,25 @@ fmt: ## Format Go + TS
 	cd $(CORE) && gofmt -w .
 	pnpm -r format
 check: lint typecheck test ## Everything CI runs
+
+## ---------- VPS (ssh alias mu-vps) ----------
+.PHONY: vps-bootstrap vps-deploy vps-logs vps-ps
+vps-bootstrap: ## Install Docker + firewall on the VPS (one-time)
+	ssh mu-vps 'bash -s' < scripts/vps-bootstrap.sh
+vps-deploy: ## Sync files and pull/up on the VPS
+	scripts/vps-deploy.sh
+vps-logs: ## Tail VPS logs
+	ssh mu-vps 'cd /opt/mu && docker compose -f docker-compose.prod.yml logs -f --tail=100'
+vps-ps: ## VPS container status
+	ssh mu-vps 'cd /opt/mu && docker compose -f docker-compose.prod.yml ps'
+
+## ---------- k3s (primary deploy) ----------
+.PHONY: k3s-bootstrap k8s-render k8s-status k8s-logs
+k3s-bootstrap: ## Install k3s + swap + firewall on the VPS (one-time)
+	ssh mu-vps 'bash -s' < scripts/k3s-bootstrap.sh
+k8s-render: ## Render overlays/vps to /tmp/rendered.yaml
+	kustomize build --load-restrictor LoadRestrictionsNone infra/k8s/overlays/vps > /tmp/rendered.yaml
+k8s-status: ## Pods and services on the VPS
+	ssh mu-vps 'k3s kubectl -n mu get pods,svc'
+k8s-logs: ## Tail api logs on the VPS
+	ssh mu-vps 'k3s kubectl -n mu logs -l app=api --tail=100 -f --max-log-requests=4'

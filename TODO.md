@@ -5,6 +5,9 @@ Freeze: **Sat 2026-12-05 08:00 BST**. Build R1-R17 on scenarios A-R (Part II ove
 Rule: depth before breadth. One scenario through the whole chain beats eight half-chains.
 
 ## In progress
+- [ ] VPS deployment (#39)
+- [ ] R7 live Collector + Prometheus/Loki/Tempo adapters, degraded mode; R13 platform self-telemetry, own SLO, dead-man's switch, alerts fire + clear (#31)
+- [ ] R10 all four change sources, candidate ranking + discriminator (I, J, K, L), authorship roles (#32)
 
 ## Next (open an issue before starting)
 - [ ] R12 scenario M: cause removed vs symptom persists, held load-shedding

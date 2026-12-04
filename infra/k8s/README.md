@@ -1,27 +1,10 @@
-# Kubernetes (kustomize)
+# Kubernetes (kustomize, k3s single node)
 
 ```
-base/                 namespace `mu`, Deployments+Services (web, api, core), HPA (api, core),
-                      ConfigMap, Ingress (ingress-nginx + cert-manager), NetworkPolicies
-overlays/staging      image tag + replicas
-overlays/prod         image tag + replicas
+base/           namespace `mu`: postgres StatefulSet, api x2, worker, web, edge (nginx, NodePort 30080/30808)
+overlays/vps    pinned images (CI sets SHA tag) + edge hostPort 80/8080
+overlays/obs    vps + prometheus + grafana (hostPort 3001)
 ```
 
-Render / apply: `kubectl kustomize infra/k8s/overlays/staging` · `kubectl apply -k infra/k8s/overlays/prod`.
-Pin prod tags to an immutable `sha-<short>` or semver tag (edit `images:` in the overlay).
-
-## Secrets
-`base/secret.example.yaml` is NOT part of the kustomization. Create `mu-secrets` out-of-band
-(kubectl, sealed-secrets or external-secrets). Never commit real values.
-
-## Data stores
-Not included. Use operators or managed services:
-- Postgres: CloudNativePG (or managed). Apply `db/postgres/migrations` and create `app_user` (non-owner, NOBYPASSRLS).
-- Kafka: Strimzi (KRaft) or managed.
-- MongoDB: MongoDB Community Operator or Atlas.
-- Redis: operator or managed.
-Update `mu-config` / `mu-secrets` URLs accordingly, and add NetworkPolicy egress rules to the stores' namespace/ports
-(default-deny blocks them until you do).
-
-## Prereqs
-ingress-nginx, cert-manager (ClusterIssuer `letsencrypt-prod`), metrics-server (HPA). Replace `example.com` in ingress/configmap.
+Render: `kustomize build --load-restrictor LoadRestrictionsNone infra/k8s/overlays/vps` (ConfigMaps are generated from `db/postgres/migrations` and `infra/nginx/nginx.k8s.conf`).
+Secrets `mu-env` (from `.env`) and `ghcr` (pull secret) are created at deploy time, never committed. See docs/DEPLOY.md.
