@@ -34,6 +34,8 @@ type Options struct {
 	ReasoningHealth func() string               // up|down|degraded; nil = up
 	TelemetryHealth func(context.Context) error // live backends probe; nil = not checked
 	Log             *slog.Logger
+	// Backend base URLs probed by GET /health; empty = reported "unknown" (not down).
+	PrometheusURL, LokiURL, TempoURL, GrafanaURL, WorkerURL string
 }
 
 type server struct {
@@ -44,6 +46,9 @@ type server struct {
 	colVal  string
 	telAt   time.Time
 	telVal  string
+	ping    func(context.Context) error // postgres probe; defaults to Service.Ping
+	hAt     time.Time
+	hVal    healthReport
 }
 
 func NewRouter(o Options) http.Handler {
@@ -54,6 +59,9 @@ func NewRouter(o Options) http.Handler {
 		o.Metrics = telemetry.NewMetrics(o.Instance)
 	}
 	s := &server{o: o, origins: map[string]bool{}}
+	if o.Service != nil {
+		s.ping = o.Service.Ping
+	}
 	for _, origin := range o.CORSOrigins {
 		if origin != "*" {
 			s.origins[origin] = true
@@ -62,6 +70,7 @@ func NewRouter(o Options) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", s.healthz)
 	mux.HandleFunc("GET /readyz", s.readyz)
+	mux.HandleFunc("GET /health", s.health)
 	mux.Handle("GET /metrics", promhttp.HandlerFor(o.Metrics.Registry, promhttp.HandlerOpts{}))
 	mux.HandleFunc("GET /services", s.services)
 	mux.HandleFunc("GET /slo", s.slo)

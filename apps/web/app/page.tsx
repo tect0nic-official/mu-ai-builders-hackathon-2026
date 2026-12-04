@@ -7,7 +7,7 @@ import { useI18n } from "@/lib/i18n";
 import { DEMO_INCIDENT, DEMO_SERVICES, DEMO_SLO } from "@/lib/fixtures-demo";
 import { useMutation, usePoll } from "@/lib/hooks";
 import { CATEGORIES, FILTER_KEY, SCENARIO_GROUPS, STATUS_FILTERS, matchesFilter, type StatusFilter } from "@/lib/scenarios";
-import type { Control, Incident, Readyz, ServiceSLIs, SloState } from "@/lib/types";
+import type { Control, Health, Incident, Readyz, ServiceSLIs, SloState } from "@/lib/types";
 import { BudgetBars, Ring, ringTone, StatusDonut } from "@/components/Charts";
 import { Icon } from "@/components/Icon";
 import { OpsLinks, OPS_URLS, useResolvedHref } from "@/components/OpsLinks";
@@ -41,6 +41,7 @@ export default function Dashboard() {
 
   const inc = usePoll(api.incidents, [DEMO_INCIDENT]);
   const ready = usePoll(api.readyz, DEMO_READY);
+  const health = usePoll<Health>(api.health, null, 10000);
   const ctl = usePoll(api.control, DEMO_CONTROL);
   const slo = usePoll<SloState>(api.slo, DEMO_SLO);
   const incidents = inc.data ?? (inc.error ? [DEMO_INCIDENT] : []);
@@ -154,6 +155,17 @@ export default function Dashboard() {
               <Btn tone={engaged ? "green" : "red"} pending={ks.pending} disabled={!reason} onClick={() => void ks.run(!engaged)}>{engaged ? t("ks.release") : t("ks.engage")}</Btn>
             </div>
             <ErrorBox error={ks.error} />
+          </Card>
+          <Card title={t("sec.health")} right={health.data ? <Badge tone={health.data.status === "ok" ? "green" : health.data.status === "degraded" ? "amber" : "red"}>{health.data.status}</Badge> : <Badge tone="red">{health.error ? "down" : "…"}</Badge>}>
+            <ul className="grid grid-cols-2 gap-x-4 gap-y-1.5 text-xs sm:grid-cols-3">
+              {Object.entries(health.data?.checks ?? {}).map(([name, c]) => (
+                <li key={name} className="flex items-center gap-2" title={c.detail}>
+                  <span aria-hidden className={`h-2 w-2 rounded-full ${c.status === "up" ? "bg-emerald-500" : c.status === "down" ? "bg-red-500" : "bg-slate-400"}`} />
+                  <span className="font-medium">{name}</span>
+                  <span className={dim}>{c.status === "unknown" ? "—" : `${c.latency_ms}ms`}</span>
+                </li>
+              ))}
+            </ul>
           </Card>
           <div id="ops" className="scroll-mt-20"><OpsLinks /></div>
         </TabPanel>

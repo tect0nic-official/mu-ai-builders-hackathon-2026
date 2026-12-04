@@ -37,6 +37,7 @@ type Env struct {
 	RetryBudgetPercent int
 	// Per-port overrides (fixture|live); each defaults to TelemetryAdapter.
 	MetricsAdapter, LogsAdapter, TracesAdapter string
+	WorkerURL                                  string // worker health base URL for GET /health
 	GrafanaURL                                 string // base URL for Explore deep links on live evidence
 	LiveWindow                                 string // now (replayed data lands now, default) | scenario (use the fixture window)
 }
@@ -60,6 +61,7 @@ func Load() (Env, error) {
 		LokiURL:            getenv("LOKI_URL", "http://localhost:3100"),
 		TempoURL:           getenv("TEMPO_URL", "http://localhost:3200"),
 		GrafanaURL:         getenv("GRAFANA_URL", "http://localhost:3000"),
+		WorkerURL:          getenv("WORKER_URL", "http://worker:"+getenv("WORKER_PORT", "8003")),
 		LiveWindow:         getenv("TELEMETRY_LIVE_WINDOW", "now"),
 		NotifyAdapter:      getenv("NOTIFY_ADAPTER", "log"),
 		NotifyWebhookURL:   os.Getenv("NOTIFY_WEBHOOK_URL"),
