@@ -1,0 +1,47 @@
+"use client";
+import Link from "next/link";
+import { use } from "react";
+import { api } from "@/lib/api";
+import { DEMO_HISTORY, DEMO_INCIDENT } from "@/lib/fixtures-demo";
+import { usePoll } from "@/lib/hooks";
+import { AttributionCard } from "@/components/AttributionCard";
+import { IndicatorPanel } from "@/components/IndicatorPanel";
+import { BlastCard, HistoryCard, VerificationCard } from "@/components/LifecyclePanels";
+import { PlansPanel } from "@/components/PlansPanel";
+import { RoleSwitcher } from "@/components/RoleSwitcher";
+import { Stepper } from "@/components/Stepper";
+import { Badge, ErrorBox, sevTone, statusTone } from "@/components/ui";
+
+export default function IncidentPage({ params }: { params: Promise<{ id: string }> }) {
+  const { id } = use(params);
+  const inc = usePoll(() => api.incident(id), DEMO_INCIDENT);
+  const hist = usePoll(() => api.history(id), DEMO_HISTORY);
+  const i = inc.data;
+  const refresh = () => { void inc.refresh(); void hist.refresh(); };
+  return (
+    <main className="mx-auto max-w-6xl space-y-3 p-3">
+      <div className="flex items-center justify-between"><Link href="/" className="text-sm text-sky-400">← Dashboard</Link><RoleSwitcher /></div>
+      {inc.error && <div className="rounded border border-amber-700 bg-amber-950 p-2 text-sm text-amber-200">DEGRADED: {inc.error.body.message}{i ? " — showing last known data" : ""}</div>}
+      <ErrorBox error={inc.error} />
+      {!i && <p className="text-zinc-400">{inc.loaded ? "Incident not loaded." : "Loading…"}</p>}
+      {i && (
+        <>
+          <header className="space-y-2 rounded border border-zinc-800 bg-zinc-900 p-3">
+            <h1 className="text-lg font-semibold">{i.service}: {i.summary}</h1>
+            <div className="flex flex-wrap gap-2 text-sm">
+              <Badge tone={statusTone(i.status)}>{i.status}</Badge><Badge tone={sevTone(i.severity)}>{i.severity}</Badge>
+              <Badge tone={i.autonomy === "L0" ? "red" : "gray"}>autonomy {i.autonomy}</Badge>
+              <Badge tone={i.processing_state === "failed" ? "red" : i.processing_state === "processing" ? "amber" : "gray"}>{i.processing_state}</Badge>
+              <span className="text-zinc-500"><code>{i.id}</code> · scenario {i.scenario}</span>
+            </div>
+            <Stepper status={i.status} />
+          </header>
+          <div className="grid gap-3 lg:grid-cols-2">
+            <div className="space-y-3"><IndicatorPanel ind={i.indicator} /><BlastCard b={i.blast_radius} /><HistoryCard events={hist.data ?? []} /></div>
+            <div className="space-y-3"><AttributionCard id={id} a={i.attribution} onChange={refresh} /><PlansPanel id={id} plans={i.plans} onChange={refresh} /><VerificationCard id={id} inc={i} onChange={refresh} /></div>
+          </div>
+        </>
+      )}
+    </main>
+  );
+}

@@ -11,14 +11,12 @@ flowchart LR
   C --> P[(Postgres + RLS)]
   C --> R
   C -->|outbox relay| K
-  K --> E[engine :9000 Rust]
-  E --> P
-  W & A & C & E -->|OTLP| O[OTel Collector]
+  W & A & C -->|OTLP| O[OTel Collector]
   O --> PR[(Prometheus)]
   O --> T[(Tempo)]
   O --> L[(Loki)]
   PR & T & L --> G[Grafana]
-  W & A & C & E --> S[Sentry]
+  W & A & C --> S[Sentry]
 ```
 
 All services expose `/healthz` and `/readyz`.

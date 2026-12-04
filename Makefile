@@ -26,7 +26,7 @@ install: ## Install Node + Go deps
 	cd $(CORE) && go mod download
 
 ## ---------- infra ----------
-.PHONY: up down reset obs-up obs-down lb-up ps logs
+.PHONY: up down reset obs-up obs-down lb-up kill-api1 migrate ps logs
 up: ## Start Postgres/Redis/etc (official images only)
 	$(COMPOSE) up -d
 down: ## Stop infra
@@ -34,11 +34,15 @@ down: ## Stop infra
 reset: ## Stop infra and wipe volumes (destroys local data)
 	$(COMPOSE) down -v
 obs-up: ## Start OTel Collector, Prometheus, Loki, Tempo, Grafana
-	$(OBS) up -d
+	$(COMPOSE) --profile obs up -d otel-collector prometheus loki tempo grafana
 obs-down: ## Stop observability stack
-	$(OBS) down
-lb-up: ## nginx LB :8080 -> API :8001/:8002
-	docker run --rm -d --name mu-lb -p 8080:8080 -v "$(PWD)/infra/observability/lb/nginx.conf:/etc/nginx/nginx.conf:ro" --add-host=host.docker.internal:host-gateway nginx:alpine
+	$(COMPOSE) --profile obs stop otel-collector prometheus loki tempo grafana
+lb-up: ## nginx LB :8080 -> API :8001/:8002 (infra/nginx/nginx.conf)
+	$(COMPOSE) up -d lb
+kill-api1: ## R17 demo: kill API instance 1 (:8001)
+	fuser -k 8001/tcp || true
+migrate: ## Apply db/postgres/migrations in order (needs psql)
+	@for f in $$(ls db/postgres/migrations/*.sql | sort); do echo "apply $$f"; psql "$${DATABASE_ADMIN_URL:-postgres://postgres:postgres@localhost:5432/mu}" -v ON_ERROR_STOP=1 -q -f $$f || exit 1; done
 ps: ## Show running containers
 	$(COMPOSE) ps
 logs: ## Tail infra logs
@@ -53,7 +57,7 @@ api2: ## API instance 2 on :8002
 worker: ## Background worker (outbox, analysis)
 	cd $(CORE) && go run ./cmd/worker
 web: ## Next.js operator UI on :3000
-	pnpm --filter web dev
+	pnpm --filter @mu/web dev
 dev: ## Run api1, api2, worker, web together (Ctrl-C stops all)
 	@trap 'kill 0' INT TERM; $(MAKE) api1 & $(MAKE) api2 & $(MAKE) worker & $(MAKE) web & wait
 

@@ -7,8 +7,6 @@ next-env.d.ts
 # go
 *.test
 *.out
-# rust
-target/
 # env
 .env*
 !.env.example
