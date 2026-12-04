@@ -47,3 +47,4 @@ Rule: depth before breadth. One scenario through the whole chain beats eight hal
 - [x] LLM cannot override deterministic attribution (#26)
 - [x] R&D pack `rnd/`: understanding, numbers, scenarios, 13 diagrams, judge Q&A (#29)
 - [x] v1 demo verified live: scenario A end-to-end, api-1 killed mid-incident, replay applied once, data survives restart
+- [x] Mobile operator app: dashboard, incident detail, approvals, kill switch, links (#35)

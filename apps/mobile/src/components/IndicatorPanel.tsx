@@ -1,0 +1,184 @@
+import React from "react";
+import { StyleSheet, Text, View } from "react-native";
+import type { Indicator } from "../types";
+import { colors, spacing, typography } from "../theme";
+import { num, pct, fmtTime } from "../utils/format";
+import { Badge, Card, EmptyState, InfoRow, Mono } from "./ui";
+
+function MetricTile({
+  label,
+  requests,
+  errors,
+  rate,
+  emphasis = false
+}: {
+  label: string;
+  requests: number;
+  errors: number;
+  rate: number;
+  emphasis?: boolean;
+}) {
+  return (
+    <View style={[styles.tile, emphasis && styles.tileEmphasis]}>
+      <Text style={styles.tileLabel}>{label}</Text>
+      <Text style={[styles.tileRate, emphasis && styles.tileRateEmphasis]}>{pct(rate)}</Text>
+      <Text style={styles.tileMeta}>
+        {requests} req · {errors} err
+      </Text>
+    </View>
+  );
+}
+
+export function IndicatorPanel({ indicator }: { indicator: Indicator }) {
+  return (
+    <Card
+      title={`Indicator · ${indicator.service}`}
+      right={<Text style={styles.measured}>measured {fmtTime(indicator.measured_at)}</Text>}
+    >
+      <View style={styles.metaGrid}>
+        <InfoRow label="Window">
+          <Text style={styles.value}>
+            {fmtTime(indicator.window_start)} — {fmtTime(indicator.window_end)}
+          </Text>
+        </InfoRow>
+        <InfoRow label="Objective">
+          <Text style={styles.value}>{pct(indicator.objective, 3)}</Text>
+        </InfoRow>
+        <InfoRow label="Burn rate">
+          <View style={styles.inline}>
+            <Text style={[styles.burn, indicator.burn_rate >= 1 && styles.burnHot]}>{num(indicator.burn_rate)}x</Text>
+            <Badge tone={indicator.burn_rate >= 14.4 ? "red" : indicator.burn_rate >= 1 ? "amber" : "green"}>
+              {indicator.burn_rate >= 14.4 ? "critical" : indicator.burn_rate >= 1 ? "burning" : "within budget"}
+            </Badge>
+          </View>
+        </InfoRow>
+        <InfoRow label="Budget used">
+          <Text style={styles.value}>{pct(indicator.budget_consumed_fraction, 1)}</Text>
+        </InfoRow>
+      </View>
+
+      <Text style={styles.subhead}>Raw vs user-visible</Text>
+      <View style={styles.tiles}>
+        <MetricTile
+          label="RAW (all errors)"
+          requests={indicator.raw_requests}
+          errors={indicator.raw_errors}
+          rate={indicator.raw_error_rate}
+        />
+        <MetricTile
+          label="USER-VISIBLE (SLO)"
+          requests={indicator.user_visible.requests}
+          errors={indicator.user_visible.errors}
+          rate={indicator.user_visible.error_rate}
+          emphasis
+        />
+      </View>
+      <Text style={styles.note}>User-visible is what customers actually saw after exclusions.</Text>
+
+      <Text style={styles.subhead}>Exclusions</Text>
+      {indicator.exclusions.length === 0 ? (
+        <EmptyState text="No exclusion rules." />
+      ) : (
+        <View style={styles.table}>
+          <View style={styles.tableHead}>
+            <Text style={[styles.th, styles.ruleCol]}>Rule</Text>
+            <Text style={styles.th}>Enabled</Text>
+            <Text style={styles.thNum}>Removed</Text>
+            <Text style={styles.thNum}>Without rule</Text>
+          </View>
+          {indicator.exclusions.map((rule) => (
+            <View key={rule.id} style={styles.tableRow}>
+              <Mono style={styles.ruleCol}>{rule.id}</Mono>
+              <Badge tone={rule.enabled ? "green" : "gray"}>{rule.enabled ? "yes" : "no"}</Badge>
+              <Text style={styles.tdNum}>{rule.removed}</Text>
+              <Text style={styles.tdNum}>{pct(rule.error_rate_without_rule)}</Text>
+            </View>
+          ))}
+        </View>
+      )}
+
+      <Text style={styles.subhead}>Burn-rate ladder</Text>
+      {indicator.ladder.length === 0 ? (
+        <EmptyState text="No ladder tiers in this window." />
+      ) : (
+        <View style={styles.ladder}>
+          {indicator.ladder.map((tier) => {
+            const state = tier.insufficient_data ? "insufficient" : tier.firing ? "firing" : "ok";
+            const tone = tier.insufficient_data ? "gray" : tier.firing ? "red" : "green";
+            return (
+              <View key={tier.tier} style={[styles.ladderRow, tier.firing && styles.ladderRowFiring]}>
+                <View style={styles.ladderHead}>
+                  <Mono style={styles.ladderTier}>T{tier.tier}</Mono>
+                  <Text style={styles.ladderFactor}>{tier.factor}x</Text>
+                  <Badge tone={tone}>{state}</Badge>
+                </View>
+                <View style={styles.ladderWindows}>
+                  <Text style={styles.ladderWindow}>
+                    long {tier.long} · {tier.long_burn == null ? "n/a" : `${num(tier.long_burn)}x`}
+                  </Text>
+                  <Text style={styles.ladderWindow}>
+                    short {tier.short} · {tier.short_burn == null ? "n/a" : `${num(tier.short_burn)}x`}
+                  </Text>
+                </View>
+              </View>
+            );
+          })}
+        </View>
+      )}
+    </Card>
+  );
+}
+
+const styles = StyleSheet.create({
+  measured: { color: colors.textMuted, fontSize: typography.fontSize.xs },
+  metaGrid: { gap: 3 },
+  value: { color: colors.textPrimary, fontSize: typography.fontSize.sm, lineHeight: typography.lineHeight.normal },
+  inline: { flexDirection: "row", alignItems: "center", gap: spacing.sm, flexWrap: "wrap" },
+  burn: { color: colors.green, fontSize: typography.fontSize.lg, fontWeight: "800" },
+  burnHot: { color: colors.red },
+  subhead: {
+    color: colors.textSecondary,
+    fontSize: typography.fontSize.xs,
+    fontWeight: "800",
+    letterSpacing: 0.8,
+    marginTop: spacing.sm
+  },
+  tiles: { flexDirection: "row", gap: spacing.sm },
+  tile: {
+    flex: 1,
+    backgroundColor: colors.backgroundElevated,
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: spacing.borderRadiusSm,
+    padding: spacing.sm,
+    gap: 2
+  },
+  tileEmphasis: { borderColor: colors.accent, backgroundColor: colors.accentSoft },
+  tileLabel: { color: colors.textMuted, fontSize: typography.fontSize.micro, fontWeight: "700", letterSpacing: 0.5 },
+  tileRate: { color: colors.textPrimary, fontSize: typography.fontSize.xl, fontWeight: "800" },
+  tileRateEmphasis: { color: colors.accent },
+  tileMeta: { color: colors.textSecondary, fontSize: typography.fontSize.xs },
+  note: { color: colors.textMuted, fontSize: typography.fontSize.xs, lineHeight: typography.lineHeight.tight },
+  table: { gap: 4 },
+  tableHead: { flexDirection: "row", alignItems: "center", gap: 5 },
+  tableRow: { flexDirection: "row", alignItems: "center", gap: 5, paddingVertical: 4, borderTopWidth: 1, borderTopColor: colors.border },
+  th: { color: colors.textMuted, fontSize: typography.fontSize.micro, fontWeight: "700", flex: 1 },
+  thNum: { color: colors.textMuted, fontSize: typography.fontSize.micro, fontWeight: "700", width: 68, textAlign: "right" },
+  tdNum: { color: colors.textPrimary, fontSize: typography.fontSize.sm, width: 68, textAlign: "right" },
+  ruleCol: { flex: 1.5 },
+  ladder: { gap: spacing.sm },
+  ladderRow: {
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: spacing.borderRadiusSm,
+    padding: spacing.sm,
+    gap: 4,
+    backgroundColor: colors.backgroundElevated
+  },
+  ladderRowFiring: { borderColor: colors.red, backgroundColor: colors.redSoft },
+  ladderHead: { flexDirection: "row", alignItems: "center", gap: spacing.sm },
+  ladderTier: { color: colors.textPrimary, fontWeight: "700" },
+  ladderFactor: { color: colors.textPrimary, fontSize: typography.fontSize.base, fontWeight: "800", flex: 1 },
+  ladderWindows: { flexDirection: "row", flexWrap: "wrap", gap: spacing.md },
+  ladderWindow: { color: colors.textSecondary, fontSize: typography.fontSize.xs, fontFamily: typography.fontFamily.mono }
+});
