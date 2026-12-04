@@ -196,7 +196,7 @@ export function DashboardScreen() {
 
       <Card
         title={t("sec.runScenario")}
-        right={<Badge tone="gray">A–Q</Badge>}
+        right={<Badge tone="gray">A–R</Badge>}
       >
         <View style={styles.scenarioGrid}>
           {SCENARIOS.map((scenario) => {
@@ -230,7 +230,7 @@ export function DashboardScreen() {
         <View style={styles.runNote}>
           <Play size={12} color={colors.textMuted} />
           <Text style={styles.runNoteText}>
-            Part I: A–H · Part II (72h SLO): I–Q. Each run creates an incident with a fresh id.
+            Part I: A–H · Part II (72h SLO): I–R. Each run creates an incident with a fresh id.
           </Text>
         </View>
         {lastRun ? (
