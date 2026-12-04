@@ -26,7 +26,11 @@ interface Indicator {
   exclusions: ExclusionResult[];
   user_visible: { requests: number; errors: number; error_rate: number };
   burn_rate: number; budget_consumed_fraction: number;
-  ladder: { tier: number; factor: number; long: string; short: string; long_burn: number|null; short_burn: number|null; firing: boolean; insufficient_data: boolean }[];
+  ladder: { tier: number; factor: number; long: string; short: string; long_burn: number|null; short_burn: number|null; firing: boolean; insufficient_data: boolean;
+    action?: string; long_assumed?: boolean; short_assumed?: boolean }[];
+  ladder_assumption?: "strict"|"sustained"|"clean_prior"; ladder_assumption_note?: string;   // errata 5, config ladder.long_window_assumption
+  budget_period_minutes?: number; budget_total_minutes?: number; budget_consumed_minutes?: number;      // total = period x (1 - objective)
+  budget_remaining_fraction?: number; budget_remaining_minutes?: number;                              // rest of period assumed clean
 }
 interface Evidence { id: string; kind: "metric"|"log"|"trace"|"change"; ref: string; summary: string; label: EvidenceLabel }
 interface Attribution {
@@ -46,7 +50,9 @@ interface Attribution {
 type ActorKind = "human"|"bot"|"service_account"|"team"|"unverified"|"unknown";
 interface RankedCandidate { rank: number; candidate: string; change_event: string; change_source: string; mechanism?: string; score: number;
   verdict: "candidate"|"ruled_out"; reason?: string; author?: string; author_kind?: ActorKind; merged_by?: string; merger_kind?: ActorKind; changed_at: string }
-interface BlastRadius { affected_services: string[]; user_visible: boolean; internal_error_rate: number; user_visible_error_rate: number; retry_amplification: number; affected_pods?: string[] }
+interface BlastRadius { affected_services: string[]; user_visible: boolean; internal_error_rate: number; user_visible_error_rate: number; retry_amplification: number; affected_pods?: string[];
+  affected_routes?: string[]; user_visible_requests: number; user_visible_errors: number;
+  retry_counters?: { attempts: number; retries: number; requests: number; amplification: number } }   // attempts = upstream_rq_total; amplification = attempts / requests (D: 1.08)
 interface Action { id: string; kind: "retry_backoff"|"refresh"|"circuit_break"|"fall_back"|"roll_back"|"quarantine"|"escalate";
   target: string; idempotent: boolean; reversible: boolean; blast_radius: "low"|"medium"|"high"; requires_approval: boolean;
   state: "proposed"|"approved"|"refused"|"executed"|"failed"|"compensated"; refusal?: { guard: string; reason: string } }
@@ -58,6 +64,11 @@ interface Incident {
   plans: Plan[]; verification: Verification|null;
   slo_eval?: SLOEval;   // Part II scenarios I-Q only (72h of 1-minute counters, R8)
   budget_consumed_fraction: number; created_at: string; updated_at: string;
+  severity_reason?: string;   // SEV-1 cites the firing ladder tier
+  recurrence_of?: string;     // earlier closed incident, same object+field within incidents.recurrence_window
+  closure?: { summary: string; closed_by: string; closed_at: string; duration_minutes: number; budget_consumed_fraction: number;
+    budget_consumed_minutes: number; budget_remaining_fraction: number; budget_remaining_minutes: number };
+  reopens?: { at: string; by: string; reason: string; from: "RESOLVED"|"ESCALATED" }[];
 }
 interface TierEval { tier: number; action: string; factor: number; long: string; short: string; long_burn: number|null; short_burn: number|null;
   long_events: number; short_events: number; state: "firing"|"ok"|"no_data"|"insufficient_data"|"insufficient_traffic"; firing: boolean }
@@ -96,6 +107,7 @@ A later proposal whose mechanism signature (object_kind + field + failure_mode, 
 | POST | `/incidents/{id}/actions` | `{plan_id, action_id, idempotency_key}` |
 | POST | `/incidents/{id}/verification` | `{notes?, cause_removed?, symptom_resolved?}`: the platform MEASURES both flags (post-action telemetry, R8 evaluator over `verification.window`); body flags are optional overrides, recorded with `source:"override"`. 409 unless VERIFYING. Cause removed + symptom persists (scenario M): stays VERIFYING, proposes a held `shed_load` plan (`hold:true`, approval required, reversible); closure stays 409 until `symptom_resolved` is measured true |
 | POST | `/incidents/{id}/closure` | `{summary}` → 409 VERIFICATION_MISSING if none |
+| POST | `/incidents/{id}/reopen` | `{reason}` (required), role operator+; only from RESOLVED/ESCALATED else 409 INVALID_TRANSITION; idempotent (same key replays); returns to ATTRIBUTING, original closure preserved, history `incident_reopened` |
 | POST | `/incidents/{id}/takeover` | human takes over; autonomy → L0 for this incident |
 | POST | `/control/kill-switch` | `{engaged: bool, reason}` → all incidents L0 in one step |
 | GET | `/control` | `{kill_switch, default_autonomy}` |
@@ -103,6 +115,12 @@ A later proposal whose mechanism signature (object_kind + field + failure_mode, 
 | GET | `/history/{entity_id}` | `HistoryEvent[]` |
 | POST | `/scenarios/{id}/run` | dev/demo: ingest scenario fixture → creates incident |
 
+## Ladder assumption, budget remaining, recurrence (#50)
+
+- Burn ladder: a tier fires only when long AND short burn reach the factor. For windows longer than the data (errata 5) the assumption in `config/slo.yaml` `ladder.long_window_assumption` applies: `sustained` (default; observed rate held for the window, tiers marked `long_assumed`), `clean_prior` (unobserved part clean at observed rate; A 1h burn 11.8x, no page), `strict` (`insufficient_data`). It is echoed in `indicator.ladder_assumption(_note)`.
+- Severity: SEV-1 only when a `page` tier fires on both windows (`severity_reason` names it). Subset (canary/pod/route) with no page tier is SEV-2.
+- Budget: `budget_total_minutes = period x (1 - objective)` (99.9%/30d = 43.2). `budget_remaining_*` assume the rest of the period was clean. Closure records consumption by incident duration (`max(window, onset to close)` x burn / period) in `closure` and the `incident_resolved` event.
+- Recurrence: when attribution names the same object kind/name/field as a RESOLVED incident closed within `incidents.recurrence_window` (default 24h), the new incident gets `recurrence_of` and a `recurrence_linked` event. Reopens of the same incident are never recurrences.
 
 ## Measured verification (R12, additive)
 

@@ -24,6 +24,7 @@ type SLIInput struct {
 	WindowStart  time.Time
 	WindowEnd    time.Time
 	BudgetWindow time.Duration // e.g. 30d
+	LadderAssume string        // strict|sustained|clean_prior (see ladder.go)
 	Rules        []ExclusionRule
 	Tiers        []LadderTier
 	Observations []Observation
@@ -234,7 +235,13 @@ func ComputeSLI(in SLIInput) (SLIResult, error) {
 		UserVisible: UserVisible{Requests: uvTotal, Errors: uvErrs, ErrorRate: uvRate},
 		BurnRate:    burn, BudgetConsumed: budget, NoData: uvTotal == 0,
 	}
-	ind.Ladder = EvaluateLadder(in.Tiers, in.Objective, wins)
+	ind.Ladder = EvaluateLadder(in.Tiers, in.Objective, wins, in.LadderAssume)
+	ind.LadderAssumption = in.LadderAssume
+	if ind.LadderAssumption == "" {
+		ind.LadderAssumption = AssumeStrict
+	}
+	ind.LadderAssumptionNote = AssumptionNote(ind.LadderAssumption)
+	ApplyBudget(&ind, in.BudgetWindow)
 	return SLIResult{Indicator: ind, Windows: wins}, nil
 }
 
@@ -245,4 +252,39 @@ func lowestBit(m uint32) int {
 		i++
 	}
 	return i
+}
+
+// ApplyBudget fills budget remaining over the budget period. Budget in minutes is
+// period x (1 - objective) (99.9% over 30d = 43.2 min). Consumed = BudgetConsumed
+// (window/period x burn); the rest of the period is assumed clean, so remaining is
+// 1 - consumed (floored at 0).
+func ApplyBudget(ind *Indicator, period time.Duration) {
+	if period <= 0 {
+		return
+	}
+	ind.BudgetPeriodMinutes = period.Minutes()
+	ind.BudgetTotalMinutes = ind.BudgetPeriodMinutes * (1 - ind.Objective)
+	ind.BudgetConsumedMinutes = ind.BudgetConsumed * ind.BudgetTotalMinutes
+	rem := 1 - ind.BudgetConsumed
+	if rem < 0 {
+		rem = 0
+	}
+	ind.BudgetRemainingFraction = rem
+	ind.BudgetRemainingMinutes = rem * ind.BudgetTotalMinutes
+}
+
+// ClosureBudget charges an incident by its duration: burn x duration / period
+// (statement l.756: closure records the budget consumed; "22 min at 14.2% ~ 7%").
+// Returns consumed fraction, consumed minutes, remaining fraction (floored at 0), remaining minutes.
+func ClosureBudget(burn, objective float64, period, duration time.Duration) (consumed, consumedMin, remaining, remainingMin float64) {
+	if period <= 0 || duration < 0 {
+		return 0, 0, 1, 0
+	}
+	totalMin := period.Minutes() * (1 - objective)
+	consumed = burn * float64(duration) / float64(period)
+	remaining = 1 - consumed
+	if remaining < 0 {
+		remaining = 0
+	}
+	return consumed, consumed * totalMin, remaining, remaining * totalMin
 }

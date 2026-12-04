@@ -25,7 +25,7 @@ func (s *Service) observe(ctx context.Context, sc *ports.Scenario) (domain.SLIRe
 	}
 	return domain.ComputeSLI(domain.SLIInput{Service: s.edge, MeasuredAt: slo.MeasuredAt, Objective: slo.Objective,
 		WindowStart: sc.WindowStart, WindowEnd: sc.WindowEnd, BudgetWindow: time.Duration(slo.WindowDays) * 24 * time.Hour,
-		Rules: s.d.Policy.Rules, Tiers: s.d.Policy.Tiers, Observations: sc.Observations})
+		Rules: s.d.Policy.Rules, Tiers: s.d.Policy.Tiers, LadderAssume: s.d.Policy.LadderAssume, Observations: sc.Observations})
 }
 
 // Observe computes the indicator for a scenario window (GET /observations).
@@ -45,16 +45,32 @@ func (s *Service) Observe(ctx context.Context, scenario string) (domain.Indicato
 	return i.Indicator, nil
 }
 
-func (s *Service) pageThreshold() float64 {
-	for _, t := range s.d.Policy.Tiers {
-		if t.Tier == 1 {
-			return t.Factor
+// severityInput derives SEV-1 from the burn ladder (both windows, page-action tier),
+// never from a single window's burn (statement lines 301-303, 489-500, 548-549).
+func severityInput(ind domain.Indicator, sc *ports.Scenario, needs bool, uv bool) domain.SeverityInput {
+	in := domain.SeverityInput{Subset: subset(sc), NeedsReview: needs, UserVisible: uv}
+	if r, ok := domain.PageFiring(ind.Ladder); ok {
+		in.PageFiring, in.FiringTier, in.Threshold = true, r.Tier, r.Factor
+	}
+	return in
+}
+
+func (s *Service) budgetPeriod() time.Duration {
+	return time.Duration(s.d.Policy.Services[s.edge].WindowDays) * 24 * time.Hour
+}
+
+// affectedRoutes lists routes that served user-visible failures (single pass).
+func affectedRoutes(obs []domain.Observation) []string {
+	seen := map[string]bool{}
+	var out []string
+	for i := range obs {
+		o := &obs[i]
+		if o.Error && o.Route != "" && !seen[o.Route] {
+			seen[o.Route] = true
+			out = append(out, o.Route)
 		}
 	}
-	if len(s.d.Policy.Tiers) > 0 {
-		return s.d.Policy.Tiers[0].Factor
-	}
-	return 0
+	return out
 }
 
 func subset(sc *ports.Scenario) bool {
@@ -83,6 +99,7 @@ func (s *Service) RunScenario(ctx context.Context, a Actor, key, id string) (Res
 	var sev domain.Severity
 	if len(sc.Counters) > 0 { // Part II counters scenario
 		ind, slo, sev, err = s.observeCounters(sc)
+		domain.ApplyBudget(&ind, s.budgetPeriod())
 	} else {
 		var res domain.SLIResult
 		res, err = s.observe(octx, sc)
@@ -109,9 +126,10 @@ func (s *Service) RunScenario(ctx context.Context, a Actor, key, id string) (Res
 	if len(svcs) == 0 {
 		svcs = []string{s.edge}
 	}
-	blast := domain.ComputeBlastRadius(domain.BlastInput{Indicator: ind, AffectedServices: svcs, UpstreamTotal: sc.UpstreamTotal, UpstreamRetry: sc.UpstreamRetry})
+	blast := domain.ComputeBlastRadius(domain.BlastInput{Indicator: ind, AffectedServices: svcs, AffectedPods: sc.AffectedPods, AffectedRoutes: affectedRoutes(sc.Observations), UpstreamTotal: sc.UpstreamTotal, UpstreamRetry: sc.UpstreamRetry})
+	sevReason := "counter SLO alert policy (page alert on the aggregate burn ladder)"
 	if slo == nil {
-		sev = domain.ClassifySeverity(domain.SeverityInput{BurnRate: ind.BurnRate, PageThreshold: s.pageThreshold(), Subset: subset(sc), UserVisible: blast.UserVisible})
+		sev, sevReason = domain.ClassifySeverityReason(severityInput(ind, sc, false, blast.UserVisible))
 	}
 	endCorr(nil)
 	ctl, err := s.Control(ctx)
@@ -130,7 +148,7 @@ func (s *Service) RunScenario(ctx context.Context, a Actor, key, id string) (Res
 		}
 		now := s.now()
 		inc := domain.Incident{ID: incID, Scenario: id, Service: s.edge, Status: domain.StatusDetected, ProcessingState: "idle",
-			Severity: sev, Autonomy: aut, Indicator: ind, SLOEval: slo, BlastRadius: &blast, BudgetConsumed: ind.BudgetConsumed, CreatedAt: now, UpdatedAt: now,
+			Severity: sev, Autonomy: aut, Indicator: ind, SLOEval: slo, BlastRadius: &blast, BudgetConsumed: ind.BudgetConsumed, SeverityReason: sevReason, CreatedAt: now, UpdatedAt: now,
 			Summary: fmt.Sprintf("%s: %.2f%% user-visible errors (raw %.2f%%), burn %.1fx, scenario %s", s.edge, ind.UserVisible.ErrorRate*100, ind.RawErrorRate*100, ind.BurnRate, id)}
 		inc = normalize(inc)
 		if err := tx.SaveIncident(inc); err != nil {
@@ -248,6 +266,7 @@ func (s *Service) Attribute(ctx context.Context, id string) error {
 		s.d.Instrument.Breaker(name, code)
 	}
 	needs := out.Confidence == "insufficient_evidence"
+	prior := s.findRecurrence(ctx, id, inc.Service, out)
 	return s.withRetry(ctx, id, func() error {
 		return s.d.Store.InTx(ctx, func(tx ports.Tx) error {
 			cur, err := tx.Incident(id)
@@ -265,8 +284,19 @@ func (s *Service) Attribute(ctx context.Context, id string) error {
 				return err
 			}
 			cur.Status, cur.Attribution, cur.ProcessingState = next, out, "idle"
-			sev := domain.ClassifySeverity(domain.SeverityInput{BurnRate: cur.Indicator.BurnRate, PageThreshold: s.pageThreshold(), Subset: subset(sc), NeedsReview: needs})
+			if prior != nil && cur.RecurrenceOf == "" && len(cur.Reopens) == 0 {
+				cur.RecurrenceOf = prior.ID
+				if err := s.hist(tx, id, domain.EvRecurrenceLinked, "platform", map[string]any{"recurrence_of": prior.ID,
+					"object": out.ObjectKind + "/" + out.ObjectName, "field": out.Field, "previous_closed_at": prior.Closure.ClosedAt}); err != nil {
+					return err
+				}
+			}
+			sev, sevReason := cur.Severity, cur.SeverityReason
+			if cur.SLOEval == nil { // counter scenarios keep the alert-derived severity
+				sev, sevReason = domain.ClassifySeverityReason(severityInput(cur.Indicator, sc, needs, false))
+			}
 			if sev != cur.Severity {
+				cur.SeverityReason = sevReason
 				if err := s.hist(tx, id, domain.EvSeverityChanged, "platform", map[string]any{"from": string(cur.Severity), "to": string(sev), "reason": "attribution outcome"}); err != nil {
 					return err
 				}
@@ -402,4 +432,37 @@ func (s *Service) SweepApprovals(ctx context.Context) (int, error) {
 		}
 	}
 	return n, nil
+}
+
+// findRecurrence returns the most recently closed incident for the same service whose
+// attributed object+field matches att, closed within the configured recurrence window.
+// Zero window or no named object disables linking. Read-only; runs outside the write tx.
+func (s *Service) findRecurrence(ctx context.Context, id, service string, att *domain.Attribution) *domain.Incident {
+	w := s.d.Policy.RecurrenceWindow
+	if w <= 0 || att == nil || att.ObjectName == "" {
+		return nil
+	}
+	all, err := s.d.Store.ListIncidents(ctx, string(domain.StatusResolved), "", service)
+	if err != nil {
+		return nil
+	}
+	now := s.now()
+	var best *domain.Incident
+	for i := range all {
+		o := &all[i]
+		if o.ID == id || o.Closure == nil || o.Attribution == nil {
+			continue
+		}
+		a := o.Attribution
+		if a.ObjectKind != att.ObjectKind || a.ObjectName != att.ObjectName || a.Field != att.Field {
+			continue
+		}
+		if d := now.Sub(o.Closure.ClosedAt); d < 0 || d > w {
+			continue
+		}
+		if best == nil || o.Closure.ClosedAt.After(best.Closure.ClosedAt) {
+			best = o
+		}
+	}
+	return best
 }

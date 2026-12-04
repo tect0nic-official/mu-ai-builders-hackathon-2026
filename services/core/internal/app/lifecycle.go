@@ -63,6 +63,12 @@ type ClosureReq struct {
 
 type TakeoverReq struct{ Keyed }
 
+// ReopenReq reopens a RESOLVED or ESCALATED incident; the reason is required and recorded.
+type ReopenReq struct {
+	Keyed
+	Reason string `json:"reason"`
+}
+
 type KillSwitchReq struct {
 	Keyed
 	Engaged *bool  `json:"engaged"`
@@ -835,8 +841,18 @@ func (s *Service) Close(ctx context.Context, a Actor, key, id string, req Closur
 			return 0, nil, wrap(inc, err)
 		}
 		inc.Status = domain.StatusResolved
+		// Budget by incident duration: the longer of the measured window and onset-to-close.
+		now := s.now()
+		dur := inc.Indicator.WindowEnd.Sub(inc.Indicator.WindowStart)
+		if d := now.Sub(inc.CreatedAt); d > dur {
+			dur = d
+		}
+		cons, consMin, rem, remMin := domain.ClosureBudget(inc.Indicator.BurnRate, inc.Indicator.Objective, s.budgetPeriod(), dur)
+		inc.Closure = &domain.Closure{Summary: req.Summary, ClosedBy: a.Name, ClosedAt: now, DurationMinutes: dur.Minutes(),
+			BudgetConsumedFraction: cons, BudgetConsumedMinutes: consMin, BudgetRemainingFraction: rem, BudgetRemainingMinutes: remMin}
 		s.d.Instrument.Burn(id, inc.Service, 0)
-		if err := s.hist(tx, id, domain.EvIncidentResolved, a.Name, map[string]any{"summary": req.Summary}); err != nil {
+		if err := s.hist(tx, id, domain.EvIncidentResolved, a.Name, map[string]any{"summary": req.Summary, "duration_minutes": inc.Closure.DurationMinutes,
+			"budget_consumed_fraction": cons, "budget_consumed_minutes": consMin, "budget_remaining_fraction": rem, "budget_remaining_minutes": remMin}); err != nil {
 			return 0, nil, err
 		}
 		if err := tx.Enqueue(ports.OutboxMessage{Aggregate: id, Topic: TopicResolved, Payload: marshalJSON(map[string]string{"incident_id": id})}); err != nil {
@@ -925,4 +941,49 @@ func (s *Service) KillSwitch(ctx context.Context, a Actor, key string, req KillS
 func isAgent(name string) bool {
 	n := strings.ToLower(name)
 	return strings.HasPrefix(n, "agent") || strings.HasPrefix(n, "auto") || strings.HasPrefix(n, "platform")
+}
+
+// Reopen returns a RESOLVED or ESCALATED incident to ATTRIBUTING (statement lines 694-695, 751).
+// The original closure and every earlier reopen reason are preserved. Idempotent via the
+// Idempotency-Key; a second reopen with a new key on an already reopened incident is 409.
+func (s *Service) Reopen(ctx context.Context, a Actor, key, id string, req ReopenReq) (Result, error) {
+	f := map[string]string{}
+	if key == "" {
+		key = req.IdempotencyKey
+	}
+	req.IdempotencyKey = ""
+	reasonField(f, req.Reason)
+	m, err := s.begin(ctx, a, id, "reopen", key, req, f)
+	if err != nil {
+		return Result{}, err
+	}
+	return s.mutate(ctx, m, func(tx ports.Tx) (int, any, error) {
+		if err := need(a, "operator"); err != nil {
+			return 0, nil, err
+		}
+		inc, err := tx.Incident(id)
+		if err != nil {
+			return 0, nil, err
+		}
+		if inc.Status != domain.StatusResolved && inc.Status != domain.StatusEscalated {
+			return 0, nil, wrap(inc, &domain.InvalidTransitionError{From: inc.Status, To: domain.StatusAttributing})
+		}
+		from := inc.Status
+		if err := domain.Transition(from, domain.StatusAttributing, domain.TransitionContext{Actor: domain.ActorHuman}); err != nil {
+			return 0, nil, wrap(inc, err)
+		}
+		inc.Status, inc.ProcessingState = domain.StatusAttributing, "idle"
+		inc.Verification = nil // the earlier recovery did not hold: it must be verified again
+		inc.Reopens = append(inc.Reopens, domain.Reopening{At: s.now(), By: a.Name, Reason: req.Reason, From: from})
+		if err := s.hist(tx, id, domain.EvIncidentReopened, a.Name, map[string]any{"reason": req.Reason, "from": string(from), "reopen_count": len(inc.Reopens)}); err != nil {
+			return 0, nil, err
+		}
+		if err := tx.Enqueue(ports.OutboxMessage{Aggregate: id, Topic: TopicAttribute, Payload: marshalJSON(map[string]string{"incident_id": id})}); err != nil {
+			return 0, nil, err
+		}
+		if err := tx.SaveIncident(normalize(inc)); err != nil {
+			return 0, nil, err
+		}
+		return 200, normalize(inc), nil
+	})
 }
