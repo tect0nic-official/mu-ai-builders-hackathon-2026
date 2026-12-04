@@ -67,8 +67,6 @@ type KillSwitchReq struct {
 	Reason  string `json:"reason"`
 }
 
-func (k *Keyed) key() string { return k.IdempotencyKey }
-
 func (s *Service) prep(ctx context.Context, id string) error {
 	_, err := s.d.Store.Incident(ctx, id)
 	return err
@@ -828,7 +826,7 @@ func (s *Service) Verify(ctx context.Context, a Actor, key, id string, req Verif
 		v := domain.Verification{CauseRemoved: *req.CauseRemoved, SymptomResolved: *req.SymptomResolved, At: s.now()}
 		inc.Verification = &v
 		p := map[string]any{"cause_removed": v.CauseRemoved, "symptom_resolved": v.SymptomResolved, "notes": req.Notes}
-		if !(v.CauseRemoved && v.SymptomResolved) {
+		if !v.CauseRemoved || !v.SymptomResolved {
 			next := domain.StatusPlanning
 			if k, ok := domain.NextRung("", triedKinds(inc)); !ok || k == domain.ActEscalate {
 				next = domain.StatusEscalated // nothing left to try: no loop

@@ -423,7 +423,7 @@ func (a *Adapter) once(ctx context.Context, p Provider, key string, req chatReq)
 	if err != nil {
 		return "", &keyFault{msg: "request failed (timeout or network)"} // err text may embed the URL; dropped
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	switch {
 	case resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden:
 		return "", &keyFault{msg: fmt.Sprintf("http %d (key disabled)", resp.StatusCode), disable: true}

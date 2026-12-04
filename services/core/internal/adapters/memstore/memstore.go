@@ -44,7 +44,6 @@ type Store struct {
 	mu    sync.Mutex
 	s     *state
 	clock ports.Clock
-	inst  string
 }
 
 type realClock struct{}
@@ -96,7 +95,6 @@ type tx struct {
 	corrections []ports.Correction
 	control     *ports.Control
 	counters    map[string]int
-	killAll     bool
 	seq         int
 }
 

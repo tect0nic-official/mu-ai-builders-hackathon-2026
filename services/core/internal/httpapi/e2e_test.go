@@ -37,24 +37,6 @@ func (c *fakeClock) Add(d time.Duration) {
 	c.mu.Unlock()
 }
 
-// goodReasoning proposes the latest change in the window with real evidence ids.
-type goodReasoning struct{}
-
-func (goodReasoning) Attribute(_ context.Context, in ports.AttributionRequest) (domain.Attribution, error) {
-	if len(in.Changes) == 0 {
-		return domain.Attribution{Confidence: "insufficient_evidence", ReasoningAdapter: "rules"}, nil
-	}
-	c := in.Changes[0]
-	for _, x := range in.Changes {
-		if x.At.After(c.At) {
-			c = x
-		}
-	}
-	return domain.Attribution{ObjectKind: c.ObjectKind, ObjectName: c.ObjectName, Field: c.Field, PreviousValue: c.PreviousValue, CurrentValue: c.CurrentValue,
-		ChangeEvent: c.ID, ChangeSource: "git", Author: c.Author, ChangedAt: c.At, Confidence: "high", ReasoningAdapter: "rules",
-		Evidence: []domain.Evidence{{ID: c.ID, Kind: "change", Ref: c.ID, Summary: "latest change", Label: domain.LabelMeasured}}}, nil
-}
-
 type env struct {
 	t     *testing.T
 	srv   *httptest.Server
@@ -140,7 +122,7 @@ func (e *env) do(method, path, role, key string, body any) resp {
 	if err != nil {
 		e.t.Fatal(err)
 	}
-	defer res.Body.Close()
+	defer func() { _ = res.Body.Close() }()
 	raw, _ := io.ReadAll(res.Body)
 	r := resp{Code: res.StatusCode, Raw: raw, H: res.Header}
 	_ = json.Unmarshal(raw, &r.M)

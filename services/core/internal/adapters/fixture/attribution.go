@@ -264,7 +264,9 @@ func LoadAdvancedFile(file string, points int) (*Scenario, error) {
 			for _, r := range sl.LogRecords {
 				n++
 				var ns int64
-				fmt.Sscan(r.Nano, &ns)
+				if _, err := fmt.Sscan(r.Nano, &ns); err != nil {
+					return nil, err
+				}
 				at := time.Unix(0, ns).UTC()
 				lr := LogRecord{ID: fmt.Sprintf("LOG-%04d", n), Timestamp: at, Service: svc, Level: strings.ToLower(r.Sev), Message: r.Body.S, TraceID: r.Trace}
 				if strings.Contains(r.Body.S, "reset reason: overflow") {

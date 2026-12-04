@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"strings"
 	"time"
 
 	"github.com/tect0nic-official/mu-ai-builders-hackathon-2026/services/core/internal/domain"
@@ -376,12 +375,4 @@ func (s *Service) SweepApprovals(ctx context.Context) (int, error) {
 		}
 	}
 	return n, nil
-}
-
-func trim(s string, max int) string {
-	s = strings.TrimSpace(s)
-	if len(s) > max {
-		return s[:max]
-	}
-	return s
 }

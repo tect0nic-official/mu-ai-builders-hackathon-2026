@@ -224,7 +224,11 @@ func TestHistoryIsAppendOnlyForAppRole(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer c.Close(context.Background())
+	t.Cleanup(func() {
+		if err := c.Close(context.Background()); err != nil {
+			t.Errorf("close: %v", err)
+		}
+	})
 	if _, err := c.Exec(context.Background(), `UPDATE history_events SET actor='x'`); err == nil {
 		t.Fatal("app role could UPDATE history_events")
 	}

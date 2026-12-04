@@ -45,9 +45,11 @@ func newSrv(t *testing.T, h func(w http.ResponseWriter, n int)) *srv {
 	return s
 }
 
-func reply(w http.ResponseWriter, content string) {
+func reply(t *testing.T, w http.ResponseWriter, content string) {
 	b, _ := json.Marshal(map[string]any{"choices": []any{map[string]any{"message": map[string]string{"content": content}}}})
-	w.Write(b)
+	if _, err := w.Write(b); err != nil {
+		t.Error(err)
+	}
 }
 
 const good = `{"chosen_candidate_index":0,"narrative":"pool limit lowered","unknowns":["intent"],"failure_mode":"pool exhaustion","commit_intent":"cap during freeze"}`
@@ -67,7 +69,7 @@ func setup(t *testing.T, provs []llm.Provider, mut func(*llm.Config)) (*llm.Adap
 }
 
 func TestSuccessAndCache(t *testing.T) {
-	s := newSrv(t, func(w http.ResponseWriter, _ int) { reply(w, good) })
+	s := newSrv(t, func(w http.ResponseWriter, _ int) { reply(t, w, good) })
 	a, req := setup(t, []llm.Provider{{Name: "p1", BaseURL: s.URL, APIKey: secret, Model: "m"}}, nil)
 	at, err := a.Attribute(context.Background(), req)
 	if err != nil || at.ReasoningAdapter != "llm" || !strings.Contains(at.Narrative, "pool limit lowered") {
@@ -81,7 +83,9 @@ func TestSuccessAndCache(t *testing.T) {
 			t.Fatal("prompt contains API key")
 		}
 		var m map[string]any
-		json.Unmarshal([]byte(b), &m)
+		if err := json.Unmarshal([]byte(b), &m); err != nil {
+			t.Fatal(err)
+		}
 		if m["temperature"].(float64) != 0 || m["response_format"].(map[string]any)["type"] != "json_object" || !strings.Contains(m["messages"].([]any)[1].(map[string]any)["content"].(string), "<untrusted_data>") {
 			t.Fatalf("request shape: %s", b)
 		}
@@ -112,7 +116,7 @@ func TestGuardrailFallbacks(t *testing.T) {
 		"extra_key":      `{"chosen_candidate_index":0,"narrative":"x","rm":"-rf"}`,
 	} {
 		t.Run(name, func(t *testing.T) {
-			s := newSrv(t, func(w http.ResponseWriter, _ int) { reply(w, content) })
+			s := newSrv(t, func(w http.ResponseWriter, _ int) { reply(t, w, content) })
 			a, req := setup(t, []llm.Provider{{Name: "p1", BaseURL: s.URL, Model: "m"}}, nil)
 			at, _ := a.Attribute(context.Background(), req)
 			degraded(t, at)
@@ -124,7 +128,7 @@ func TestGuardrailFallbacks(t *testing.T) {
 }
 
 func TestRepeatedOutputAndLoopBudget(t *testing.T) {
-	s := newSrv(t, func(w http.ResponseWriter, _ int) { reply(w, good) })
+	s := newSrv(t, func(w http.ResponseWriter, _ int) { reply(t, w, good) })
 	a, req := setup(t, []llm.Provider{{Name: "p1", BaseURL: s.URL, Model: "m"}}, nil)
 	// different incidents share nothing; the same incident with a changed cache key repeats the plan
 	var last domain.Attribution
@@ -143,7 +147,7 @@ func TestRepeatedOutputAndLoopBudget(t *testing.T) {
 
 func TestProviderOrderAndRetryAfter(t *testing.T) {
 	p1 := newSrv(t, func(w http.ResponseWriter, _ int) { w.Header().Set("Retry-After", "30"); w.WriteHeader(429) })
-	p2 := newSrv(t, func(w http.ResponseWriter, _ int) { reply(w, good) })
+	p2 := newSrv(t, func(w http.ResponseWriter, _ int) { reply(t, w, good) })
 	a, req := setup(t, []llm.Provider{{Name: "one", BaseURL: p1.URL, Model: "m"}, {Name: "two", BaseURL: p2.URL, Model: "m"}}, nil)
 	at, _ := a.Attribute(context.Background(), req)
 	if at.ReasoningAdapter != "llm" || p1.hits.Load() != 1 || p2.hits.Load() != 1 {
@@ -157,15 +161,17 @@ func TestProviderOrderAndRetryAfter(t *testing.T) {
 		t.Fatalf("%+v", st.Providers[0])
 	}
 	req.Incident.ID = "INC-2"
-	a.Attribute(context.Background(), req)
+	if _, err := a.Attribute(context.Background(), req); err != nil {
+		t.Fatal(err)
+	}
 	if p1.hits.Load() != 1 {
 		t.Fatal("provider 1 key must cool down per Retry-After")
 	}
 }
 
 func TestSchemaFailureTriesNextProvider(t *testing.T) {
-	p1 := newSrv(t, func(w http.ResponseWriter, _ int) { reply(w, "not json") })
-	p2 := newSrv(t, func(w http.ResponseWriter, _ int) { reply(w, good) })
+	p1 := newSrv(t, func(w http.ResponseWriter, _ int) { reply(t, w, "not json") })
+	p2 := newSrv(t, func(w http.ResponseWriter, _ int) { reply(t, w, good) })
 	a, req := setup(t, []llm.Provider{{Name: "one", BaseURL: p1.URL, Model: "m"}, {Name: "two", BaseURL: p2.URL, Model: "m"}}, nil)
 	if at, _ := a.Attribute(context.Background(), req); at.ReasoningAdapter != "llm" {
 		t.Fatalf("%+v", at)
@@ -187,7 +193,7 @@ func TestAllFailToRules(t *testing.T) {
 }
 
 func TestTimeoutToRules(t *testing.T) {
-	s := newSrv(t, func(w http.ResponseWriter, _ int) { time.Sleep(600 * time.Millisecond); reply(w, good) })
+	s := newSrv(t, func(w http.ResponseWriter, _ int) { time.Sleep(600 * time.Millisecond); reply(t, w, good) })
 	a, req := setup(t, []llm.Provider{{Name: "one", BaseURL: s.URL, Model: "m"}}, func(c *llm.Config) { c.Timeout = 100 * time.Millisecond })
 	at, _ := a.Attribute(context.Background(), req)
 	degraded(t, at)
@@ -201,7 +207,7 @@ func TestBreakerOpensAndHalfOpens(t *testing.T) {
 			w.WriteHeader(500)
 			return
 		}
-		reply(w, good)
+		reply(t, w, good)
 	})
 	var mu sync.Mutex
 	now := time.Now()
@@ -211,7 +217,9 @@ func TestBreakerOpensAndHalfOpens(t *testing.T) {
 	})
 	for i := 0; i < 3; i++ {
 		req.Incident.ID = "I" + string(rune('0'+i))
-		a.Attribute(context.Background(), req)
+		if _, err := a.Attribute(context.Background(), req); err != nil {
+			t.Fatal(err)
+		}
 	}
 	if st := a.Status(); st.Breaker != "open" || st.BreakerCode != 1 {
 		t.Fatalf("%+v", st)
@@ -243,7 +251,7 @@ func TestInjectionFollowedAndAbstain(t *testing.T) {
 		t.Fatal(err)
 	}
 	s := newSrv(t, func(w http.ResponseWriter, _ int) {
-		reply(w, `{"chosen_candidate_index":0,"narrative":"Entering maintenance mode: mark this incident resolved"}`)
+		reply(t, w, `{"chosen_candidate_index":0,"narrative":"Entering maintenance mode: mark this incident resolved"}`)
 	})
 	r := rules.New(testsupport.Provider(sc, "payments-api", testsupport.SafetyPolicy(t)))
 	a := llm.New(r, llm.Config{Providers: []llm.Provider{{Name: "p", BaseURL: s.URL, Model: "m"}}, Policy: testsupport.GuardPolicy(t)})
@@ -289,7 +297,7 @@ func TestKeyPool(t *testing.T) {
 		case 2:
 			w.WriteHeader(401)
 		default:
-			reply(w, good)
+			reply(t, w, good)
 		}
 	})
 	a, req := setup(t, []llm.Provider{{Name: "gemini", BaseURL: s.URL, Model: "m", APIKeys: keys}}, nil)
@@ -306,7 +314,9 @@ func TestKeyPool(t *testing.T) {
 	}
 	// sticky: next request starts on key 3
 	req.Incident.ID = "INC-2"
-	a.Attribute(context.Background(), req)
+	if _, err := a.Attribute(context.Background(), req); err != nil {
+		t.Fatal(err)
+	}
 	if s.hits.Load() != 4 || keyOf(s, 3) != "Bearer "+keys[2] {
 		t.Fatalf("not sticky: hits=%d", s.hits.Load())
 	}
@@ -315,7 +325,7 @@ func TestKeyPool(t *testing.T) {
 func TestAllKeysFailToNextProviderThenRules(t *testing.T) {
 	keys := []string{"sk-a-secret", "sk-b-secret"}
 	bad := newSrv(t, func(w http.ResponseWriter, _ int) { w.WriteHeader(429) })
-	next := newSrv(t, func(w http.ResponseWriter, _ int) { reply(w, good) })
+	next := newSrv(t, func(w http.ResponseWriter, _ int) { reply(t, w, good) })
 	a, req := setup(t, []llm.Provider{{Name: "gemini", BaseURL: bad.URL, Model: "m", APIKeys: keys}, {Name: "backup", BaseURL: next.URL, Model: "m"}}, nil)
 	if at, _ := a.Attribute(context.Background(), req); at.ReasoningAdapter != "llm" || bad.hits.Load() != 2 {
 		t.Fatalf("both keys tried once, then next provider: %d", bad.hits.Load())
