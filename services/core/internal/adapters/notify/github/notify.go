@@ -87,7 +87,7 @@ func (a *Adapter) Notify(ctx context.Context, subject, body string) error {
 	if err != nil {
 		return fmt.Errorf("github issue create: %w", err)
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode/100 != 2 {
 		b, _ := io.ReadAll(io.LimitReader(resp.Body, 512))
 		return fmt.Errorf("github issue create: status %d: %s", resp.StatusCode, clean(string(b), 300))
@@ -120,7 +120,7 @@ func (a *Adapter) exists(ctx context.Context, id string) bool {
 		a.log.Warn("github issue dedup lookup failed", "err", err)
 		return false
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode/100 != 2 {
 		a.log.Warn("github issue dedup lookup failed", "status", resp.StatusCode)
 		return false
