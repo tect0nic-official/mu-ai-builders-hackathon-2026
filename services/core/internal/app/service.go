@@ -30,7 +30,9 @@ type Policy struct {
 	DefaultAutonomy domain.Autonomy
 	MaxBlast        domain.BlastLevel
 	ReasoningTimout time.Duration
-	ActionTimeout   time.Duration
+	// ConfidenceProb maps a confidence label to its nominal probability (config; R14 Brier score).
+	ConfidenceProb map[string]float64
+	ActionTimeout  time.Duration
 }
 
 // Instrument receives telemetry; the zero value is a no-op.
@@ -61,6 +63,8 @@ type Deps struct {
 	Policy      Policy
 	InstanceID  string
 	Instrument  Instrument
+	// Polisher optionally rewrites the PIR narrative (LLM); nil disables. Output is untrusted and bounded.
+	Polisher func(ctx context.Context, markdown string) (string, error)
 	// ReasoningStatus reports adapter health (breaker, fallbacks); nil = unknown.
 	ReasoningStatus func() ReasoningStatus
 	Log             *slog.Logger

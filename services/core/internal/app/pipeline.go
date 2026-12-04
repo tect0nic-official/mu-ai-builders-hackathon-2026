@@ -234,6 +234,12 @@ func (s *Service) Attribute(ctx context.Context, id string) error {
 			out = insufficient("reasoning output rejected by validation; manual review required")
 		}
 	}
+	var applied *domain.AppliedCorrection
+	if reason == "" {
+		if recs, cerr := s.corrections(ctx); cerr == nil {
+			applied = domain.ApplyCorrection(out, recs, id)
+		}
+	}
 	s.d.Instrument.Degraded(reason != "" || after.Degraded)
 	if len(after.Providers) == 0 && after.Adapter != "" {
 		s.d.Instrument.Breaker(after.Adapter, after.BreakerCode)
@@ -288,6 +294,10 @@ func (s *Service) Attribute(ctx context.Context, id string) error {
 				if err := s.hist(tx, id, "model_disagreement", "platform", map[string]any{"adapter": after.Adapter, "detail": after.LastDisagreement, "kept": out.ObjectKind + "/" + out.ObjectName + "." + out.Field}); err != nil {
 					return err
 				}
+			}
+			if applied != nil {
+				p["applied_correction"] = applied.SourceIncident
+				p["confidence_adjusted"] = applied.FromConfidence + "->" + applied.ToConfidence
 			}
 			if len(out.InjectionFlags) > 0 {
 				p["injection_flags"] = len(out.InjectionFlags)

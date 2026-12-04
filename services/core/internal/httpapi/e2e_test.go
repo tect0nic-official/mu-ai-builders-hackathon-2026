@@ -72,7 +72,7 @@ func newEnvFx(t *testing.T, r ports.Reasoning, fxDir string) *env {
 	}
 	rules, _ := slo.ExclusionRules()
 	pol := app.Policy{Services: map[string]domain.ServiceSLO{}, Rules: rules, Tiers: slo.Tiers(), Safety: slo.SafetyPolicy(), Recovery: agent.RecoveryPolicy(),
-		ApprovalTimeout: agent.ApprovalTimeout(), DefaultAutonomy: domain.Autonomy(agent.Autonomy.Default)}
+		ApprovalTimeout: agent.ApprovalTimeout(), ConfidenceProb: agent.Learning.ConfidenceProbability, DefaultAutonomy: domain.Autonomy(agent.Autonomy.Default)}
 	for n := range slo.Services {
 		pol.Services[n], _ = slo.Service(n)
 	}
@@ -261,7 +261,7 @@ func TestStubReasoningNeedsReviewThenCorrection(t *testing.T) {
 	if r.M["status"] != "ATTRIBUTED" {
 		t.Fatalf("status %v", r.M["status"])
 	}
-	if len(e.store.Corrections()) != 1 {
+	if len(corrList(e.store)) != 1 {
 		t.Fatal("correction not stored for R14")
 	}
 	e.expect(e.do("POST", "/incidents/"+id+"/plans", "operator", e.key(), nil), 201, "")
@@ -562,4 +562,9 @@ func TestDeclineMovesAttributedToNeedsReview(t *testing.T) {
 	if r.M["status"] != "NEEDS_REVIEW" || r.M["attribution"].(map[string]any)["status"] != "declined" {
 		t.Fatalf("%s", r.Raw)
 	}
+}
+
+func corrList(st *memstore.Store) []ports.Correction {
+	c, _ := st.Corrections(context.Background())
+	return c
 }

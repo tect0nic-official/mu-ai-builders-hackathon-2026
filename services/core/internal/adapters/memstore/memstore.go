@@ -354,11 +354,11 @@ func (st *Store) AcquireLease(ctx context.Context, name, holder string, ttl time
 	return true, nil
 }
 
-// Corrections returns recorded corrections (test helper).
-func (st *Store) Corrections() []ports.Correction {
+// Corrections returns recorded corrections, oldest first.
+func (st *Store) Corrections(ctx context.Context) ([]ports.Correction, error) {
 	st.mu.Lock()
 	defer st.mu.Unlock()
-	return append([]ports.Correction(nil), st.s.corrections...)
+	return append([]ports.Correction(nil), st.s.corrections...), nil
 }
 
 var _ ports.Store = (*Store)(nil)

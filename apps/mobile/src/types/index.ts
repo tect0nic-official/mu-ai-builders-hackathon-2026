@@ -22,6 +22,21 @@ export interface Attribution {
   ruled_out: { candidate: string; reason: string }[]; narrative: string; reasoning_adapter: "llm" | "rules" | "fault";
   injection_flags: { source: string; excerpt: string }[];
   status: "proposed" | "confirmed" | "declined";
+  applied_correction?: AppliedCorrection;
+}
+export interface AppliedCorrection {
+  source_incident: string; link: string; signature: string; decision: "declined" | "corrected"; effect: "lowered" | "raised";
+  from_confidence: string; to_confidence: string; corrected_to?: string; actor: string; reason?: string; at: string;
+}
+export interface CalibrationBucket { confidence: string; count: number; confirmed: number; declined: number; corrected: number; accuracy: number; stated_probability: number }
+export interface Calibration { count: number; brier_score: number | null; buckets: CalibrationBucket[]; note: string }
+export interface PostIncidentReview {
+  incident_id: string; complete: boolean; status: string; label: string; timezone: string;
+  timeline: { at: string; type: string; actor: string; summary: string }[];
+  detection: Record<string, unknown>; attribution: Record<string, unknown>; ruled_out: { candidate: string; reason: string }[];
+  actions: { at: string; kind: string; target: string; outcome: string; approved_by?: string; executed_by: string }[];
+  verification: Record<string, unknown>[]; budget: { consumed_fraction: number; remaining_fraction: number; basis: string };
+  agent_errors: string[]; follow_ups: string[]; markdown: string; narrative?: string;
 }
 export interface BlastRadius { affected_services: string[]; user_visible: boolean; internal_error_rate: number; user_visible_error_rate: number; retry_amplification: number; affected_pods?: string[] }
 export interface Action {
