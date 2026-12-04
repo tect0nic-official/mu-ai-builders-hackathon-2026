@@ -28,6 +28,7 @@ install: ## Install Node + Go deps
 	cd $(CORE) && go mod download
 
 ## ---------- infra ----------
+.PHONY: obs-demo collector-outage
 .PHONY: up down reset obs-up obs-down lb-up kill-api1 migrate ps logs
 up: ## Start Postgres/Redis/etc (official images only)
 	$(COMPOSE) up -d
@@ -39,6 +40,11 @@ obs-up: ## Start OTel Collector, Prometheus, Loki, Tempo, Grafana
 	$(COMPOSE) --profile obs up -d otel-collector prometheus loki tempo grafana
 obs-down: ## Stop observability stack
 	$(COMPOSE) --profile obs stop otel-collector prometheus loki tempo grafana
+obs-demo: obs-up ## Obs stack + replay scenario I shifted to now (R7/R13 demo)
+	@sleep 5
+	python3 -I tools/replay_otlp.py I --shift-to-now
+collector-outage: ## R7 fault 3: stop the Collector 90s, then restart
+	bash infra/observability/faults/collector_outage.sh 90
 lb-up: ## nginx LB :8080 -> API :8001/:8002 (infra/nginx/nginx.conf)
 	$(COMPOSE) up -d lb
 kill-api1: ## R17 demo: kill API instance 1 (:8001)
@@ -102,3 +108,14 @@ vps-logs: ## Tail VPS logs
 	ssh mu-vps 'cd /opt/mu && docker compose -f docker-compose.prod.yml logs -f --tail=100'
 vps-ps: ## VPS container status
 	ssh mu-vps 'cd /opt/mu && docker compose -f docker-compose.prod.yml ps'
+
+## ---------- k3s (primary deploy) ----------
+.PHONY: k3s-bootstrap k8s-render k8s-status k8s-logs
+k3s-bootstrap: ## Install k3s + swap + firewall on the VPS (one-time)
+	ssh mu-vps 'bash -s' < scripts/k3s-bootstrap.sh
+k8s-render: ## Render overlays/vps to /tmp/rendered.yaml
+	kustomize build --load-restrictor LoadRestrictionsNone infra/k8s/overlays/vps > /tmp/rendered.yaml
+k8s-status: ## Pods and services on the VPS
+	ssh mu-vps 'k3s kubectl -n mu get pods,svc'
+k8s-logs: ## Tail api logs on the VPS
+	ssh mu-vps 'k3s kubectl -n mu logs -l app=api --tail=100 -f --max-log-requests=4'

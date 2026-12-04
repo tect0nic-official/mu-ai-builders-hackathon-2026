@@ -1,0 +1,9 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: mu
+resources: [../vps, obs.yaml]
+configMapGenerator:
+  - name: prom-conf
+    files:
+      - prometheus.yml=prometheus.k8s.yml
+      - alerts.yml=../../../observability/alerts.yml

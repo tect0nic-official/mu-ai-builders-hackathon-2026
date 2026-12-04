@@ -47,13 +47,19 @@ type Revision struct {
 	IsEmergency   bool      `json:"is_emergency"`
 	MergedAt      time.Time `json:"merged_at"`
 	SyncedAt      time.Time `json:"synced_at"`
+	Source        string    `json:"source,omitempty"` // git|gitops|k8s_audit|feature_flag
+	MergedBy      string    `json:"merged_by,omitempty"`
+	Verb          string    `json:"verb,omitempty"`
+	Unsigned      bool      `json:"unsigned,omitempty"`
 }
 
 type Scenario struct {
-	ID           string                 `json:"scenario"`
-	Title        string                 `json:"title"`
-	Window       Window                 `json:"window"`
-	Context      json.RawMessage        `json:"context"`
+	ID           string          `json:"scenario"`
+	Title        string          `json:"title"`
+	Window       Window          `json:"window"`
+	Context      json.RawMessage `json:"context"`
+	sources      []string
+	onset        time.Time
 	Observations []domain.Observation   `json:"-"`
 	Metrics      []Metric               `json:"metric_series"`
 	Revisions    []Revision             `json:"config_revisions"`

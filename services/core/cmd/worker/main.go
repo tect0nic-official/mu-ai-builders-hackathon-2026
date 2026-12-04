@@ -59,7 +59,7 @@ func main() {
 		}
 	}()
 	log.Info("worker started", "addr", srv.Addr)
-	(&worker.Worker{Svc: rt.Svc, Store: rt.Store, Instance: env.InstanceID, Metrics: rt.Metrics, Log: log}).Run(ctx)
+	(&worker.Worker{Svc: rt.Svc, Store: rt.Store, Instance: env.InstanceID, Metrics: rt.Metrics, Log: log, Probe: rt.TelemetryProbe}).Run(ctx)
 	sctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	_ = srv.Shutdown(sctx)

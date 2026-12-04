@@ -85,6 +85,7 @@ type SLO struct {
 	} `yaml:"counter_slo"`
 	Safety struct {
 		HumanChangeHoldMinutes int    `yaml:"human_change_hold_minutes"`
+		ContenderWindowMinutes int    `yaml:"contender_window_minutes"`
 		EmergencyPattern       string `yaml:"emergency_pattern"`
 		SelfHealControllers    []struct {
 			Name     string `yaml:"name"`
@@ -245,7 +246,7 @@ func (s *SLO) Service(name string) (domain.ServiceSLO, bool) {
 }
 
 func (s *SLO) SafetyPolicy() domain.SafetyPolicy {
-	p := domain.SafetyPolicy{HumanChangeHold: time.Duration(s.Safety.HumanChangeHoldMinutes) * time.Minute, EmergencyPattern: s.Safety.EmergencyPattern}
+	p := domain.SafetyPolicy{HumanChangeHold: time.Duration(s.Safety.HumanChangeHoldMinutes) * time.Minute, EmergencyPattern: s.Safety.EmergencyPattern, ContenderWindow: time.Duration(s.Safety.ContenderWindowMinutes) * time.Minute}
 	for _, c := range s.Safety.SelfHealControllers {
 		p.Controllers = append(p.Controllers, domain.Controller{Name: c.Name, Path: c.Path, SelfHeal: c.SelfHeal})
 	}

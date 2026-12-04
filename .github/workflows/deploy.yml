@@ -3,20 +3,82 @@ on:
   workflow_dispatch:
     inputs:
       image_tag:
-        description: Image tag to deploy
-        default: latest
+        description: Image tag (default current commit SHA-tag)
+        default: ""
   workflow_run:
     workflows: [Images]
     types: [completed]
     branches: [main]
 permissions:
   contents: read
+  packages: read
 concurrency:
   group: deploy-vps
   cancel-in-progress: false
+env:
+  IMAGE_PREFIX: ghcr.io/tect0nic-official/mu-ai-builders-hackathon-2026
 jobs:
-  deploy:
-    if: vars.VPS_ENABLED == 'true' && (github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success')
+  k8s:
+    if: vars.VPS_ENABLED == 'true' && (vars.DEPLOY_TARGET || 'k8s') == 'k8s' && (github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success')
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+      - name: Install kustomize
+        run: |
+          curl -sSL https://raw.githubusercontent.com/kubernetes-sigs/kustomize/master/hack/install_kustomize.sh | bash
+          sudo mv kustomize /usr/local/bin/
+      - name: Render manifests
+        env:
+          SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+          INPUT_TAG: ${{ inputs.image_tag }}
+        run: |
+          # metadata-action `type=sha` tags images sha-<7 chars>
+          TAG="${INPUT_TAG:-sha-${SHA:0:7}}"
+          cd infra/k8s/overlays/vps
+          kustomize edit set image \
+            ${IMAGE_PREFIX}/core=${IMAGE_PREFIX}/core:$TAG \
+            ${IMAGE_PREFIX}/web=${IMAGE_PREFIX}/web:$TAG
+          cd -
+          kustomize build --load-restrictor LoadRestrictionsNone infra/k8s/overlays/vps > rendered.yaml
+      - uses: appleboy/scp-action@v0.1.7
+        with:
+          host: ${{ secrets.VPS_HOST }}
+          username: ${{ secrets.VPS_USER }}
+          key: ${{ secrets.VPS_SSH_KEY }}
+          source: rendered.yaml
+          target: /opt/mu
+      - uses: appleboy/ssh-action@v1
+        env:
+          GHCR_TOKEN: ${{ secrets.GHCR_TOKEN || secrets.GITHUB_TOKEN }}
+        with:
+          host: ${{ secrets.VPS_HOST }}
+          username: ${{ secrets.VPS_USER }}
+          key: ${{ secrets.VPS_SSH_KEY }}
+          envs: GHCR_TOKEN
+          script: |
+            set -e
+            K="k3s kubectl"
+            $K apply -f - <<< '{"apiVersion":"v1","kind":"Namespace","metadata":{"name":"mu"}}'
+            $K create secret docker-registry ghcr --docker-server=ghcr.io --docker-username=${{ github.actor }} --docker-password="$GHCR_TOKEN" -n mu --dry-run=client -o yaml | $K apply -f -
+            $K create secret generic mu-env --from-env-file=/opt/mu/.env -n mu --dry-run=client -o yaml | $K apply -f -
+            $K apply -f /opt/mu/rendered.yaml
+            failed=""
+            for d in $($K -n mu get deploy -o name); do
+              $K -n mu rollout status "$d" --timeout=180s || failed="$failed $d"
+            done
+            if [ -n "$failed" ]; then
+              for d in $failed; do $K -n mu rollout undo "$d" || true; done
+              echo "rollout failed, undone:$failed"
+              exit 1
+            fi
+            $K -n mu delete pod --field-selector=status.phase=Succeeded --ignore-not-found || true
+            $K -n mu delete pod --field-selector=status.phase=Failed --ignore-not-found || true
+            k3s crictl rmi --prune || true
+  compose:
+    if: vars.VPS_ENABLED == 'true' && vars.DEPLOY_TARGET == 'compose' && (github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success')
     runs-on: ubuntu-latest
     environment: production
     steps:

@@ -31,12 +31,21 @@ interface Indicator {
 interface Evidence { id: string; kind: "metric"|"log"|"trace"|"change"; ref: string; summary: string; label: EvidenceLabel }
 interface Attribution {
   object_kind: string; object_name: string; field: string; previous_value: string; current_value: string;
-  change_event: string; change_source: "git"|"gitops"|"k8s_audit"|"feature_flag"; author: string; changed_at: string;
+  change_event: string; change_source: "git"|"gitops"|"k8s_audit"|"feature_flag"|"none"; author: string; changed_at: string;
   confidence: "high"|"medium"|"low"|"insufficient_evidence"; evidence: Evidence[];
   ruled_out: { candidate: string; reason: string }[]; narrative: string; reasoning_adapter: "llm"|"rules"|"fault";
   injection_flags: { source: string; excerpt: string }[];
   status: "proposed"|"confirmed"|"declined";
+  // R10, additive and optional:
+  merged_by?: string; author_kind?: ActorKind; merger_kind?: ActorKind;   // author / merger / bot / service account kept separate
+  ranked_candidates?: RankedCandidate[]; discriminator?: string;          // all contenders + what separates the winner
+  sources_searched?: { source: string; searched: boolean; found: number; summary: string }[]; // git, gitops, k8s_audit, feature_flag
+  error_classes?: { service: string; reporter: string; response_flags: string; response_code: string; count: number; class: string; evidence_ids: string[] }[]; // 5xx/429 by response_flags x reporter
+  upstream_dependency?: string; mesh_exonerated?: boolean; exonerated?: { candidate: string; reason: string }[]; // cause outside the mesh (change_source "none")
 }
+type ActorKind = "human"|"bot"|"service_account"|"team"|"unverified"|"unknown";
+interface RankedCandidate { rank: number; candidate: string; change_event: string; change_source: string; mechanism?: string; score: number;
+  verdict: "candidate"|"ruled_out"; reason?: string; author?: string; author_kind?: ActorKind; merged_by?: string; merger_kind?: ActorKind; changed_at: string }
 interface BlastRadius { affected_services: string[]; user_visible: boolean; internal_error_rate: number; user_visible_error_rate: number; retry_amplification: number; affected_pods?: string[] }
 interface Action { id: string; kind: "retry_backoff"|"refresh"|"circuit_break"|"fall_back"|"roll_back"|"quarantine"|"escalate";
   target: string; idempotent: boolean; reversible: boolean; blast_radius: "low"|"medium"|"high"; requires_approval: boolean;
