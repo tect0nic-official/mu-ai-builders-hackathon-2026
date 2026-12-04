@@ -687,6 +687,16 @@ func (s *Service) Execute(ctx context.Context, a Actor, key, id string, req Acti
 		// authority the action needs; the kill switch, approval, emergency, recency and self-heal guards still bind.
 		sctx := &domain.SafetyContext{Now: sc.DecisionTime, Action: act, KillSwitch: ctl.KillSwitch, Autonomy: s.d.Policy.Recovery.RequiredAutonomy(act.Kind),
 			RequiredAutonomy: s.d.Policy.Recovery.RequiredAutonomy(act.Kind), MaxBlast: s.d.Policy.MaxBlast}
+		if isAgent(a.Name) {
+			// The agent runs under the incident's real autonomy, never the level the action asks for. These
+			// refusals change no action state, so a later human approval or execution is unaffected.
+			if err := s.agentMayExecute(inc, act, ctl.KillSwitch, hist); err != nil {
+				return 0, nil, err
+			}
+			if !s.humanApproved(inc, act, hist) {
+				sctx.Autonomy = inc.Autonomy
+			}
+		}
 		if sctx.Now.IsZero() {
 			sctx.Now = s.now()
 		}

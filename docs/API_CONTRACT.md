@@ -107,13 +107,24 @@ A later proposal whose mechanism signature (object_kind + field + failure_mode, 
 | POST | `/incidents/{id}/actions` | `{plan_id, action_id, idempotency_key}` |
 | POST | `/incidents/{id}/verification` | `{notes?, cause_removed?, symptom_resolved?}`: the platform MEASURES both flags (post-action telemetry, R8 evaluator over `verification.window`); body flags are optional overrides, recorded with `source:"override"`. 409 unless VERIFYING. Cause removed + symptom persists (scenario M): stays VERIFYING, proposes a held `shed_load` plan (`hold:true`, approval required, reversible); closure stays 409 until `symptom_resolved` is measured true |
 | POST | `/incidents/{id}/closure` | `{summary}` → 409 VERIFICATION_MISSING if none |
+| PATCH | `/incidents/{id}/autonomy` | approver+; `{autonomy:"L0"|"L1"|"L2"|"L3", reason}`. 400 if above `agent.yaml autonomy.max` or the kill switch is engaged (only L0 allowed). History `autonomy_changed`. The agent can never call it |
+| POST | `/incidents/{id}/agent/run` | operator+; runs one bounded agent loop. `Idempotency-Key` is the loop id (replay returns the stored outcome). Returns `{loop_id, outcome, reason, steps, tool_calls, tokens}`; 409 `INVALID_TRANSITION` if another loop owns the incident |
+| GET | `/incidents/{id}/trajectory` | `TrajectoryStep[]`: every loop step `{id, incident_id, loop_id, seq, tool, args_hash, result_summary, tokens, latency_ms, guard, status(ok|error|rejected|reserved), at}`. `reserved` rows are `max_actions_per_hour` slots |
 | POST | `/incidents/{id}/reopen` | `{reason}` (required), role operator+; only from RESOLVED/ESCALATED else 409 INVALID_TRANSITION; idempotent (same key replays); returns to ATTRIBUTING, original closure preserved, history `incident_reopened` |
-| POST | `/incidents/{id}/takeover` | human takes over; autonomy → L0 for this incident |
+| POST | `/incidents/{id}/takeover` | human takes over; autonomy → L0 for this incident. The agent then cannot execute (loop halts, `Execute` refuses it); humans still can with approval |
 | POST | `/control/kill-switch` | `{engaged: bool, reason}` → all incidents L0 in one step |
 | GET | `/control` | `{kill_switch, default_autonomy}` |
 | GET | `/revisions?path=` | config revisions |
 | GET | `/history/{entity_id}` | `HistoryEvent[]` |
 | POST | `/scenarios/{id}/run` | dev/demo: ingest scenario fixture → creates incident |
+
+## Agent loop (R15/R16, #51)
+
+Typed tools, strict-schema args (unknown fields, wrong types, unknown tools are rejected and recorded, never run): `query_indicator`, `list_changes{limit?}`, `get_evidence{id?}`, `propose_plan`, `request_approval{plan_id,action_id,reason?}`, `execute_action{plan_id,action_id}`, `verify{cause_removed,symptom_resolved,notes?}`. With the rules/fault adapter (or an unavailable model) a deterministic policy picks the tools.
+
+Budgets from `agent.yaml` (0 = none allowed): `max_tool_calls`, `max_tokens`, `max_wall_clock_seconds`, `max_agent_steps` per loop; `max_actions_per_hour` per incident and platform-wide. Exhaustion writes history `agent_budget_exhausted {kind, limit, used, loop_id}` and escalates the incident (`incident_escalated`). Kill switch or L0 halts the loop (`agent_halted`). Each loop ends with an `agent_run` event.
+
+Autonomy: L0 observe, L1 suggest (loop plans, never executes), L2 act with named human approval, L3 auto-executes only actions that are low blast radius, reversible and idempotent and pass the whole safety chain; all other actions wait for approval (`l3_scope`). Metrics: `cha_agent_steps_total{tool,outcome}`, `cha_agent_budget_exhausted_total{kind}`, stage spans `pipeline.agent_<tool>`. History types added: `agent_budget_exhausted`, `agent_halted`, `agent_run`, `autonomy_changed`.
 
 ## Ladder assumption, budget remaining, recurrence (#50)
 

@@ -11,6 +11,7 @@ reasoning:
 
 autonomy:                   # L0 observe · L1 suggest · L2 act with approval · L3 act within guardrails
   default: L1
+  max: L3                   # ceiling an approver may set per incident via PATCH /incidents/{id}/autonomy
   per_action:
     retry_with_backoff: L3
     refresh: L3

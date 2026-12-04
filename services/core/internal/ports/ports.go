@@ -4,6 +4,7 @@ package ports
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"time"
 
@@ -147,6 +148,8 @@ type Store interface {
 	ClaimOutbox(ctx context.Context, limit int, lease time.Duration, maxAttempts int) ([]OutboxMessage, error)
 	CompleteOutbox(ctx context.Context, id string) error
 	FailOutbox(ctx context.Context, id, reason string, retryIn time.Duration) error
+	// Trajectory returns the recorded agent steps of an incident in order.
+	Trajectory(ctx context.Context, incidentID string) ([]domain.TrajectoryStep, error)
 	// AcquireLease implements leader election: true when holder owns (or just took) the lease.
 	AcquireLease(ctx context.Context, name, holder string, ttl time.Duration) (bool, error)
 }
@@ -169,6 +172,32 @@ type Tx interface {
 	// SetAllAutonomy lowers every incident's autonomy in one statement; returns rows changed.
 	SetAllAutonomy(a domain.Autonomy) (int, error)
 	NextID(prefix string) (string, error)
+	// AppendTrajectory persists one agent step (append-only).
+	AppendTrajectory(domain.TrajectoryStep) error
+	// CountTrajectory counts steps with the tool and status since t; incidentID "" counts platform-wide.
+	CountTrajectory(tool, status, incidentID string, since time.Time) (int, error)
+	// LockGlobal serialises a platform-wide critical section for the rest of the tx (advisory lock).
+	LockGlobal(name string) error
+}
+
+// AgentTurn is what the reasoning model sees when asked for the next tool.
+type AgentTurn struct {
+	Incident domain.Incident
+	Steps    []domain.TrajectoryStep // this loop's steps so far
+	Tools    []string
+}
+
+// AgentDecision is the model's untrusted choice. It is validated against the tool
+// allowlist and per-tool schema before anything runs.
+type AgentDecision struct {
+	Tool   string
+	Args   json.RawMessage
+	Tokens int
+}
+
+// AgentModel picks the next typed tool. nil adapter = deterministic fallback policy.
+type AgentModel interface {
+	Next(ctx context.Context, t AgentTurn) (AgentDecision, error)
 }
 
 type Clock interface{ Now() time.Time }

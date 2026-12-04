@@ -89,6 +89,18 @@ export interface SLOEval {
 export interface Readyz { status: string; instance_id: string; dependencies: Record<string, "up" | "down" | "degraded"> }
 export interface Control { kill_switch: boolean; default_autonomy: Autonomy }
 export type Replayable<T> = T & { replayed?: boolean };
+export type AgentTool = "query_indicator" | "list_changes" | "get_evidence" | "propose_plan" | "request_approval" | "execute_action" | "verify";
+export type TrajectoryStatus = "ok" | "error" | "rejected" | "reserved";
+export interface TrajectoryStep {
+  id: number; incident_id: string; loop_id: string; seq: number; tool: AgentTool | string; args_hash: string;
+  result_summary: string; tokens: number; latency_ms: number; guard: string; status: TrajectoryStatus; at: string;
+}
+export interface AgentRun {
+  loop_id: string; outcome: "done" | "awaiting_approval" | "suggest_only" | "escalated" | "halted" | "nothing_to_do";
+  reason: string; steps: number; tool_calls: number; tokens: number;
+}
+export interface AutonomyPatch { autonomy: Autonomy; reason: string }
+
 
 export type ErrorCode = "VALIDATION_FAILED" | "NOT_FOUND" | "FORBIDDEN" | "APPROVAL_MISSING" | "INVALID_TRANSITION" | "RECENT_HUMAN_CHANGE" | "VERIFICATION_MISSING" | "IDEMPOTENCY_MISMATCH" | "DEPENDENCY_UNAVAILABLE";
 export interface ErrorBody {

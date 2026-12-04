@@ -338,6 +338,24 @@ func (t *tx) SetAllAutonomy(a domain.Autonomy) (int, error) {
 	return int(tag.RowsAffected()), err
 }
 
+func (t *tx) AppendTrajectory(s domain.TrajectoryStep) error {
+	_, err := t.tx.Exec(t.ctx, `INSERT INTO agent_trajectory (incident_id, loop_id, seq, tool, args_hash, result_summary, tokens, latency_ms, guard, status, at)
+	 VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`, s.IncidentID, s.LoopID, s.Seq, s.Tool, s.ArgsHash, s.ResultSummary, s.Tokens, s.LatencyMs, s.Guard, s.Status, s.At)
+	return err
+}
+
+func (t *tx) CountTrajectory(tool, status, incidentID string, since time.Time) (int, error) {
+	var n int
+	err := t.tx.QueryRow(t.ctx, `SELECT count(*) FROM agent_trajectory WHERE tool=$1 AND status=$2 AND at >= $3 AND ($4 = '' OR incident_id = $4)`,
+		tool, status, since, incidentID).Scan(&n)
+	return n, err
+}
+
+func (t *tx) LockGlobal(name string) error {
+	_, err := t.tx.Exec(t.ctx, `SELECT pg_advisory_xact_lock(hashtext($1))`, name)
+	return err
+}
+
 func (t *tx) NextID(prefix string) (string, error) {
 	var id string
 	err := t.tx.QueryRow(t.ctx, `SELECT next_id($1)`, prefix).Scan(&id)
@@ -410,6 +428,26 @@ func (s *Store) History(ctx context.Context, entityID string) ([]domain.HistoryE
 			return nil, err
 		}
 		out = append(out, e)
+	}
+	return out, rows.Err()
+}
+
+func (s *Store) Trajectory(ctx context.Context, incidentID string) ([]domain.TrajectoryStep, error) {
+	ctx, cancel := context.WithTimeout(ctx, queryTimeout)
+	defer cancel()
+	rows, err := s.pool.Query(ctx, `SELECT id, incident_id, loop_id, seq, tool, args_hash, result_summary, tokens, latency_ms, guard, status, at
+	 FROM agent_trajectory WHERE incident_id=$1 ORDER BY id LIMIT `+strconv.Itoa(maxHistory), incidentID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []domain.TrajectoryStep{}
+	for rows.Next() {
+		var st domain.TrajectoryStep
+		if err := rows.Scan(&st.ID, &st.IncidentID, &st.LoopID, &st.Seq, &st.Tool, &st.ArgsHash, &st.ResultSummary, &st.Tokens, &st.LatencyMs, &st.Guard, &st.Status, &st.At); err != nil {
+			return nil, err
+		}
+		out = append(out, st)
 	}
 	return out, rows.Err()
 }

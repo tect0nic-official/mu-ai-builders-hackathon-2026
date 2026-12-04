@@ -24,7 +24,7 @@ type TransitionContext struct {
 var edges = map[Status][]Status{
 	StatusDetected:    {StatusAttributing},
 	StatusAttributing: {StatusAttributed, StatusNeedsReview},
-	StatusAttributed:  {StatusPlanning, StatusNeedsReview}, // operator declines the proposed cause
+	StatusAttributed:  {StatusPlanning, StatusNeedsReview, StatusEscalated}, // decline; or the agent loop exhausted a budget before planning
 	StatusNeedsReview: {StatusAttributing},
 	StatusPlanning:    {StatusAwaitingApproval, StatusExecuting, StatusEscalated},
 	// AWAITING_APPROVAL -> ESCALATED is the approval-timeout path (never auto-approve).
