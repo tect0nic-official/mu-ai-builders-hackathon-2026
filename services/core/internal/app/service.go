@@ -80,6 +80,10 @@ type Deps struct {
 	Log             *slog.Logger
 	// AgentModel chooses the next typed tool when reasoning is an LLM; nil = deterministic fallback policy.
 	AgentModel ports.AgentModel
+	// FaultReasoning / FaultAgent replace Reasoning / AgentModel for fixture scenarios that declare
+	// reasoning_adapter "fault" (scenario R). Other scenarios never see them.
+	FaultReasoning ports.Reasoning
+	FaultAgent     ports.AgentModel
 	// Git and Saga enable the R11 Git remediation Saga (REMEDIATION_ADAPTER=gitpr); nil Git disables it.
 	Git  ports.GitOps
 	Saga SagaConfig

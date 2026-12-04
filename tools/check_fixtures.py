@@ -89,7 +89,7 @@ def main() -> int:
 
     adv = d / "advanced"
     idx = json.loads((adv / "index.json").read_text(encoding="utf-8"))
-    check(len(idx["scenarios"]) == 9, "advanced: nine scenarios I-Q")
+    check(len(idx["scenarios"]) == 10, "advanced: ten scenarios I-R")
     for s in idx["scenarios"]:
         doc = json.loads((adv / s["file"]).read_text(encoding="utf-8"))
         pts = doc["window"]["points"]

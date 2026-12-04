@@ -148,6 +148,10 @@ func (t *evTx) AppendHistory(e domain.HistoryEvent) error {
 		t.pending = append(t.pending, domain.StageCompleted{Entity: e.EntityID, Stage: "act_verify", At: at})
 	case domain.EvActionExecuted:
 		t.pending = append(t.pending, domain.ActionExecutedEvent{Entity: e.EntityID, ActionID: pstr("action_id"), Kind: pstr("kind"), Target: pstr("target"), Actor: e.Actor, At: at})
+	case "guardrail_rejected":
+		t.pending = append(t.pending, domain.GuardrailRejected{Entity: e.EntityID, Guard: pstr("guard"), Reason: pstr("reason"), At: at})
+	case domain.EvAgentBudgetExhausted:
+		t.pending = append(t.pending, domain.GuardrailRejected{Entity: e.EntityID, Guard: domain.GuardBudget, Reason: pstr("kind"), At: at})
 	case domain.EvSagaStep: // Git remediation saga: every completed step is a stage
 		if pstr("status") == string(domain.StepDone) {
 			t.pending = append(t.pending, domain.StageCompleted{Entity: e.EntityID, Stage: "saga:" + pstr("step"), At: at})

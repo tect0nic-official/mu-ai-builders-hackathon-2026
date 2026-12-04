@@ -129,8 +129,12 @@ func Build(ctx context.Context, env config.Env, service string, log *slog.Logger
 	if env.NotifyAdapter != "none" {
 		notifier = NewNotifier(env, log)
 	}
-	svc, err := app.New(app.Deps{Notifier: notifier, ReasoningStatus: ReasoningStatus(ra), Store: store, Scenarios: tw.Scenarios, Reasoning: ra, Remediation: rem, Clock: clock{}, Policy: pol,
-		InstanceID: env.InstanceID, Instrument: telemetry.NewInstr(m), Log: log, Git: git, Saga: sagaCfg})
+	deps := app.Deps{Notifier: notifier, ReasoningStatus: ReasoningStatus(ra), Store: store, Scenarios: tw.Scenarios, Reasoning: ra, Remediation: rem, Clock: clock{}, Policy: pol,
+		InstanceID: env.InstanceID, Instrument: telemetry.NewInstr(m), Log: log, Git: git, Saga: sagaCfg}
+	if err := WithFaultScenario(&deps, env, src, pol.Safety); err != nil {
+		log.Warn("scenario R fault adapter unavailable", "err", err)
+	}
+	svc, err := app.New(deps)
 	if err != nil {
 		closeFn()
 		return nil, err

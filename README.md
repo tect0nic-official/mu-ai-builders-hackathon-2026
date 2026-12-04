@@ -92,6 +92,12 @@ curl -XPOST localhost:8080/scenarios/A/run -H 'X-Role: operator' -H 'X-Actor: me
 ```
 Incidents, history and budgets persist in Postgres across refresh and restart.
 
+| Scenario | What it shows |
+|---|---|
+| A-H | Part I (corrected) incidents |
+| I-Q | Part II advanced: two changes, delayed effect, non-Git change, outside-mesh cause, metastable, gray failure, alert storm, blind spot, prompt injection |
+| R | Faulty model: reasoning forced to the fault adapter. Attribution rejects malformed JSON, invented evidence ids, out-of-schema output (`guardrail_rejected` in `/history`) and falls back to rules; `POST /incidents/{id}/agent/run` repeats one plan, the repeat guard rejects it and the step budget stops the loop (`/trajectory`) |
+
 ## Requirement map
 
 Full evidence (environment, workload, proof, limitations, measured numbers, errata readings): [docs/RULES-OF-EVIDENCE.md](docs/RULES-OF-EVIDENCE.md).

@@ -306,7 +306,20 @@ func (s *Service) Attribute(ctx context.Context, id string) error {
 	actx, endAttr := s.d.Instrument.Stage(rctx, "attribute")
 	actx, cancel := context.WithTimeout(actx, s.d.Policy.ReasoningTimout)
 	before := s.rstatus()
-	att, rerr := s.d.Reasoning.Attribute(actx, ports.AttributionRequest{Incident: inc, Changes: changes, Evidence: sc.Evidence})
+	reasoner := s.d.Reasoning
+	forced := sc.ReasoningAdapter == "fault" && s.d.FaultReasoning != nil
+	if forced {
+		reasoner = s.d.FaultReasoning
+	}
+	req := ports.AttributionRequest{Incident: inc, Changes: changes, Evidence: sc.Evidence}
+	var rejections []ports.GuardRejection
+	var att domain.Attribution
+	var rerr error
+	if gr, ok := reasoner.(ports.GuardedReasoning); ok && forced {
+		att, rejections, rerr = gr.AttributeGuarded(actx, req)
+	} else {
+		att, rerr = reasoner.Attribute(actx, req)
+	}
 	cancel()
 	endAttr(rerr)
 	after := s.rstatus()
@@ -389,6 +402,11 @@ func (s *Service) Attribute(ctx context.Context, id string) error {
 			p := map[string]any{"confidence": out.Confidence, "adapter": out.ReasoningAdapter, "evidence": ev, "object": out.ObjectKind + "/" + out.ObjectName, "field": out.Field}
 			if reason != "" {
 				p["degraded"] = reason
+			}
+			for _, rj := range rejections {
+				if err := s.hist(tx, id, "guardrail_rejected", "platform", map[string]any{"guard": rj.Guard, "reason": rj.Reason, "layer": rj.Layer, "fault": rj.Fault, "adapter": "fault", "fallback": "rules"}); err != nil {
+					return err
+				}
 			}
 			if after.LastRejection != "" && after.LastRejection != before.LastRejection {
 				if err := s.hist(tx, id, "reasoning_guardrail_rejected", "platform", map[string]any{"rejection": after.LastRejection, "adapter": after.Adapter}); err != nil {

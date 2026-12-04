@@ -39,6 +39,15 @@ type ActionExecutedEvent struct {
 	At                                    time.Time
 }
 
+// GuardrailRejected reports a model output or agent call refused by a named guardrail (already in history).
+type GuardrailRejected struct {
+	Entity, Guard, Reason string
+	At                    time.Time
+}
+
+func (e GuardrailRejected) EventName() string { return "guardrail_rejected" }
+func (e GuardrailRejected) EntityID() string  { return e.Entity }
+
 func (e StageCompleted) EventName() string      { return "stage_completed" }
 func (e StageStopped) EventName() string        { return "stage_stopped" }
 func (e StateChanged) EventName() string        { return "state_changed" }

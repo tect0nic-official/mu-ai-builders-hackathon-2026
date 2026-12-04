@@ -62,7 +62,7 @@ interface Incident {
   id: string; scenario: string; service: string; summary: string; status: Status; processing_state: "idle"|"processing"|"failed";
   severity: Severity; autonomy: Autonomy; indicator: Indicator; attribution: Attribution|null; blast_radius: BlastRadius|null;
   plans: Plan[]; verification: Verification|null;
-  slo_eval?: SLOEval;   // Part II scenarios I-Q only (72h of 1-minute counters, R8)
+  slo_eval?: SLOEval;   // Part II scenarios I-R only (72h of 1-minute counters, R8)
   budget_consumed_fraction: number; created_at: string; updated_at: string;
   severity_reason?: string;   // SEV-1 cites the firing ladder tier
   recurrence_of?: string;     // earlier closed incident, same object+field within incidents.recurrence_window
@@ -97,7 +97,7 @@ A later proposal whose mechanism signature (object_kind + field + failure_mode, 
 | GET | `/observations?scenario=A` | Indicator for scenario window |
 | GET | `/slo/export?format=openslo\|prometheus` | OpenSLO v1 YAML or Prometheus recording + multi-window alert rules from config (default `openslo`) |
 | GET | `/slo/services?scenario=ID` | Per-service edge SLI, burn, budget remaining and `user_path`. Routes map to services via `slo.yaml` `service_slis.route_services`. Off-path services (`edge_path:false`) are `internal_only`: never charged to the user budget. A service with no edge data is `no_data`, never healthy (R6). Scenario variants `<id>-down` (100% 5xx) and `<id>-dark` (no data) demo a fully-down monitored service: the platform stays up (`/readyz` ready), `POST /scenarios/A-down/run` raises SEV-1 |
-| POST | `/scenarios/{id}/run` | `A`-`H` (Part I) or `I`-`Q` (Part II, `fixtures/advanced/`); Part II incidents carry `slo_eval` |
+| POST | `/scenarios/{id}/run` | `A`-`H` (Part I) or `I`-`R` (Part II, `fixtures/advanced/`); Part II incidents carry `slo_eval`. `R` declares `"reasoning_adapter":"fault"` (honoured for fixture scenarios only): attribution replays the canned faulty model outputs, each rejected by its named guardrail and recorded in `/history` as `guardrail_rejected` `{guard, reason, layer, fault}`; the attribution falls back to rules. `POST /incidents/{id}/agent/run` on R makes the model repeat one plan: the repeat guard rejects (`repeated_output` trajectory steps), then the step budget stops the loop (`budget_exhausted` trajectory step, `agent_budget_exhausted` history, ESCALATED) |
 | GET | `/incidents?status=&severity=&service=` | `Incident[]` (summary fields) |
 | GET | `/incidents/{id}` | full `Incident` |
 | POST | `/incidents/{id}/attribution` | `{decision:"confirm"|"decline"|"correct", correction?: Partial<Attribution>, reason}` |

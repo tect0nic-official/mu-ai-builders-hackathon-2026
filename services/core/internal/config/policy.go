@@ -317,7 +317,7 @@ func (a *Agent) MaxAutonomy() domain.Autonomy {
 func (a *Agent) AgentBudgets() domain.AgentBudgets {
 	b := a.Budgets
 	return domain.AgentBudgets{MaxSteps: b.MaxAgentSteps, MaxToolCalls: b.MaxToolCalls, MaxTokens: b.MaxTokens,
-		MaxWallClock: time.Duration(b.MaxWallClockSeconds) * time.Second, MaxActionsPerHour: b.MaxActionsPerHour}
+		MaxWallClock: time.Duration(b.MaxWallClockSeconds) * time.Second, MaxActionsPerHour: b.MaxActionsPerHour, MaxIdentical: b.MaxIdenticalPlans}
 }
 
 func (a *Agent) ApprovalTimeout() time.Duration {
