@@ -129,7 +129,7 @@ func convert(f *Scenario) *ports.Scenario {
 		sc.Step = time.Duration(f.Window.StepSeconds) * time.Second
 	}
 	for _, r := range f.Revisions {
-		sc.Changes = append(sc.Changes, ports.Change{ID: r.ID, Source: "git", Repository: r.Repository, Path: r.Path, ObjectKind: r.ObjectKind,
+		sc.Changes = append(sc.Changes, ports.Change{ID: r.ID, Source: revSource(r), Repository: r.Repository, Path: r.Path, ObjectKind: r.ObjectKind,
 			ObjectName: r.ObjectName, Field: r.Field, PreviousValue: r.PreviousValue, CurrentValue: r.CurrentValue, Author: r.Author,
 			Message: r.Message, At: r.CommittedAt.UTC(), IsEmergency: r.IsEmergency, IsHuman: isHuman(r.Author)})
 		sc.Evidence = append(sc.Evidence, domain.Evidence{ID: r.ID, Kind: "change", Ref: r.CommitSHA, Label: domain.LabelMeasured,
@@ -205,4 +205,11 @@ func (s *Source) AttributionInput(ctx context.Context, id, service string, pol d
 	raw := s.raw[id]
 	s.mu.Unlock()
 	return raw.AttributionInput(service, pol), nil
+}
+
+func revSource(r Revision) string {
+	if r.Source == "" {
+		return "git"
+	}
+	return r.Source
 }
