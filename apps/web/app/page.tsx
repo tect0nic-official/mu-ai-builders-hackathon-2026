@@ -11,7 +11,7 @@ import type { Control, Incident, Readyz, ServiceSLIs, SloState } from "@/lib/typ
 import { BudgetBars, Ring, ringTone, StatusDonut } from "@/components/Charts";
 import { Icon } from "@/components/Icon";
 import { OpsLinks, OPS_URLS, useResolvedHref } from "@/components/OpsLinks";
-import { ServicesTable } from "@/components/ServicesTable";
+import { ServicesTable, SkeletonRows } from "@/components/ServicesTable";
 import { Badge, Body, Btn, Card, ConsoleHeader, Empty, ErrorBox, PageHeader, Scroll, Stats, TabPanel, Tabs, dim, inputCls, linkCls, pct, pillBtn, sevTone, statusTone } from "@/components/ui";
 
 type TKey = Parameters<ReturnType<typeof useI18n>["t"]>[0];
@@ -96,7 +96,8 @@ export default function Dashboard() {
           <section aria-label={t("sec.errorBudget")} className="grid divide-y divide-slate-200 rounded-md border border-slate-200 bg-white dark:divide-slate-800 dark:border-slate-800 dark:bg-slate-900 lg:grid-cols-[1.1fr_1.3fr_1fr] lg:divide-x lg:divide-y-0">
             <div className="min-w-0 p-4">
               <div className="mb-2 flex items-center justify-between"><h3 className="text-xs font-semibold">{t("ov.serviceSli")}</h3><button type="button" onClick={() => setTab("services")} className={`text-xs ${linkCls}`}>{t("ov.viewAll")} →</button></div>
-              {services.length === 0 && <p className={`text-xs ${dim}`}>{t("ov.noServices")}</p>}
+              {!svcData && !svc.error && <SkeletonRows rows={4} cols={3} />}
+              {svcData && services.length === 0 && <Empty>{t("ov.noServices")}</Empty>}
               <ul className="space-y-2">
                 {services.slice(0, 5).map((s) => (
                   <li key={s.service} className="flex items-center gap-2 text-xs">
@@ -112,7 +113,7 @@ export default function Dashboard() {
             <div className="min-w-0 p-4">
               <div className="mb-2 flex flex-wrap items-center justify-between gap-2"><h3 className="text-xs font-semibold">{t("ov.budgetChart")}</h3>
                 <span className="flex gap-3 text-[11px] text-slate-500 dark:text-slate-400"><span className="flex items-center gap-1"><i aria-hidden className="h-2 w-2 rounded-sm bg-indigo-600" />{t("ov.consumed")}</span><span className="flex items-center gap-1"><i aria-hidden className="h-2 w-2 rounded-sm bg-indigo-100 dark:bg-indigo-950" />{t("ov.remaining")}</span></span></div>
-              {incidents.length ? <BudgetBars incidents={incidents} /> : <p className={`text-xs ${dim}`}>{t("ov.noIncidents")}</p>}
+              {incidents.length ? <BudgetBars incidents={incidents} /> : inc.loaded ? <Empty>{t("ov.noIncidents")} {t("empty.incidentsHint")}</Empty> : <SkeletonRows rows={3} cols={6} />}
             </div>
             <div className="min-w-0 p-4">
               <h3 className="mb-2 text-xs font-semibold">{t("ov.byStatus")}</h3>
@@ -167,6 +168,7 @@ export default function Dashboard() {
           </div>
           <Card title={t("sec.incidents")}>
             <ErrorBox error={inc.error} />
+            {!inc.loaded && !inc.error && <SkeletonRows rows={5} cols={6} />}
             <Scroll>
               <table className="tbl">
                 <caption className="sr-only">{t("sec.incidents")}</caption>
