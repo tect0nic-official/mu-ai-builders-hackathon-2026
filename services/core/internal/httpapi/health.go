@@ -9,7 +9,7 @@ import (
 
 const (
 	healthTTL     = 5 * time.Second
-	probeTimeout  = 2 * time.Second
+	probeTimeout  = 4 * time.Second
 	statusUp      = "up"
 	statusDown    = "down"
 	statusUnknown = "unknown"
