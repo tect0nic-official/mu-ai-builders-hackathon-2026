@@ -3,7 +3,7 @@ import { StyleSheet, Text, View } from "react-native";
 import { api, paths } from "../api/client";
 import { useMutation } from "../api/hooks";
 import type { Attribution, EvidenceLabel, Incident, Replayable } from "../types";
-import { colors, spacing, typography, type Tone } from "../theme";
+import { spacing, typography, useThemedStyles, type ColorTokens, type Tone } from "../theme";
 import { fmtTime } from "../utils/format";
 import { Badge, Button, Card, EmptyState, ErrorNotice, Field, InfoRow, Mono } from "./ui";
 
@@ -25,6 +25,7 @@ export function AttributionCard({
   attribution: Attribution | null;
   onChange: () => void;
 }) {
+  const styles = useThemedStyles(createStyles);
   const [reason, setReason] = useState("");
   const [correction, setCorrection] = useState("");
   const [correctionError, setCorrectionError] = useState<string | null>(null);
@@ -178,7 +179,8 @@ export function AttributionCard({
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (colors: ColorTokens) =>
+  StyleSheet.create({
   badges: { flexDirection: "row", gap: 4, flexWrap: "wrap", justifyContent: "flex-end", maxWidth: "62%" },
   injection: {
     borderWidth: 1,
