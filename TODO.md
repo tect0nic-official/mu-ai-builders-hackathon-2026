@@ -35,6 +35,7 @@ Rule: depth before breadth. One scenario through the whole chain beats eight hal
 - Fixtures + OTel + LLM/agent + README → @owner-4
 
 ## Done
+- [x] Part II slo_eval persisted; N/R/H outcomes per acceptance (#136)
 - [x] UI guide: every page, panel and column explained (#130)
 - [x] Scenario G: flap 0.7%↔14% with growing self-heal backoff, contention evidence, escalates (#126)
 - [x] Scenario buttons show title + description, en/bn (#128)

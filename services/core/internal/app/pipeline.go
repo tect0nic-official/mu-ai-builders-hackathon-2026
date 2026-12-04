@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/tect0nic-official/mu-ai-builders-hackathon-2026/services/core/internal/domain"
@@ -222,6 +223,19 @@ func (s *Service) RunScenario(ctx context.Context, a Actor, key, id string) (Res
 		inc := domain.Incident{ID: incID, Scenario: id, Service: s.edge, Status: domain.StatusDetected, ProcessingState: "idle",
 			Severity: sev, Autonomy: aut, Indicator: ind, SLOEval: slo, BlastRadius: &blast, BudgetConsumed: ind.BudgetConsumed, SeverityReason: sevReason, CreatedAt: now, UpdatedAt: now,
 			Summary: fmt.Sprintf("%s: %.2f%% user-visible errors (raw %.2f%%), burn %.1fx, scenario %s", s.edge, ind.UserVisible.ErrorRate*100, ind.RawErrorRate*100, ind.BurnRate, id)}
+		if slo != nil {
+			if lat := slo.Firing("latency"); len(lat) > 0 {
+				routes := map[string]bool{}
+				var keys []string
+				for _, a := range lat {
+					if !routes[a.Key] {
+						routes[a.Key] = true
+						keys = append(keys, a.Key)
+					}
+				}
+				inc.Summary += fmt.Sprintf(". Latency SLI fires on %s (%d route(s)); availability aggregate %s", strings.Join(keys, ", "), len(keys), map[bool]string{true: "also burning", false: "not burning"}[len(slo.Firing("burn")) > 0 && paging(slo)])
+			}
+		}
 		if flap != nil {
 			inc.Summary += ". " + flap.Note
 		}
@@ -367,7 +381,7 @@ func (s *Service) Attribute(ctx context.Context, id string) error {
 		s.stageStop(ctx, id, &domain.Stop{Stage: "attribute", Reason: "insufficient evidence: manual review required"})
 	}
 	prior := s.findRecurrence(ctx, id, inc.Service, out)
-	return s.withRetry(ctx, id, func() error {
+	terr := s.withRetry(ctx, id, func() error {
 		return s.d.Store.InTx(ctx, func(tx ports.Tx) error {
 			cur, err := tx.Incident(id)
 			if err != nil {
@@ -454,6 +468,36 @@ func (s *Service) Attribute(ctx context.Context, id string) error {
 			return tx.SaveIncident(normalize(cur))
 		})
 	})
+	if terr != nil {
+		return terr
+	}
+	if forced && len(rejections) > 0 { // faulty model: the bounded agent loop runs, its budget stops it, and the incident escalates with the trajectory
+		return s.runForcedLoop(ctx, id)
+	}
+	return nil
+}
+
+// runForcedLoop runs the bounded agent loop once for a fault-adapter incident; replays are no-ops.
+func (s *Service) runForcedLoop(ctx context.Context, id string) error {
+	loopID := "auto-" + id
+	hist, err := s.d.Store.History(ctx, id)
+	if err != nil {
+		return err
+	}
+	for _, e := range hist {
+		if e.Type == domain.EvAgentRun && e.Payload["loop_id"] == loopID {
+			return nil
+		}
+	}
+	ttl := s.d.Policy.Budgets.MaxWallClock + 10*time.Second
+	holder := fmt.Sprintf("%s#%d", loopID, loopSeq.Add(1))
+	got, err := s.d.Store.AcquireLease(ctx, "agent:"+id, holder, ttl)
+	if err != nil || !got {
+		return err
+	}
+	defer func() { _, _ = s.d.Store.AcquireLease(context.WithoutCancel(ctx), "agent:"+id, holder, -time.Second) }()
+	_, err = s.loop(ctx, id, loopID)
+	return err
 }
 
 // ProcessOutbox claims and handles pending outbox messages; returns how many succeeded.
@@ -586,4 +630,14 @@ func (s *Service) findRecurrence(ctx context.Context, id, service string, att *d
 		}
 	}
 	return best
+}
+
+// paging reports whether an aggregate (un-keyed) availability burn alert pages.
+func paging(e *domain.SLOEval) bool {
+	for _, a := range e.Alerts {
+		if a.Kind == "burn" && a.Key == "" && a.Action == "page" {
+			return true
+		}
+	}
+	return false
 }

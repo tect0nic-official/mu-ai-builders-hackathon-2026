@@ -33,7 +33,7 @@ func runScenarioR(t *testing.T, fxDir, obj string) {
 	}
 	inc := e.do("GET", "/incidents/"+id, "viewer", "", nil)
 	a, _ := inc.M["attribution"].(map[string]any)
-	if inc.M["status"] != "ATTRIBUTED" || a["object_name"] != obj || a["field"] != "trafficPolicy.connectionPool.tcp.maxConnections" || a["reasoning_adapter"] != "fault" {
+	if inc.M["status"] != "ESCALATED" || a["object_name"] != obj || a["field"] != "trafficPolicy.connectionPool.tcp.maxConnections" || a["reasoning_adapter"] != "fault" {
 		t.Fatalf("rules fallback attribution lost: %v %v", inc.M["status"], a)
 	}
 	if !strings.Contains(a["narrative"].(string), "rules result used") {
@@ -43,10 +43,11 @@ func runScenarioR(t *testing.T, fxDir, obj string) {
 		t.Errorf("history endpoint: %d", h.Code)
 	}
 
-	// (b) agent loop: the faulty model proposes the same plan forever; repeat guard, then the step budget stops it.
-	r := e.expect(e.run(id, "loop-r"), 200, "")
-	if r.M["outcome"] != "escalated" || r.M["reason"] != "agent_budget_exhausted: "+domain.BudgetSteps {
-		t.Fatalf("%s", r.Raw)
+	// (b) agent loop runs by itself after the rejections: the faulty model proposes the same plan forever;
+	// repeat guard, then the step budget stops it and the incident escalates with the trajectory.
+	runs := e.events(id, domain.EvAgentRun)
+	if len(runs) != 1 || runs[0].Payload["outcome"] != "escalated" || runs[0].Payload["reason"] != "agent_budget_exhausted: "+domain.BudgetSteps {
+		t.Fatalf("agent run %+v", runs)
 	}
 	st := e.traj(id)
 	var repeated, plans int
