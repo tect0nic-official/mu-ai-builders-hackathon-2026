@@ -48,7 +48,7 @@ export default function IncidentPage({ params }: { params: Promise<{ id: string 
           </header>
           <Section title={t("sec.sloBudgetLadder")}><IndicatorPanel ind={i.indicator} /><BudgetCard ind={i.indicator} inc={i} /><SloEvalCard e={i.slo_eval} /></Section>
           <Section title={t("sec.blast")}><BlastCard b={i.blast_radius} /><BlastExtras b={i.blast_radius} /></Section>
-          <Section title={t("sec.attribution")}><AttributionCard id={id} a={i.attribution} onChange={refresh} /><CandidatesCard a={i.attribution} /></Section>
+          <Section title={t("sec.attribution")}>{i.review_question && <p className="mb-2 rounded border border-amber-400 p-2 text-sm"><b>{t("rev.question")}:</b> {i.review_question}</p>}<AttributionCard id={id} a={i.attribution} onChange={refresh} /><CandidatesCard a={i.attribution} /></Section>
           <Section title={t("sec.plansActions")}><PlansPanel id={id} plans={i.plans} onChange={refresh} /></Section>
           <Section title={t("sec.verificationShort")}><VerificationCard id={id} inc={i} onChange={refresh} /><MeasuredCard v={i.verification} inc={i} /><ReopenCard id={id} inc={i} onChange={refresh} /></Section>
           <Section title={t("sec.agentTrajectory")}><AgentPanel id={id} inc={i} onChange={refresh} /></Section>

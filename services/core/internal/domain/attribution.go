@@ -517,7 +517,7 @@ func clip(s string, n int) string {
 }
 
 func changeSummary(c AttrChange) string {
-	return fmt.Sprintf("%s/%s %s: %s -> %s by %s at %s (commit %s)", c.ObjectKind, c.ObjectName, c.Field, c.Previous, c.Current, c.Author, c.At.UTC().Format(time.RFC3339), c.Commit)
+	return fmt.Sprintf("%s/%s %s: %s -> %s by %s at %s (commit %s)%s", c.ObjectKind, c.ObjectName, c.Field, c.Previous, c.Current, c.Author, c.At.UTC().Format(time.RFC3339), c.Commit, changeTimes(c))
 }
 
 // Attribute ranks candidate causes by mechanism and returns the best one, or
@@ -875,4 +875,19 @@ func narrative(c AttrChange, j judged, sym *symptoms, sg AttributionSignals, con
 		b.WriteString(" Unknown: " + strings.Join(sg.Unknowns, "; ") + ".")
 	}
 	return b.String()
+}
+
+// changeTimes renders the separately recorded commit, merge and sync times (errata 10).
+// A missing time is stated as not recorded rather than assumed equal to the commit time.
+func changeTimes(c AttrChange) string {
+	f := func(t time.Time) string {
+		if t.IsZero() {
+			return "not recorded"
+		}
+		return t.UTC().Format(time.RFC3339)
+	}
+	if c.MergedAt.IsZero() && c.SyncedAt.IsZero() {
+		return ""
+	}
+	return fmt.Sprintf("; committed %s, merged %s, synced %s", f(c.At), f(c.MergedAt), f(c.SyncedAt))
 }

@@ -407,7 +407,24 @@ const en = {
   "scn.advanced": "Advanced I-R",
   "scn.unavailable": "Scenario {s} is not available on this API (404)",
   "scn.run": "Run scenario {s}",
-  "common.instance": "instance"
+  "common.instance": "instance",
+  "sl.title": "SLO objective",
+  "sl.version": "Version {v}",
+  "sl.baseline": "config file baseline",
+  "sl.by": "changed by {who}",
+  "sl.objective": "Objective (%)",
+  "sl.window": "Budget window (days)",
+  "sl.apply": "Apply and recompute",
+  "sl.applied": "Applied: version {v}, {n} open incident(s) recomputed",
+  "sl.approverOnly": "Changing the objective needs the approver role.",
+  "sl.help": "Change the objective (for example 99.9 to 99) and watch burn rate, budget and ladder recompute for the open incidents below, from stored data.",
+  "sl.incidents": "Open incidents (live recompute)",
+  "sl.firing": "Firing tiers",
+  "sl.none": "No incidents yet. Run a scenario from the dashboard.",
+  "ind.canary": "Canary health (error rate)",
+  "ind.shed": "Shed rate (rate-limited share)",
+  "ind.separate": "Reported separately: these are real user failures that the edge SLI excludes.",
+  "rev.question": "Question for the reviewer"
 } as const;
 
 export type Key = keyof typeof en;
@@ -815,7 +832,24 @@ const bn: Record<Key, string> = {
   "scn.advanced": "উন্নত I-R",
   "scn.unavailable": "পরিস্থিতি {s} এই এপিআই-তে নেই (404)",
   "scn.run": "পরিস্থিতি {s} চালান",
-  "common.instance": "ইনস্ট্যান্স"
+  "common.instance": "ইনস্ট্যান্স",
+  "sl.title": "এসএলও লক্ষ্য [SLO objective]",
+  "sl.version": "সংস্করণ {v}",
+  "sl.baseline": "কনফিগ ফাইলের মূল মান",
+  "sl.by": "পরিবর্তন করেছেন {who}",
+  "sl.objective": "লক্ষ্য (%)",
+  "sl.window": "বাজেট উইন্ডো (দিন)",
+  "sl.apply": "প্রয়োগ করে পুনর্গণনা করুন",
+  "sl.applied": "প্রয়োগ হয়েছে: সংস্করণ {v}, {n}টি খোলা ঘটনা পুনর্গণনা হয়েছে",
+  "sl.approverOnly": "লক্ষ্য বদলাতে অনুমোদনকারী ভূমিকা লাগে।",
+  "sl.help": "লক্ষ্য বদলান (যেমন ৯৯.৯ থেকে ৯৯) এবং নিচের খোলা ঘটনাগুলোর বার্ন রেট, বাজেট ও ল্যাডার সংরক্ষিত ডেটা থেকে পুনর্গণনা হতে দেখুন।",
+  "sl.incidents": "খোলা ঘটনা (লাইভ পুনর্গণনা)",
+  "sl.firing": "সক্রিয় স্তর",
+  "sl.none": "এখনও কোনো ঘটনা নেই। ড্যাশবোর্ড থেকে একটি পরিস্থিতি চালান।",
+  "ind.canary": "ক্যানারি স্বাস্থ্য (ত্রুটির হার)",
+  "ind.shed": "শেড হার (রেট-লিমিটেড অংশ)",
+  "ind.separate": "আলাদাভাবে দেখানো: এগুলো প্রকৃত ব্যবহারকারীর ব্যর্থতা যা এজ এসএলআই বাদ দেয়।",
+  "rev.question": "পর্যালোচকের জন্য প্রশ্ন"
 };
 
 export const DICT: Record<Lang, Record<Key, string>> = { en, bn };

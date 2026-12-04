@@ -16,6 +16,8 @@ export interface Indicator {
   ladder_assumption?: "strict" | "sustained" | "clean_prior"; ladder_assumption_note?: string;
   budget_period_minutes?: number; budget_total_minutes?: number; budget_consumed_minutes?: number;
   budget_remaining_fraction?: number; budget_remaining_minutes?: number;
+  canary_health?: { requests: number; errors: number; error_rate: number };
+  shed?: { requests: number; rejected: number; rate: number };
 }
 export interface Evidence { id: string; kind: "metric" | "log" | "trace" | "change"; ref: string; summary: string; label: EvidenceLabel }
 export interface Attribution {
@@ -78,7 +80,7 @@ export interface Incident {
   plans: Plan[]; verification: Verification | null;
   slo_eval?: SLOEval;
   budget_consumed_fraction: number; created_at: string; updated_at: string;
-  severity_reason?: string; recurrence_of?: string;
+  severity_reason?: string; recurrence_of?: string; review_question?: string;
   closure?: Closure; reopens?: Reopening[];
 }
 export interface Closure { summary: string; closed_by: string; closed_at: string; duration_minutes: number; budget_consumed_fraction: number; budget_consumed_minutes: number; budget_remaining_fraction: number; budget_remaining_minutes: number }
@@ -119,3 +121,10 @@ export interface ErrorBody {
   error: ErrorCode | string; message: string; detail?: string; current_status?: string;
   fields?: Record<string, string> | string[]; required_role?: string; human?: string; changed_at?: string; manual_review?: boolean;
 }
+
+export interface SloTier { tier: number; long: string; short: string; factor: number; action: "page" | "ticket" }
+export interface SloState {
+  version: number; objective: number; window_days: number; updated_by?: string; updated_at?: string;
+  burn_rate_ladder: SloTier[];
+}
+export interface SloPut { objective?: number; window_days?: number; ladder?: SloTier[] }
