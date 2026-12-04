@@ -39,6 +39,7 @@ Rule: depth before breadth. One scenario through the whole chain beats eight hal
 - [x] Scenario R runnable: faulty model outputs rejected, step budget stops loop (#99)
 
 - [x] Live SLO change (PUT /slo + hot reload), errata 9/10, single NEEDS_REVIEW question (#84)
+- [x] NEEDS_REVIEW question handles changes without field/values (#114)
 - [x] Remediation dispatched via transactional outbox + worker, exactly-once (#83)
 - [x] R11 Git revert-PR Saga + gitpr remediation adapter (#62)
 - [x] Per-service SLIs at the edge + R6 monitored-service-down demo (#85)
@@ -76,3 +77,4 @@ Rule: depth before breadth. One scenario through the whole chain beats eight hal
 - [x] R&D pack `rnd/`: understanding, numbers, scenarios, 13 diagrams, judge Q&A (#29)
 - [x] v1 demo verified live: scenario A end-to-end, api-1 killed mid-incident, replay applied once, data survives restart
 - [x] Observation dedup (§8), scenario O one-incident, P history-rewrite → evidence insufficient, R10 variants tested (#87)
+- [x] R&D + docs refresh after Part II completion (#82, #88)

@@ -58,6 +58,6 @@ Use as a pre-demo and answer-quality checklist. Each item: the trap, then what w
 - [ ] No source/prompt/model change after the 08:00 freeze (Sat 2026-12-05); keep Gemini keys valid until presentations end.
 
 ## Say-it-honestly list
-- [ ] Not built: live telemetry query adapters (R9), real Collector ingest/faults (R7), Git revert-PR Saga (R11), R14 calibration + PIR generation.
-- [ ] Partial: R12 hold period, metastable load-shedding (M), full trajectory replay, R13 alert set.
-- [ ] Simulated remediation adapter; fixtures as telemetry source.
+- [ ] Not built: real GitHub/Argo CD/Flux (R11 saga uses a local bare repo), live-LLM tool-chooser, exemplar join, R14 precision/abstention metrics, `GET /incidents` p99 budget (#57), prod k3s chaos run.
+- [ ] Simulated: remediation adapter is `sim` by default (prod too); telemetry defaults to fixtures; k8s/mesh/GitOps are stand-ins.
+- [ ] Only CollectorDown has a recorded alert fire and clear.
