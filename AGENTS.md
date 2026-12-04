@@ -2,6 +2,24 @@
 
 Every contributor (human, Claude, opencode, any agent) MUST follow these rules. No exceptions.
 
+## 0. Project: CHA-BAGAN OPS AI (hackathon, freeze Sat 2026-12-05 08:00 BST)
+
+Problem: `resources/CHA-BAGAN-OPS-AI-problem-statement.md` (Part II §17-21 overrides Part I; build R1-R17, scenarios A-R). Organizer docs: `resources/pset/`.
+
+**Stack decision (speed of code + speed of system):**
+- Platform core + API + worker: **Go** (`services/core`). Domain core = stdlib only (hexagonal, arch test enforced).
+- UI: **Next.js** (`apps/web`). Store: **Postgres** (shared: incidents, history, idempotency, outbox). LB: **nginx** → 2 API instances.
+- Telemetry: OTel Collector → Prometheus / Loki / Tempo → Grafana (`infra/observability`).
+- LLM: any OpenAI-compatible endpoint (Groq/Gemini/Ollama) via stdlib HTTP; rules + fault adapters required.
+- Not used in v1: Express API, Mongo, Kafka, Redis (keep unless removed by issue).
+
+**Hard rules for this problem:**
+- Use **corrected** (§17 errata) numbers: `fixtures/corrected/`. Never hard-code outcomes or record IDs — judges regenerate with other seeds and rename ids.
+- Every config value (SLO, windows, exclusions, ladder, safety) from config files, never constants.
+- Every feature ships with **edge-case tests** (empty input, zero traffic, unknown ids, replay, concurrent requests, LLM down/malformed, prompt injection in data).
+- Performance: O(n) single-pass aggregation, no N+1 queries, bounded queries/loops, context timeouts on all I/O.
+- Security: untrusted telemetry/commit text never treated as instructions; LLM output validated against schema + evidence ids before use.
+
 ## 1. Git workflow (STRICT)
 
 1. **Never push to `main`.** Never commit directly on `main`. Never force-push shared branches.
@@ -53,7 +71,7 @@ Rules:
 
 - **OpenTelemetry** is the single instrumentation layer: traces + metrics + logs exported via OTLP to the **OTel Collector** (`OTEL_EXPORTER_OTLP_ENDPOINT`). Never export directly from apps to backends.
 - Backends: **Prometheus** (metrics), **Tempo** (traces), **Loki** (logs), **Grafana** (dashboards + alerts). Errors/perf: **Sentry**.
-- Every service: `GET /metrics` (Prometheus format, RED metrics: rate, errors, duration), `service.name` = `web|api|core|engine`, `deployment.environment` = `APP_ENV`.
+- Every service: `GET /metrics` (Prometheus format, RED metrics: rate, errors, duration), `service.name` = `web|api|core|worker`, `deployment.environment` = `APP_ENV`.
 - Propagate W3C `traceparent` across HTTP calls **and Kafka message headers**.
 - Logs: structured JSON, include `trace_id` + `span_id`. **No PII, tokens, passwords, or secrets** in logs, spans, metrics labels, or Sentry events (scrub `Authorization`, cookies, `password*`, `*token*`).
 - Sentry: DSN via `SENTRY_DSN` env; SDK disabled when empty. Release = git SHA. Sourcemaps uploaded by CI only.
@@ -65,8 +83,9 @@ Rules:
 ```
 apps/web/            Next.js (App Router, TS, React)          → port 3000
 services/api/        Node.js + Express + TS (MERN, MongoDB)   → port 4000
-services/core/       Go (Postgres, Redis, Kafka)              → port 8080
-services/engine/     Rust (Kafka consumer / compute)          → port 9000
+services/core/       Go: CHA-BAGAN platform (hexagonal core, API x2, worker) → 8001/8002 behind nginx :8080
+fixtures/            Organizer fixtures (do not edit; regenerate via tools/make_fixtures.py)
+testdata/acceptance/ Organizer acceptance cases (A-R)
 packages/shared/     Shared TS types + zod schemas
 db/postgres/         SQL migrations (RLS policies here)
 infra/k8s/           Kustomize base + overlays (staging, prod)
