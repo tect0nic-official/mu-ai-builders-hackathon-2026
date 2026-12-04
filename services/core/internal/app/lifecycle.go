@@ -47,10 +47,12 @@ type ActionReq struct {
 	ActionID string `json:"action_id"`
 }
 
+// VerificationReq: the platform measures cause_removed and symptom_resolved; the fields here are
+// operator notes and optional overrides (recorded as overrides, never silently).
 type VerificationReq struct {
 	Keyed
-	CauseRemoved    *bool  `json:"cause_removed"`
-	SymptomResolved *bool  `json:"symptom_resolved"`
+	CauseRemoved    *bool  `json:"cause_removed,omitempty"`
+	SymptomResolved *bool  `json:"symptom_resolved,omitempty"`
 	Notes           string `json:"notes"`
 }
 
@@ -60,6 +62,12 @@ type ClosureReq struct {
 }
 
 type TakeoverReq struct{ Keyed }
+
+// ReopenReq reopens a RESOLVED or ESCALATED incident; the reason is required and recorded.
+type ReopenReq struct {
+	Keyed
+	Reason string `json:"reason"`
+}
 
 type KillSwitchReq struct {
 	Keyed
@@ -511,7 +519,7 @@ func (s *Service) Approvals(ctx context.Context, a Actor, key, id string, req Ap
 			}
 			inc.Status, plan.Status, evType = domain.StatusEscalated, domain.PlanEscalated, domain.EvIncidentEscalated
 		default:
-			if inc.Status != domain.StatusAwaitingApproval {
+			if inc.Status != domain.StatusAwaitingApproval && (inc.Status != domain.StatusVerifying || !plan.Hold) {
 				return 0, nil, &Detailed{Err: &domain.InvalidTransitionError{From: inc.Status, To: domain.StatusAwaitingApproval}, Status: inc.Status, Detail: "approvals apply only while the incident is AWAITING_APPROVAL"}
 			}
 			switch req.Decision {
@@ -679,6 +687,16 @@ func (s *Service) Execute(ctx context.Context, a Actor, key, id string, req Acti
 		// authority the action needs; the kill switch, approval, emergency, recency and self-heal guards still bind.
 		sctx := &domain.SafetyContext{Now: sc.DecisionTime, Action: act, KillSwitch: ctl.KillSwitch, Autonomy: s.d.Policy.Recovery.RequiredAutonomy(act.Kind),
 			RequiredAutonomy: s.d.Policy.Recovery.RequiredAutonomy(act.Kind), MaxBlast: s.d.Policy.MaxBlast}
+		if isAgent(a.Name) {
+			// The agent runs under the incident's real autonomy, never the level the action asks for. These
+			// refusals change no action state, so a later human approval or execution is unaffected.
+			if err := s.agentMayExecute(inc, act, ctl.KillSwitch, hist); err != nil {
+				return 0, nil, err
+			}
+			if !s.humanApproved(inc, act, hist) {
+				sctx.Autonomy = inc.Autonomy
+			}
+		}
 		if sctx.Now.IsZero() {
 			sctx.Now = s.now()
 		}
@@ -729,11 +747,14 @@ func (s *Service) Execute(ctx context.Context, a Actor, key, id string, req Acti
 			}
 			return 0, nil, s.refuse(tx, &inc, pi, ai, r.Guard, r.Reason, r.Escalate, a.Name, rerr)
 		}
-		terr := domain.Transition(inc.Status, domain.StatusExecuting, domain.TransitionContext{Actor: domain.ActorHuman, PlanRequiresApproval: act.RequiresApproval, HasApproval: ap != nil && ap.Approved})
-		if terr != nil {
-			return 0, nil, s.refuse(tx, &inc, pi, ai, "state", terr.Error(), false, a.Name, terr)
+		hold := inc.Plans[pi].Hold && inc.Status == domain.StatusVerifying
+		if !hold { // a held step runs while the incident stays VERIFYING
+			terr := domain.Transition(inc.Status, domain.StatusExecuting, domain.TransitionContext{Actor: domain.ActorHuman, PlanRequiresApproval: act.RequiresApproval, HasApproval: ap != nil && ap.Approved})
+			if terr != nil {
+				return 0, nil, s.refuse(tx, &inc, pi, ai, "state", terr.Error(), false, a.Name, terr)
+			}
+			inc.Status = domain.StatusExecuting
 		}
-		inc.Status = domain.StatusExecuting
 		rctx, endRem := s.d.Instrument.Stage(ctx, "remediate")
 		rctx, cancel := context.WithTimeout(ports.ContextWithScenario(rctx, inc.Scenario), s.d.Policy.ActionTimeout)
 		before, after, aerr := s.d.Remediation.Apply(rctx, act, key, false)
@@ -795,67 +816,6 @@ func (s *Service) Execute(ctx context.Context, a Actor, key, id string, req Acti
 
 // ---- verification, closure, takeover, kill switch ----
 
-func (s *Service) Verify(ctx context.Context, a Actor, key, id string, req VerificationReq) (Result, error) {
-	f := map[string]string{}
-	if key == "" {
-		key = req.IdempotencyKey
-	}
-	req.IdempotencyKey = ""
-	if req.CauseRemoved == nil {
-		f["cause_removed"] = "required"
-	}
-	if req.SymptomResolved == nil {
-		f["symptom_resolved"] = "required"
-	}
-	if len(req.Notes) > 4000 {
-		f["notes"] = "too long (max 4000)"
-	}
-	m, err := s.begin(ctx, a, id, "verification", key, req, f)
-	if err != nil {
-		return Result{}, err
-	}
-	return s.mutate(ctx, m, func(tx ports.Tx) (int, any, error) {
-		if err := need(a, "operator"); err != nil {
-			return 0, nil, err
-		}
-		inc, err := tx.Incident(id)
-		if err != nil {
-			return 0, nil, err
-		}
-		if inc.Status != domain.StatusVerifying {
-			return 0, nil, &Detailed{Err: &domain.InvalidTransitionError{From: inc.Status, To: domain.StatusVerifying}, Status: inc.Status, Detail: "verification applies after an action was executed"}
-		}
-		_, endVerify := s.d.Instrument.Stage(ctx, "verify")
-		defer func() { endVerify(nil) }()
-		v := domain.Verification{CauseRemoved: *req.CauseRemoved, SymptomResolved: *req.SymptomResolved, At: s.now()}
-		inc.Verification = &v
-		p := map[string]any{"cause_removed": v.CauseRemoved, "symptom_resolved": v.SymptomResolved, "notes": req.Notes}
-		if !v.CauseRemoved || !v.SymptomResolved {
-			next := domain.StatusPlanning
-			if k, ok := domain.NextRung("", triedKinds(inc)); !ok || k == domain.ActEscalate {
-				next = domain.StatusEscalated // nothing left to try: no loop
-			}
-			if err := domain.Transition(inc.Status, next, domain.TransitionContext{Actor: domain.ActorHuman}); err != nil {
-				return 0, nil, wrap(inc, err)
-			}
-			inc.Status = next
-			p["next"] = string(next)
-		}
-		if err := s.hist(tx, id, domain.EvRecoveryVerified, a.Name, p); err != nil {
-			return 0, nil, err
-		}
-		if inc.Status == domain.StatusEscalated {
-			if err := s.hist(tx, id, domain.EvIncidentEscalated, "platform", map[string]any{"reason": "recovery not verified and no further rungs"}); err != nil {
-				return 0, nil, err
-			}
-		}
-		if err := tx.SaveIncident(normalize(inc)); err != nil {
-			return 0, nil, err
-		}
-		return 200, normalize(inc), nil
-	})
-}
-
 func (s *Service) Close(ctx context.Context, a Actor, key, id string, req ClosureReq) (Result, error) {
 	f := map[string]string{}
 	if key == "" {
@@ -882,14 +842,27 @@ func (s *Service) Close(ctx context.Context, a Actor, key, id string, req Closur
 		v := inc.Verification
 		if v == nil || !v.CauseRemoved || !v.SymptomResolved {
 			reason := "closure requires a recorded verification with cause removed and symptom resolved"
+			if v != nil && v.CauseRemoved && !v.SymptomResolved {
+				reason = "cause removed but symptom persists: closure is blocked until symptom_resolved is measured true"
+			}
 			return 0, nil, s.refuse(tx, &inc, -1, -1, "verification", reason, false, a.Name, &domain.VerificationMissingError{Reason: reason})
 		}
 		if err := domain.Transition(inc.Status, domain.StatusResolved, domain.TransitionContext{Actor: domain.ActorHuman, HasVerification: true, HasClosure: true}); err != nil {
 			return 0, nil, wrap(inc, err)
 		}
 		inc.Status = domain.StatusResolved
+		// Budget by incident duration: the longer of the measured window and onset-to-close.
+		now := s.now()
+		dur := inc.Indicator.WindowEnd.Sub(inc.Indicator.WindowStart)
+		if d := now.Sub(inc.CreatedAt); d > dur {
+			dur = d
+		}
+		cons, consMin, rem, remMin := domain.ClosureBudget(inc.Indicator.BurnRate, inc.Indicator.Objective, s.budgetPeriod(), dur)
+		inc.Closure = &domain.Closure{Summary: req.Summary, ClosedBy: a.Name, ClosedAt: now, DurationMinutes: dur.Minutes(),
+			BudgetConsumedFraction: cons, BudgetConsumedMinutes: consMin, BudgetRemainingFraction: rem, BudgetRemainingMinutes: remMin}
 		s.d.Instrument.Burn(id, inc.Service, 0)
-		if err := s.hist(tx, id, domain.EvIncidentResolved, a.Name, map[string]any{"summary": req.Summary}); err != nil {
+		if err := s.hist(tx, id, domain.EvIncidentResolved, a.Name, map[string]any{"summary": req.Summary, "duration_minutes": inc.Closure.DurationMinutes,
+			"budget_consumed_fraction": cons, "budget_consumed_minutes": consMin, "budget_remaining_fraction": rem, "budget_remaining_minutes": remMin}); err != nil {
 			return 0, nil, err
 		}
 		if err := tx.Enqueue(ports.OutboxMessage{Aggregate: id, Topic: TopicResolved, Payload: marshalJSON(map[string]string{"incident_id": id})}); err != nil {
@@ -978,4 +951,49 @@ func (s *Service) KillSwitch(ctx context.Context, a Actor, key string, req KillS
 func isAgent(name string) bool {
 	n := strings.ToLower(name)
 	return strings.HasPrefix(n, "agent") || strings.HasPrefix(n, "auto") || strings.HasPrefix(n, "platform")
+}
+
+// Reopen returns a RESOLVED or ESCALATED incident to ATTRIBUTING (statement lines 694-695, 751).
+// The original closure and every earlier reopen reason are preserved. Idempotent via the
+// Idempotency-Key; a second reopen with a new key on an already reopened incident is 409.
+func (s *Service) Reopen(ctx context.Context, a Actor, key, id string, req ReopenReq) (Result, error) {
+	f := map[string]string{}
+	if key == "" {
+		key = req.IdempotencyKey
+	}
+	req.IdempotencyKey = ""
+	reasonField(f, req.Reason)
+	m, err := s.begin(ctx, a, id, "reopen", key, req, f)
+	if err != nil {
+		return Result{}, err
+	}
+	return s.mutate(ctx, m, func(tx ports.Tx) (int, any, error) {
+		if err := need(a, "operator"); err != nil {
+			return 0, nil, err
+		}
+		inc, err := tx.Incident(id)
+		if err != nil {
+			return 0, nil, err
+		}
+		if inc.Status != domain.StatusResolved && inc.Status != domain.StatusEscalated {
+			return 0, nil, wrap(inc, &domain.InvalidTransitionError{From: inc.Status, To: domain.StatusAttributing})
+		}
+		from := inc.Status
+		if err := domain.Transition(from, domain.StatusAttributing, domain.TransitionContext{Actor: domain.ActorHuman}); err != nil {
+			return 0, nil, wrap(inc, err)
+		}
+		inc.Status, inc.ProcessingState = domain.StatusAttributing, "idle"
+		inc.Verification = nil // the earlier recovery did not hold: it must be verified again
+		inc.Reopens = append(inc.Reopens, domain.Reopening{At: s.now(), By: a.Name, Reason: req.Reason, From: from})
+		if err := s.hist(tx, id, domain.EvIncidentReopened, a.Name, map[string]any{"reason": req.Reason, "from": string(from), "reopen_count": len(inc.Reopens)}); err != nil {
+			return 0, nil, err
+		}
+		if err := tx.Enqueue(ports.OutboxMessage{Aggregate: id, Topic: TopicAttribute, Payload: marshalJSON(map[string]string{"incident_id": id})}); err != nil {
+			return 0, nil, err
+		}
+		if err := tx.SaveIncident(normalize(inc)); err != nil {
+			return 0, nil, err
+		}
+		return 200, normalize(inc), nil
+	})
 }

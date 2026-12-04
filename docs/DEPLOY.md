@@ -29,5 +29,8 @@ The VPS never clones the repo; it only holds `/opt/mu/.env` and `/opt/mu/rendere
 - The `app_user` password is applied only on first DB init; on an existing volume run `ALTER ROLE app_user PASSWORD ...`.
 - Images use `IfNotPresent`, so cached SHA images survive restarts after the pull token expires.
 
+## Migrations
+Postgres only runs `docker-entrypoint-initdb.d` on first init, so schema changes ship through `/migrate` (`services/core/cmd/migrate`, in the core image, reads `/migrations`). It records versions in `schema_migrations`, runs each pending file in its own transaction under an advisory lock (safe to run concurrently), and is a no-op when up to date. On an existing DB with an empty `schema_migrations`, 0001-0003 are baselined as applied. It connects as the owner role via `DATABASE_MIGRATE_URL` (fallback `DATABASE_URL`); k8s runs it as an api/worker initContainer, compose-prod as the one-shot `migrate` service. Grants for `app_user` must live in the migration itself. Locally: `make migrate`. Never edit an applied migration; add a new one.
+
 ## Compose fallback
 Set `DEPLOY_TARGET=compose`, or manually: `make vps-bootstrap`, create `/opt/mu/.env`, `make vps-deploy`; observability via `docker compose -f docker-compose.prod.yml --profile obs up -d`. Do not run both stacks (ports clash).

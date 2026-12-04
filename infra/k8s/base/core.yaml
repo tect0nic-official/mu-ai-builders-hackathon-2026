@@ -17,6 +17,15 @@ spec:
           image: busybox:1.37
           command: ["sh", "-c", "until nc -z postgres 5432; do sleep 2; done"]
           resources: {limits: {memory: 16Mi}}
+        - name: migrate
+          image: ghcr.io/tect0nic-official/mu-ai-builders-hackathon-2026/core:latest
+          imagePullPolicy: IfNotPresent
+          command: ["/migrate"]
+          env:
+            - name: POSTGRES_PASSWORD
+              valueFrom: {secretKeyRef: {name: mu-env, key: POSTGRES_PASSWORD}}
+            - {name: DATABASE_MIGRATE_URL, value: "postgres://postgres:$(POSTGRES_PASSWORD)@postgres:5432/mu?sslmode=disable"}
+          resources: {limits: {memory: 64Mi}}
       containers:
         - name: api
           image: ghcr.io/tect0nic-official/mu-ai-builders-hackathon-2026/core:latest
@@ -59,6 +68,15 @@ spec:
           image: busybox:1.37
           command: ["sh", "-c", "until nc -z postgres 5432; do sleep 2; done"]
           resources: {limits: {memory: 16Mi}}
+        - name: migrate
+          image: ghcr.io/tect0nic-official/mu-ai-builders-hackathon-2026/core:latest
+          imagePullPolicy: IfNotPresent
+          command: ["/migrate"]
+          env:
+            - name: POSTGRES_PASSWORD
+              valueFrom: {secretKeyRef: {name: mu-env, key: POSTGRES_PASSWORD}}
+            - {name: DATABASE_MIGRATE_URL, value: "postgres://postgres:$(POSTGRES_PASSWORD)@postgres:5432/mu?sslmode=disable"}
+          resources: {limits: {memory: 64Mi}}
       containers:
         - name: worker
           image: ghcr.io/tect0nic-official/mu-ai-builders-hackathon-2026/core:latest

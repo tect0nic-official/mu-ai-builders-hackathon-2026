@@ -56,11 +56,12 @@ func newSvc(t *testing.T, st ports.Store) (*app.Service, *sim.Sim) {
 	}
 	agent, _ := config.LoadAgent("../../../config/agent.yaml")
 	rules, _ := slo.ExclusionRules()
-	pol := app.Policy{Services: map[string]domain.ServiceSLO{}, Rules: rules, Tiers: slo.Tiers(), Safety: slo.SafetyPolicy(), Recovery: agent.RecoveryPolicy(),
+	pol := app.Policy{Services: map[string]domain.ServiceSLO{}, Rules: rules, Tiers: slo.Tiers(), Safety: slo.SafetyPolicy(), Recovery: agent.RecoveryPolicy(), MaxAutonomy: agent.MaxAutonomy(), Budgets: agent.AgentBudgets(),
 		ApprovalTimeout: agent.ApprovalTimeout(), DefaultAutonomy: domain.L1}
 	for n := range slo.Services {
 		pol.Services[n], _ = slo.Service(n)
 	}
+	pol.Verification = slo.VerificationPolicy()
 	src := fixture.NewSource("../../../../../fixtures/corrected")
 	sm := sim.New(src)
 	svc, err := app.New(app.Deps{Store: st, Scenarios: src, Reasoning: goodReasoning{}, Remediation: sm, Clock: wall{}, Policy: pol, InstanceID: "pg-test"})
@@ -310,4 +311,33 @@ func TestOutboxSkipLockedAndBackoff(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+}
+
+func TestNextIDNoTruncateAfter999(t *testing.T) {
+	_, url := open(t)
+	ctx := context.Background()
+	conn, err := pgx.Connect(ctx, url)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = conn.Close(ctx) }()
+	prefix := fmt.Sprintf("T%d", time.Now().UnixNano())
+	seen := map[string]bool{}
+	for i := 1; i <= 1005; i++ {
+		var id string
+		if err := conn.QueryRow(ctx, `SELECT next_id($1)`, prefix).Scan(&id); err != nil {
+			t.Fatal(err)
+		}
+		if seen[id] {
+			t.Fatalf("duplicate id %s at %d", id, i)
+		}
+		seen[id] = true
+		if i == 1000 && id != prefix+"-1000" {
+			t.Fatalf("got %s", id)
+		}
+		if i == 7 && id != prefix+"-007" {
+			t.Fatalf("got %s", id)
+		}
+	}
+	_, _ = conn.Exec(ctx, `DELETE FROM id_counters WHERE prefix=$1`, prefix)
 }

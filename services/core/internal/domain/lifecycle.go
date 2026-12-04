@@ -24,14 +24,14 @@ type TransitionContext struct {
 var edges = map[Status][]Status{
 	StatusDetected:    {StatusAttributing},
 	StatusAttributing: {StatusAttributed, StatusNeedsReview},
-	StatusAttributed:  {StatusPlanning, StatusNeedsReview}, // operator declines the proposed cause
+	StatusAttributed:  {StatusPlanning, StatusNeedsReview, StatusEscalated}, // decline; or the agent loop exhausted a budget before planning
 	StatusNeedsReview: {StatusAttributing},
 	StatusPlanning:    {StatusAwaitingApproval, StatusExecuting, StatusEscalated},
 	// AWAITING_APPROVAL -> ESCALATED is the approval-timeout path (never auto-approve).
 	StatusAwaitingApproval: {StatusExecuting, StatusNeedsReview, StatusEscalated},
 	StatusExecuting:        {StatusVerifying, StatusEscalated},
 	StatusVerifying:        {StatusResolved, StatusPlanning, StatusEscalated},
-	StatusEscalated:        {StatusPlanning},
+	StatusEscalated:        {StatusPlanning, StatusAttributing}, // ->ATTRIBUTING is a reopen
 	// Reopen: preserves the closure; goes back to ATTRIBUTING.
 	StatusResolved: {StatusAttributing},
 }
@@ -67,7 +67,7 @@ func Transition(from, to Status, c TransitionContext) error {
 		if !c.HasClosure {
 			return &VerificationMissingError{Reason: "no recorded closure"}
 		}
-	case from == StatusResolved && to == StatusAttributing:
+	case (from == StatusResolved || from == StatusEscalated) && to == StatusAttributing:
 		if c.Actor != ActorHuman {
 			return &ForbiddenError{RequiredRole: "operator", Reason: "only a human may reopen an incident"}
 		}

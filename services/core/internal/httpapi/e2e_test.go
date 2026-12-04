@@ -55,12 +55,21 @@ func (noCause) Attribute(context.Context, ports.AttributionRequest) (domain.Attr
 	return domain.Attribution{Confidence: "insufficient_evidence", ReasoningAdapter: "rules"}, nil
 }
 
+// wrapRemediation lets a test decorate the simulator (e.g. to serve an empty window).
+var wrapRemediation func(*sim.Sim) ports.Remediation
+
 func newEnv(t *testing.T, r ports.Reasoning) *env {
 	t.Helper()
 	return newEnvFx(t, r, "../../../../fixtures/corrected")
 }
 
 func newEnvFx(t *testing.T, r ports.Reasoning, fxDir string) *env {
+	t.Helper()
+	return newEnvWith(t, r, fxDir, nil, nil)
+}
+
+// newEnvWith lets a test inject an agent model and adjust the policy (budgets, autonomy ceiling).
+func newEnvWith(t *testing.T, r ports.Reasoning, fxDir string, model ports.AgentModel, tweak func(*app.Policy)) *env {
 	t.Helper()
 	adapter := os.Getenv("REASONING_ADAPTER")
 	if adapter == "" {
@@ -76,17 +85,24 @@ func newEnvFx(t *testing.T, r ports.Reasoning, fxDir string) *env {
 		t.Fatal(err)
 	}
 	rules, _ := slo.ExclusionRules()
-	pol := app.Policy{Services: map[string]domain.ServiceSLO{}, Rules: rules, Tiers: slo.Tiers(), Safety: slo.SafetyPolicy(), Recovery: agent.RecoveryPolicy(),
-		ApprovalTimeout: agent.ApprovalTimeout(), ConfidenceProb: agent.Learning.ConfidenceProbability, DefaultAutonomy: domain.Autonomy(agent.Autonomy.Default)}
+	pol := app.Policy{Services: map[string]domain.ServiceSLO{}, Rules: rules, Tiers: slo.Tiers(), Safety: slo.SafetyPolicy(), Recovery: agent.RecoveryPolicy(), MaxAutonomy: agent.MaxAutonomy(), Budgets: agent.AgentBudgets(),
+		LadderAssume: slo.LadderAssumption(), RecurrenceWindow: slo.RecurrenceWindow(), ApprovalTimeout: agent.ApprovalTimeout(), ConfidenceProb: agent.Learning.ConfidenceProbability, DefaultAutonomy: domain.Autonomy(agent.Autonomy.Default)}
 	for n := range slo.Services {
 		pol.Services[n], _ = slo.Service(n)
 	}
 	pol.Counters, _ = slo.CounterSLO("payments-api")
+	pol.Verification = slo.VerificationPolicy()
+	if tweak != nil {
+		tweak(&pol)
+	}
 	clk := &fakeClock{t: time.Date(2026, 12, 4, 10, 0, 0, 0, time.UTC)}
 	store := memstore.New(clk)
 	m := telemetry.NewMetrics("api-t")
 	src := fixture.NewSource(fxDir)
-	sm := sim.New(src)
+	var sm ports.Remediation = sim.New(src)
+	if wrapRemediation != nil {
+		sm = wrapRemediation(sm.(*sim.Sim))
+	}
 	var rstat func() app.ReasoningStatus
 	if r == nil {
 		ra, err := bootstrap.NewReasoning(config.Env{ConfigDir: "../../config", FixturesDir: fxDir}, adapter, src, slo.SafetyPolicy())
@@ -95,14 +111,18 @@ func newEnvFx(t *testing.T, r ports.Reasoning, fxDir string) *env {
 		}
 		r, rstat = ra, bootstrap.ReasoningStatus(ra)
 	}
-	svc, err := app.New(app.Deps{ReasoningStatus: rstat, Instrument: telemetry.NewInstr(m), Store: store, Scenarios: src, Reasoning: r, Remediation: sm, Clock: clk, Policy: pol, InstanceID: "api-t"})
+	svc, err := app.New(app.Deps{ReasoningStatus: rstat, Instrument: telemetry.NewInstr(m), Store: store, Scenarios: src, Reasoning: r, Remediation: sm, Clock: clk, Policy: pol, InstanceID: "api-t", AgentModel: model})
 	if err != nil {
 		t.Fatal(err)
 	}
 	h := httpapi.NewRouter(httpapi.Options{Service: svc, SLO: slo, Metrics: m, Instance: "api-t", CORSOrigins: []string{"http://localhost:3000"}})
 	srv := httptest.NewServer(h)
 	t.Cleanup(srv.Close)
-	return &env{t: t, srv: srv, svc: svc, sim: sm, store: store, clock: clk}
+	realSim, _ := sm.(*sim.Sim)
+	if w, ok := sm.(interface{ Real() *sim.Sim }); ok {
+		realSim = w.Real()
+	}
+	return &env{t: t, srv: srv, svc: svc, sim: realSim, store: store, clock: clk}
 }
 
 type resp struct {
@@ -239,7 +259,7 @@ func TestVerificationFailureReplansWithoutLoop(t *testing.T) {
 	planID, actID := rollback(pl.M)
 	e.expect(e.do("POST", "/incidents/"+id+"/approvals", "approver", e.key(), map[string]any{"plan_id": planID, "action_id": actID, "decision": "approve", "reason": "ok"}), 200, "")
 	e.expect(e.do("POST", "/incidents/"+id+"/actions", "operator", e.key(), map[string]any{"plan_id": planID, "action_id": actID}), 200, "")
-	v := e.expect(e.do("POST", "/incidents/"+id+"/verification", "operator", e.key(), map[string]any{"cause_removed": true, "symptom_resolved": false}), 200, "")
+	v := e.expect(e.do("POST", "/incidents/"+id+"/verification", "operator", e.key(), map[string]any{"cause_removed": false}), 200, "")
 	if v.M["status"] != "PLANNING" {
 		t.Fatalf("status %v", v.M["status"])
 	}
