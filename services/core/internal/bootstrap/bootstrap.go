@@ -87,6 +87,9 @@ func Build(ctx context.Context, env config.Env, service string, log *slog.Logger
 		sv, _ := slo.Service(n)
 		pol.Services[n] = sv
 	}
+	if cc, ok := slo.CounterSLO(counterService(slo)); ok {
+		pol.Counters = cc
+	}
 	var store ports.Store
 	closeFn := func() {}
 	if env.Store == "memory" {
@@ -115,3 +118,14 @@ func Build(ctx context.Context, env config.Env, service string, log *slog.Logger
 }
 
 func autonomy(s string) domain.Autonomy { return domain.Autonomy(s) }
+
+// counterService picks the edge-path service the counter SLOs apply to.
+func counterService(slo *config.SLO) string {
+	best := ""
+	for n, sv := range slo.Services {
+		if sv.EdgePath && (best == "" || n < best) {
+			best = n
+		}
+	}
+	return best
+}

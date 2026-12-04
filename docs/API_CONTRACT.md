@@ -47,7 +47,19 @@ interface Incident {
   id: string; scenario: string; service: string; summary: string; status: Status; processing_state: "idle"|"processing"|"failed";
   severity: Severity; autonomy: Autonomy; indicator: Indicator; attribution: Attribution|null; blast_radius: BlastRadius|null;
   plans: Plan[]; verification: { cause_removed: boolean; symptom_resolved: boolean; at: string }|null;
+  slo_eval?: SLOEval;   // Part II scenarios I-Q only (72h of 1-minute counters, R8)
   budget_consumed_fraction: number; created_at: string; updated_at: string;
+}
+interface TierEval { tier: number; action: string; factor: number; long: string; short: string; long_burn: number|null; short_burn: number|null;
+  long_events: number; short_events: number; state: "firing"|"ok"|"no_data"|"insufficient_data"|"insufficient_traffic"; firing: boolean }
+interface SLIEval { name: string; kind: "availability"|"route"|"merchant"|"latency"; key?: string; objective: number; events: number; errors: number; tiers: TierEval[] }
+interface SLOAlert { kind: "burn"|"latency"|"merchant"|"no_data"|"insufficient_traffic"; sli: string; key?: string; tier?: number; action: string; message: string }
+interface SLOEval {
+  budgeting_method: "occurrences"|"timeslices"; objective: number; points: number; start: string; end: string;
+  slis: SLIEval[]; alerts: SLOAlert[];
+  gaps: { sli: string; start: string; end: string; points: number }[];          // scrape gaps; never interpolated
+  resets: { series: string; at: string; before: number; after: number }[];      // counter resets, treated as restarts
+  evidence_gaps?: string[];                                                      // missing traces/logs/changes/scrape gaps
 }
 ```
 
@@ -58,6 +70,8 @@ interface Incident {
 | GET | `/services` | `[{name, owner_team, edge_path}]` |
 | GET | `/slo` | config SLOs + exclusions + ladder |
 | GET | `/observations?scenario=A` | Indicator for scenario window |
+| GET | `/slo/export?format=openslo\|prometheus` | OpenSLO v1 YAML or Prometheus recording + multi-window alert rules from config (default `openslo`) |
+| POST | `/scenarios/{id}/run` | `A`-`H` (Part I) or `I`-`Q` (Part II, `fixtures/advanced/`); Part II incidents carry `slo_eval` |
 | GET | `/incidents?status=&severity=&service=` | `Incident[]` (summary fields) |
 | GET | `/incidents/{id}` | full `Incident` |
 | POST | `/incidents/{id}/attribution` | `{decision:"confirm"|"decline"|"correct", correction?: Partial<Attribution>, reason}` |

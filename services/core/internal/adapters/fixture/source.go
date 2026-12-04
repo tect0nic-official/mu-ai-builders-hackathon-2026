@@ -44,6 +44,9 @@ func (s *Source) Scenario(ctx context.Context, id string) (*ports.Scenario, erro
 		return nil, err
 	}
 	f, err := LoadFile(filepath.Join(s.dir, "scenario-"+id+".compact.json"))
+	if err != nil && isNotExist(err) {
+		f, err = LoadAdvancedFile(filepath.Join(s.dir, "..", "advanced", "scenario-"+id+".json"), 60)
+	}
 	if err != nil {
 		if isNotExist(err) {
 			return nil, &domain.NotFoundError{Kind: "scenario", ID: id}
@@ -120,6 +123,11 @@ func isHuman(author string) bool {
 func convert(f *Scenario) *ports.Scenario {
 	sc := &ports.Scenario{ID: f.ID, Title: f.Title, WindowStart: f.Window.Start.UTC(), WindowEnd: f.Window.End.UTC(), Observations: f.Observations}
 	sc.DecisionTime = sc.WindowEnd
+	sc.Counters = f.Counters
+	sc.TraceSpans = len(f.Spans)
+	if f.Window.StepSeconds > 0 {
+		sc.Step = time.Duration(f.Window.StepSeconds) * time.Second
+	}
 	for _, r := range f.Revisions {
 		sc.Changes = append(sc.Changes, ports.Change{ID: r.ID, Source: "git", Repository: r.Repository, Path: r.Path, ObjectKind: r.ObjectKind,
 			ObjectName: r.ObjectName, Field: r.Field, PreviousValue: r.PreviousValue, CurrentValue: r.CurrentValue, Author: r.Author,

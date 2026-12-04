@@ -27,6 +27,24 @@ burn_rate_ladder:             # Section 5, R1 (fixed tiers). Long and short wind
   - { tier: 3, long: 1d,  short: 2h,  factor: 3,    action: page }   # Part I treats all four as paging
   - { tier: 4, long: 3d,  short: 6h,  factor: 1,    action: page }
 
+# Part II (R8): 72h of 1-minute counters. Everything here is tunable without code changes.
+counter_slo:
+  step: 1m
+  min_coverage: 0.95            # fraction of a window that must have scrapes, else "no_data"
+  low_traffic_min_events: 100   # fewer events in a window -> "insufficient traffic", never a page
+  merchant_sli_enabled: true
+  merchant_metric: payments_requests_total
+  merchant_label: merchant
+  merchant_error_outcome: error
+  latency:
+    enabled: true
+    metric: istio_request_duration_milliseconds_bucket
+    threshold_ms: 300           # good = bucket le <= threshold
+    objective: 0.98
+    ladder:                     # latency uses its own, tighter ladder (a slow-pod fault is smaller than an outage)
+      - { tier: 1, long: 1h, short: 5m,  factor: 4, action: page }
+      - { tier: 2, long: 6h, short: 30m, factor: 1, action: ticket }
+
 safety:
   human_change_hold_minutes: 30
   emergency_pattern: "^EMERGENCY-"

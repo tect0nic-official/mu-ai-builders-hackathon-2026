@@ -165,6 +165,10 @@ type Scenario struct {
 	SelfHeal         bool   // scenario declares a self-healing controller that owns the changed path
 	RemediationFails string // non-empty: the prior revision is also broken (scenario H); the note
 	Services         []ServiceInfo
+	// Counters/Step are set for Part II scenarios: 1-minute cumulative series.
+	Counters   []domain.CounterSeries
+	Step       time.Duration
+	TraceSpans int
 }
 
 type ServiceInfo struct {

@@ -19,10 +19,12 @@ import (
 
 // Policy is everything configurable, already converted to domain types.
 type Policy struct {
-	Services        map[string]domain.ServiceSLO
-	Rules           []domain.ExclusionRule
-	Tiers           []domain.LadderTier
-	Safety          domain.SafetyPolicy
+	Services map[string]domain.ServiceSLO
+	Rules    []domain.ExclusionRule
+	Tiers    []domain.LadderTier
+	Safety   domain.SafetyPolicy
+	// Counters configures the Part II counter SLO evaluator and export.
+	Counters        domain.CounterSLOConfig
 	Recovery        domain.RecoveryPolicy
 	ApprovalTimeout time.Duration
 	DefaultAutonomy domain.Autonomy

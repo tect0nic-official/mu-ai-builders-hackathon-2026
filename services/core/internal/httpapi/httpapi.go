@@ -78,6 +78,7 @@ func NewRouter(o Options) http.Handler {
 	mux.HandleFunc("GET /revisions", s.revisions)
 	mux.HandleFunc("GET /history/{entity_id}", s.history)
 	mux.HandleFunc("POST /scenarios/{id}/run", s.runScenario)
+	mux.HandleFunc("GET /slo/export", s.sloExport)
 	return s.middleware(mux)
 }
 
@@ -391,4 +392,19 @@ func (s *server) history(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, 200, l)
+}
+
+func (s *server) sloExport(w http.ResponseWriter, r *http.Request) {
+	format := r.URL.Query().Get("format")
+	if format == "" {
+		format = "openslo"
+	}
+	out, err := s.o.Service.SLOExport(format)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	w.Header().Set("Content-Type", "application/yaml; charset=utf-8")
+	w.WriteHeader(200)
+	_, _ = w.Write([]byte(out))
 }

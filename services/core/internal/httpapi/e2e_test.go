@@ -71,6 +71,7 @@ func newEnv(t *testing.T, r ports.Reasoning) *env {
 	for n := range slo.Services {
 		pol.Services[n], _ = slo.Service(n)
 	}
+	pol.Counters, _ = slo.CounterSLO("payments-api")
 	clk := &fakeClock{t: time.Date(2026, 12, 4, 10, 0, 0, 0, time.UTC)}
 	store := memstore.New(clk)
 	m := telemetry.NewMetrics("api-t")
