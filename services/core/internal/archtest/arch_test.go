@@ -44,9 +44,15 @@ func TestDomainAndPortsImportOnlyStdlibOrDomain(t *testing.T) {
 }
 
 func TestDomainImportsNothingFromModule(t *testing.T) {
-	filepath.WalkDir("../domain", func(path string, d os.DirEntry, _ error) error {
+	err := filepath.WalkDir("../domain", func(path string, d os.DirEntry, walkErr error) error {
+		if walkErr != nil {
+			return walkErr
+		}
 		if d != nil && !d.IsDir() && strings.HasSuffix(path, ".go") && !strings.HasSuffix(path, "_test.go") {
-			f, _ := parser.ParseFile(token.NewFileSet(), path, nil, parser.ImportsOnly)
+			f, perr := parser.ParseFile(token.NewFileSet(), path, nil, parser.ImportsOnly)
+			if perr != nil {
+				return perr
+			}
 			for _, im := range f.Imports {
 				if strings.Contains(im.Path.Value, module) {
 					t.Errorf("%s: domain must not import module packages: %s", path, im.Path.Value)
@@ -55,4 +61,7 @@ func TestDomainImportsNothingFromModule(t *testing.T) {
 		}
 		return nil
 	})
+	if err != nil {
+		t.Fatal(err)
+	}
 }
