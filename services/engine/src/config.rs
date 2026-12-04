@@ -1,6 +1,7 @@
 use std::env;
 
 #[derive(Debug, Clone)]
+#[allow(dead_code)] // fields wired up when the engine gains real work
 pub struct Config {
     pub port: u16,
     pub kafka_brokers: Vec<String>,
