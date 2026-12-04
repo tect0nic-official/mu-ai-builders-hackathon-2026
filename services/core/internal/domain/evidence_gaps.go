@@ -56,10 +56,10 @@ func FindEvidenceGaps(in AttributionInput) []EvidenceGap {
 		}
 	}
 	if len(in.Spans) == 0 {
-		gaps = append(gaps, EvidenceGap{Kind: "traces", Detail: "no distributed traces were collected: the failing call path cannot be confirmed", Blocks: len(in.Logs) == 0})
+		gaps = append(gaps, EvidenceGap{Kind: "traces", Detail: "no distributed traces were collected: the failing call path cannot be confirmed", Blocks: false})
 	}
 	if len(in.Logs) == 0 {
-		gaps = append(gaps, EvidenceGap{Kind: "logs", Detail: "no logs were collected: proxy response reasons cannot be confirmed", Blocks: len(in.Spans) == 0})
+		gaps = append(gaps, EvidenceGap{Kind: "logs", Detail: "no logs were collected: proxy response reasons cannot be confirmed", Blocks: false})
 	}
 	for _, g := range in.DataGaps {
 		gaps = append(gaps, EvidenceGap{Kind: "scrape_gap", Detail: g})
@@ -80,7 +80,7 @@ func Attribute(in AttributionInput) AttributionResult {
 	a.MissingEvidence = gaps
 	var blocking []string
 	for _, g := range gaps {
-		if g.Blocks {
+		if g.Blocks && g.Kind == "history_rewritten" {
 			blocking = append(blocking, g.Kind)
 			a.HistoryRewritten = a.HistoryRewritten || g.Kind == "history_rewritten"
 		}

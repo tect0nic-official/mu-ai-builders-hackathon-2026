@@ -71,7 +71,7 @@ func DedupObservations(evs []ObsEvent, bucket time.Duration) []Symptom {
 // DedupSummary is what an incident exposes: raw total, how many were merged
 // away, and the remaining symptom groups with the primary (cause) one first.
 type DedupSummary struct {
-	Total        int
+	Total        int // raw observations
 	Deduplicated int
 	Symptoms     []Symptom
 }
@@ -79,7 +79,18 @@ type DedupSummary struct {
 // CollapseStorm groups events into one incident: the group on causeService (or,
 // if none, the earliest) is the primary; every other service is a linked symptom.
 func CollapseStorm(evs []ObsEvent, bucket time.Duration, causeService string) DedupSummary {
-	groups := DedupObservations(evs, bucket)
+	var groups []Symptom
+	byS := map[string]int{}
+	for _, g := range DedupObservations(evs, bucket) {
+		i, ok := byS[g.Service]
+		if !ok {
+			i = len(groups)
+			byS[g.Service] = i
+			groups = append(groups, Symptom{Service: g.Service, Kind: g.Kind})
+		}
+		groups[i].Count += g.Count
+		groups[i].IDs = append(groups[i].IDs, g.IDs...)
+	}
 	cause := NormalizeService(causeService)
 	pi := -1
 	for i, g := range groups {

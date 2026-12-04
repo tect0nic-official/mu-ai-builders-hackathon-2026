@@ -173,8 +173,8 @@ func TestAdvancedAlertStormOneIncident(t *testing.T) {
 	total, _ := inc.M["observations_total"].(float64)
 	dup, _ := inc.M["deduplicated"].(float64)
 	sy, _ := inc.M["symptoms"].([]any)
-	if total == 0 || len(sy) < 15 || len(sy) == 0 || int(total-dup) != len(sy) {
-		t.Fatalf("O: dedup fields total=%v dedup=%v symptoms=%v", total, dup, sy)
+	if int(total) != 27 || len(sy) != 17 || int(dup) != 10 { // 27 raw alerts, 17 alerting services (15 log-only + caller + cause), 10 collapsed into existing groups
+		t.Fatalf("O: total=%v services=%d dedup=%v", total, len(sy), dup)
 	}
 	if first, _ := sy[0].(map[string]any); first["primary"] != true || first["service"] != "ledger-service" {
 		t.Errorf("O: cause must lead the symptoms: %v", sy[0])
