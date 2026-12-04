@@ -77,7 +77,7 @@ function usePing(href: string, enabled: boolean): PingState {
 }
 
 export function useResolvedHref(href: string): string {
-  const [resolved, setResolved] = useState(href.replace("__HOST__", "localhost"));
+  const [resolved, setResolved] = useState(() => href.replace("__HOST__", typeof window !== "undefined" ? window.location.hostname : "localhost"));
   useEffect(() => {
     setResolved(href.replace("__HOST__", window.location.hostname));
   }, [href]);
