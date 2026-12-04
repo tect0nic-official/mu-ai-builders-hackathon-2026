@@ -170,6 +170,9 @@ type Attribution struct {
 	Exonerated         []RuledOut        `json:"exonerated,omitempty"`
 	// R14: a prior operator correction applied to this proposal (confidence only; never evidence or safety).
 	AppliedCorrection *AppliedCorrection `json:"applied_correction,omitempty"`
+	// Scenario P: history rewritten / missing evidence; never a confident attribution.
+	HistoryRewritten bool          `json:"history_rewritten,omitempty"`
+	MissingEvidence  []EvidenceGap `json:"missing_evidence,omitempty"`
 }
 
 // RankedCandidate is one scored (or explicitly ruled-out) cause.
@@ -385,6 +388,10 @@ type Incident struct {
 	Closure         *Closure      `json:"closure,omitempty"`
 	Reopens         []Reopening   `json:"reopens,omitempty"`
 	RecurrenceOf    string        `json:"recurrence_of,omitempty"`
+	// Observation dedup (§8), computed on read; never persisted.
+	ObservationsTotal int       `json:"observations_total"`
+	Deduplicated      int       `json:"deduplicated"`
+	Symptoms          []Symptom `json:"symptoms"`
 	// ReviewQuestion is the one specific question a NEEDS_REVIEW incident asks the operator.
 	ReviewQuestion string    `json:"review_question,omitempty"`
 	CreatedAt      time.Time `json:"created_at"`
@@ -490,5 +497,6 @@ type SafetyPolicy struct {
 	HumanChangeHold  time.Duration
 	EmergencyPattern string
 	Controllers      []Controller
+	ObsBucket        time.Duration // observation dedup time bucket (§8)
 	ContenderWindow  time.Duration // changes this close to onset are ranked or explicitly ruled out
 }

@@ -224,6 +224,8 @@ type Scenario struct {
 	Counters   []domain.CounterSeries
 	Step       time.Duration
 	TraceSpans int
+	// Alerts are raw error observations (error spans/logs) for the dedup layer.
+	Alerts []domain.ObsEvent
 }
 
 type ServiceInfo struct {

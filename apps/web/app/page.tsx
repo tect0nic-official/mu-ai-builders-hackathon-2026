@@ -8,6 +8,7 @@ import { useMutation, usePoll } from "@/lib/hooks";
 import type { Control, Incident, Readyz } from "@/lib/types";
 import { LangToggle } from "@/components/LangToggle";
 import { OpsLinks } from "@/components/OpsLinks";
+import { ServicesTable } from "@/components/ServicesTable";
 import { RoleSwitcher } from "@/components/RoleSwitcher";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { Badge, Btn, Card, ErrorBox, inputCls, pct, sevTone, statusTone } from "@/components/ui";
@@ -62,6 +63,7 @@ export default function Dashboard() {
         ))}
         <ErrorBox error={run.error} />
       </Card>
+      <ServicesTable scenario={(inc.data ?? [])[0]?.scenario || "A"} />
       <Card title={t("sec.incidents")}>
         <ErrorBox error={inc.error} />
         <table className="w-full text-sm">

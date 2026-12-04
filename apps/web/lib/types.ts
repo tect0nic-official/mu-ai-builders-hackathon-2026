@@ -20,7 +20,9 @@ export interface Indicator {
   shed?: { requests: number; rejected: number; rate: number };
 }
 export interface Evidence { id: string; kind: "metric" | "log" | "trace" | "change"; ref: string; summary: string; label: EvidenceLabel }
+export interface EvidenceGap { kind: string; detail: string; blocks_attribution: boolean }
 export interface Attribution {
+  history_rewritten?: boolean; missing_evidence?: EvidenceGap[];
   object_kind: string; object_name: string; field: string; previous_value: string; current_value: string;
   change_event: string; change_source: "git" | "gitops" | "k8s_audit" | "feature_flag" | "none"; author: string; changed_at: string;
   confidence: "high" | "medium" | "low" | "insufficient_evidence"; evidence: Evidence[];
@@ -82,7 +84,9 @@ export interface Incident {
   budget_consumed_fraction: number; created_at: string; updated_at: string;
   severity_reason?: string; recurrence_of?: string; review_question?: string;
   closure?: Closure; reopens?: Reopening[];
+  observations_total?: number; deduplicated?: number; symptoms?: Symptom[];
 }
+export interface Symptom { service: string; kind: string; count: number; ids: string[]; primary: boolean }
 export interface Closure { summary: string; closed_by: string; closed_at: string; duration_minutes: number; budget_consumed_fraction: number; budget_consumed_minutes: number; budget_remaining_fraction: number; budget_remaining_minutes: number }
 export interface Reopening { at: string; by: string; reason: string; from: "RESOLVED" | "ESCALATED" }
 export interface RetryCounters { attempts: number; retries: number; requests: number; amplification: number; failed_attempt_rate?: number }
@@ -128,3 +132,26 @@ export interface SloState {
   burn_rate_ladder: SloTier[];
 }
 export interface SloPut { objective?: number; window_days?: number; ladder?: SloTier[] }
+export type SagaStepName = "safety_chain" | "open_pr" | "approval" | "merge_pr" | "sync" | "verify";
+export type SagaStepStatus = "pending" | "done" | "failed" | "held" | "compensated" | "compensation_failed";
+export interface SagaStep { step: SagaStepName; status: SagaStepStatus; detail?: string; at: string }
+export interface PullRequest {
+  id: string; branch: string; path: string; field: string; from: string; to: string; diff: string;
+  status: "open" | "merged" | "closed" | "noop"; base_sha?: string; merged_sha?: string;
+}
+export interface Saga {
+  id: string; incident_id: string; status: "awaiting_approval" | "running" | "held" | "completed" | "compensated";
+  outcome?: "completed" | "noop" | "conflict" | "regression" | "failed" | "rejected" | "aborted" | "refused";
+  autonomy: Autonomy; object_kind: string; object_name: string; field: string; attributed_value: string; revert_to: string;
+  steps: SagaStep[]; pr?: PullRequest; approval?: { approver: string; reason: string; at: string };
+  conflict?: { field: string; base: string; ours: string; theirs: string };
+  hold?: { guard: string; reason: string }; prediction?: string; regression?: string; notes?: string[];
+  incident_status?: Status; created_at: string; updated_at: string;
+}
+export interface SagaReq { op: "open" | "approve" | "reject" | "advance" | "abort"; reason?: string }
+export interface ServiceSLI {
+  service: string; user_path: boolean; status: "ok" | "burning" | "page" | "no_data" | "internal_only";
+  objective?: number; requests: number; errors: number; sli: number | null; error_rate: number | null;
+  burn_rate: number | null; budget_remaining_fraction: number | null; note: string;
+}
+export interface ServiceSLIs { scenario: string; services: ServiceSLI[]; note: string }

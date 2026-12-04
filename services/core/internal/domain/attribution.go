@@ -57,6 +57,7 @@ type AttributionInput struct {
 	OnsetAt          time.Time         // first failing sample; zero when no error series moved
 	ContenderWindow  time.Duration
 	Sources          []string // change sources actually consulted
+	DataGaps         []string // known telemetry gaps (e.g. scrape gaps), informational
 }
 
 // AttributionSignals feed the safety chain and the narrative.
@@ -522,7 +523,7 @@ func changeSummary(c AttrChange) string {
 
 // Attribute ranks candidate causes by mechanism and returns the best one, or
 // an abstention. Pure and deterministic; O(records).
-func Attribute(in AttributionInput) AttributionResult {
+func attributeCore(in AttributionInput) AttributionResult {
 	sym := scan(in)
 	known := make(map[string]bool, len(in.Metrics)+len(in.Logs)+len(in.Spans)+len(in.Changes))
 	for _, m := range in.Metrics {
