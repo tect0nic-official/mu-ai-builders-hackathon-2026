@@ -19,33 +19,31 @@ function ActionRow({ id, plan, a, onChange }: { id: string; plan: Plan; a: Actio
     } else void appr.run({ decision });
   };
   return (
-    <tr className="align-top border-t border-slate-200 dark:border-slate-800">
-      <th scope="row" className="text-left font-normal"><code>{a.kind}</code><br /><span className="text-xs text-slate-600 dark:text-slate-400">{a.target}</span></th>
-      <td className="space-x-1">
+    <li className="space-y-2 border-t border-slate-200 py-3 first:border-t-0 first:pt-0 dark:border-slate-800">
+      <div><code className="font-semibold">{a.kind}</code> <span className="break-all text-xs text-slate-600 dark:text-slate-400">{a.target}</span></div>
+      <div className="flex flex-wrap items-center gap-1">
         <Badge tone={a.idempotent ? "green" : "amber"}>{a.idempotent ? t("plan.idempotent") : t("plan.nonIdempotent")}</Badge>
         <Badge tone={a.reversible ? "green" : "red"}>{a.reversible ? t("plan.reversible") : t("plan.irreversible")}</Badge>
         <Badge tone={a.requires_approval ? "amber" : "gray"}>{a.requires_approval ? t("plan.needsApproval") : t("plan.noApproval")}</Badge>
         <Badge tone={a.blast_radius === "high" ? "red" : a.blast_radius === "medium" ? "amber" : "gray"}>{t("plan.blast")} {a.blast_radius}</Badge>
-      </td>
-      <td>
         <Badge tone={a.state === "refused" || a.state === "failed" ? "red" : a.state === "executed" ? "green" : a.state === "queued" ? "amber" : "blue"}>{te("act", a.state)}</Badge>
-        {a.refusal && <p className="mt-1 text-xs text-red-700 dark:text-red-300">{t("tpl.guardBlocked", { guard: a.refusal.guard, reason: a.refusal.reason })}</p>}
-        {replayed && <p className="mt-1"><Badge tone="purple">{t("plan.replayed")}</Badge></p>}
-      </td>
-      <td className="space-y-1">
+        {replayed && <Badge tone="purple">{t("plan.replayed")}</Badge>}
+      </div>
+      {a.refusal && <p className="text-xs text-red-700 dark:text-red-300">{t("tpl.guardBlocked", { guard: a.refusal.guard, reason: a.refusal.reason })}</p>}
+      <div className="grid gap-2 sm:grid-cols-2">
         <input aria-label={`${t("common.reason")}: ${a.kind}`} placeholder={t("common.reason")} className={inputCls} value={reason} onChange={(e) => setReason(e.target.value)} />
         <input aria-label={`JSON: ${a.kind}`} placeholder="edits JSON" className={inputCls} value={edits} onChange={(e) => setEdits(e.target.value)} />
-        <div className="flex flex-wrap gap-1">
-          <Btn tone="green" pending={appr.pending} disabled={!reason} onClick={() => decide("approve")}>{t("btn.approve")}</Btn>
-          <Btn tone="red" pending={appr.pending} disabled={!reason} onClick={() => decide("reject")}>{t("btn.reject")}</Btn>
-          <Btn pending={appr.pending} disabled={!reason || !edits} onClick={() => decide("edit")}>{t("btn.edit")}</Btn>
-          <Btn tone="blue" pending={appr.pending} disabled={!reason} onClick={() => decide("escalate")}>{t("btn.escalate")}</Btn>
-          <Btn tone="green" pending={exec.pending} disabled={a.state === "refused" || a.state === "executed" || a.state === "queued"} onClick={() => void exec.run(null)}>{t("btn.execute")}</Btn>
-        </div>
-        <ErrorBox error={appr.error} />
-        <ErrorBox error={exec.error} />
-      </td>
-    </tr>
+      </div>
+      <div className="flex flex-wrap gap-1.5">
+        <Btn tone="green" pending={appr.pending} disabled={!reason} onClick={() => decide("approve")}>{t("btn.approve")}</Btn>
+        <Btn tone="red" pending={appr.pending} disabled={!reason} onClick={() => decide("reject")}>{t("btn.reject")}</Btn>
+        <Btn pending={appr.pending} disabled={!reason || !edits} onClick={() => decide("edit")}>{t("btn.edit")}</Btn>
+        <Btn tone="blue" pending={appr.pending} disabled={!reason} onClick={() => decide("escalate")}>{t("btn.escalate")}</Btn>
+        <Btn tone="green" pending={exec.pending} disabled={a.state === "refused" || a.state === "executed" || a.state === "queued"} onClick={() => void exec.run(null)}>{t("btn.execute")}</Btn>
+      </div>
+      <ErrorBox error={appr.error} />
+      <ErrorBox error={exec.error} />
+    </li>
   );
 }
 
@@ -66,11 +64,7 @@ export function PlansPanel({ id, plans, onChange }: { id: string; plans: Plan[];
       {plans.map((p) => (
         <div key={p.id} className="mb-3">
           <p className="text-sm"><code>{p.id}</code> <Badge tone="blue">{p.status}</Badge> <span className="text-xs text-slate-600 dark:text-slate-400">{t("plan.by")} {p.created_by}</span></p>
-          <table className="w-full text-sm">
-            <caption className="sr-only">Actions of plan {p.id}</caption>
-            <thead><tr className="text-left text-slate-600 dark:text-slate-400"><th scope="col">{t("col.action")}</th><th scope="col">{t("col.properties")}</th><th scope="col">{t("col.state")}</th><th scope="col">{t("col.decide")}</th></tr></thead>
-            <tbody>{p.actions.map((a) => <ActionRow key={a.id} id={id} plan={p} a={a} onChange={onChange} />)}</tbody>
-          </table>
+          <ul aria-label={`Actions of plan ${p.id}`}>{p.actions.map((a) => <ActionRow key={a.id} id={id} plan={p} a={a} onChange={onChange} />)}</ul>
         </div>
       ))}
     </Card>

@@ -1,13 +1,9 @@
 "use client";
-import Link from "next/link";
 import { use } from "react";
 import { api } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
 import { usePoll } from "@/lib/hooks";
-import { LangToggle } from "@/components/LangToggle";
-import { RoleSwitcher } from "@/components/RoleSwitcher";
-import { ThemeToggle } from "@/components/ThemeToggle";
-import { Badge, Card, ErrorBox, pct } from "@/components/ui";
+import { Badge, Body, Breadcrumbs, Card, ConsoleHeader, ErrorBox, PageHeader, Stats, dim, pct } from "@/components/ui";
 
 /** Minimal safe markdown renderer: headings, bullets, bold/code; everything is text (no HTML injection). */
 function inline(t: string) {
@@ -33,11 +29,20 @@ export default function ReviewPage({ params }: { params: Promise<{ id: string }>
   const r = usePoll(() => api.review(id), null, 10000);
   const d = r.data;
   return (
-    <main className="mx-auto max-w-4xl space-y-3 p-3">
-      <div className="flex items-center justify-between gap-2"><Link href={`/incidents/${encodeURIComponent(id)}`} className="text-sm text-blue-700 dark:text-sky-400">← {t("rev.incident")}</Link><div className="flex items-center gap-2"><RoleSwitcher /><LangToggle /><ThemeToggle /></div></div>
-      <h1 className="text-lg font-semibold">{t("rev.title")} <code>{id}</code></h1>
+    <>
+      <ConsoleHeader>
+        <Breadcrumbs items={[{ label: t("nav.dashboard"), href: "/" }, { label: id, href: `/incidents/${encodeURIComponent(id)}` }, { label: t("rev.title") }]} />
+        <PageHeader title={t("rev.title")} subtitle={t("sub.review")} />
+        <Stats items={[
+          { label: t("col.status"), value: d ? <Badge tone={d.complete ? "green" : "amber"}>{d.label || (d.complete ? t("rev.complete") : t("rev.partial"))}</Badge> : "—" },
+          { label: t("rev.timelineEvents"), value: d ? (d.timeline ?? []).length : "—" },
+          { label: t("rev.actions"), value: d ? (d.actions ?? []).length : "—" },
+          { label: t("stat.budget"), value: d ? pct(d.budget?.remaining_fraction, 1) : "—" },
+        ]} />
+      </ConsoleHeader>
+      <Body>
       <ErrorBox error={r.error} />
-      {!d && <p className="text-slate-600 dark:text-slate-400">{r.loaded ? t("rev.na") : t("common.loading")}</p>}
+      {!d && <p className={dim}>{r.loaded ? t("rev.na") : t("common.loading")}</p>}
       {d && (
         <>
           <div className="flex flex-wrap gap-2"><Badge tone={d.complete ? "green" : "amber"}>{d.label || (d.complete ? t("rev.complete") : t("rev.partial"))}</Badge><Badge>{d.status}</Badge><Badge>tz {d.timezone}</Badge></div>
@@ -50,6 +55,7 @@ export default function ReviewPage({ params }: { params: Promise<{ id: string }>
           </Card>
         </>
       )}
-    </main>
+      </Body>
+    </>
   );
 }
