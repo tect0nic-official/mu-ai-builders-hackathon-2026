@@ -25,7 +25,7 @@ The VPS never clones the repo; it only holds `/opt/mu/.env` and `/opt/mu/rendere
 
 ## Manual / ops
 - `make k8s-render`, `make k8s-status`, `make k8s-logs`.
-- Observability: the deploy renders `overlays/vps-full` (vps + obs) by default; set repo var `K8S_OVERLAY=vps` to skip it. Stack: otel-collector, prometheus (`:9090`, 24h), loki (24h, Loki's minimum), tempo (12h), grafana (`:3001`, anonymous viewer, admin password `GF_ADMIN_PASSWORD` required in `.env`). Storage is emptyDir (ephemeral). Limits total 688Mi. Open the ports: `ufw allow 9090/tcp` (3001 is already allowed).
+- Observability: the deploy renders `overlays/vps-full` (vps + obs) by default; set repo var `K8S_OVERLAY=vps` to skip it. Stack: otel-collector, prometheus (`:9090`, 24h), loki (24h, Loki's minimum), tempo (12h), grafana (`:3001`, anonymous viewer, admin password `GF_ADMIN_PASSWORD` required in `.env`). Storage is emptyDir (ephemeral). Limits total 688Mi. Open the ports: `ufw allow 9090/tcp && ufw allow 13133/tcp` (3001 is already allowed).
 - The `app_user` password is applied only on first DB init; on an existing volume run `ALTER ROLE app_user PASSWORD ...`.
 - Images use `IfNotPresent`, so cached SHA images survive restarts after the pull token expires.
 
