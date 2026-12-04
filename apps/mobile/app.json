@@ -29,6 +29,16 @@
       "bundler": "metro",
       "output": "single",
       "backgroundColor": "#070B10"
-    }
+    },
+    "plugins": [
+      [
+        "expo-build-properties",
+        {
+          "android": {
+            "usesCleartextTraffic": true
+          }
+        }
+      ]
+    ]
   }
 }

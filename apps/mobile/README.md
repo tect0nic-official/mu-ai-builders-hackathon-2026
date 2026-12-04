@@ -135,3 +135,12 @@ src/
 
 The client follows `docs/API_CONTRACT.md`. It never hard-codes incident ids or outcomes; judges can
 regenerate fixtures and rename ids.
+
+## Android APK (CI)
+
+Every merge to `main` that touches `apps/mobile/**` builds a release APK in GitHub Actions
+(`.github/workflows/android-release.yml`: expo prebuild → gradle assembleRelease, arm64) and publishes it as a
+**GitHub Release** tagged `mobile-v<version>-<sha>`. Download the `.apk` from the Releases page and install it
+(allow "unknown sources"). The default API is the production VPS (`vars.PUBLIC_API_URL`, else `http://160.25.5.64:8080`);
+change it in Settings. The APK is signed with the Expo debug key — fine for direct install, not for the Play Store.
+Cleartext HTTP is allowed (`expo-build-properties`) because the demo API has no TLS.
