@@ -301,6 +301,24 @@ func (st *Store) ClaimOutbox(ctx context.Context, limit int, lease time.Duration
 	return out, nil
 }
 
+// OutboxStats reports pending depth and the oldest pending message's age (0 when unknown).
+func (st *Store) OutboxStats(ctx context.Context) (int, time.Duration, error) {
+	st.mu.Lock()
+	defer st.mu.Unlock()
+	n, now := 0, st.clock.Now()
+	var oldest time.Duration
+	for _, r := range st.s.outbox {
+		if r.done {
+			continue
+		}
+		n++
+		if !r.msg.CreatedAt.IsZero() && now.Sub(r.msg.CreatedAt) > oldest {
+			oldest = now.Sub(r.msg.CreatedAt)
+		}
+	}
+	return n, oldest, nil
+}
+
 func (st *Store) CompleteOutbox(ctx context.Context, id string) error {
 	st.mu.Lock()
 	defer st.mu.Unlock()

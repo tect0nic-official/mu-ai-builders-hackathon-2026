@@ -39,6 +39,7 @@ type Instrument interface {
 	Burn(incident, service string, v float64)
 	Degraded(bool)
 	Breaker(provider string, code int)
+	Revert(reason string)
 }
 
 type nopInstrument struct{}
@@ -49,6 +50,7 @@ func (nopInstrument) Stage(ctx context.Context, _ string) (context.Context, func
 func (nopInstrument) Burn(string, string, float64) {}
 func (nopInstrument) Degraded(bool)                {}
 func (nopInstrument) Breaker(string, int)          {}
+func (nopInstrument) Revert(string)                {}
 
 type Deps struct {
 	Store       ports.Store
@@ -68,6 +70,7 @@ type Service struct {
 	d     Deps
 	chain domain.Chain
 	edge  string
+	tel   telState
 }
 
 func New(d Deps) (*Service, error) {

@@ -39,12 +39,12 @@ func main() {
 	}
 	defer rt.Close()
 	if env.Store == "memory" { // dev mode: no separate worker process
-		go (&worker.Worker{Svc: rt.Svc, Store: rt.Store, Instance: env.InstanceID, Metrics: rt.Metrics, Log: log}).Run(ctx)
+		go (&worker.Worker{Svc: rt.Svc, Store: rt.Store, Instance: env.InstanceID, Metrics: rt.Metrics, Log: log, Probe: rt.TelemetryProbe}).Run(ctx)
 	}
 	srv := &http.Server{
 		Addr: ":" + env.Port, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 15 * time.Second, WriteTimeout: 60 * time.Second, IdleTimeout: 60 * time.Second,
 		Handler: httpapi.NewRouter(httpapi.Options{Service: rt.Svc, SLO: rt.SLO, Metrics: rt.Metrics, Instance: env.InstanceID, CORSOrigins: env.CORSOrigins,
-			CollectorURL: env.OTLPEndpoint, Log: log}),
+			CollectorURL: env.OTLPEndpoint, TelemetryHealth: liveHealth(rt), Log: log}),
 	}
 	go func() {
 		log.Info("api listening", "addr", srv.Addr, "store", env.Store)
@@ -60,4 +60,12 @@ func main() {
 		log.Error("shutdown", "err", err)
 	}
 	_ = shutdownTrace(sctx)
+}
+
+// liveHealth exposes backend health on /readyz only in live mode.
+func liveHealth(rt *bootstrap.Runtime) func(context.Context) error {
+	if rt.Telemetry.Mode != "live" {
+		return nil
+	}
+	return rt.Telemetry.Health
 }

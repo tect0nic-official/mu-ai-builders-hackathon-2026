@@ -4,6 +4,8 @@ package telemetry
 import (
 	"context"
 	"log/slog"
+	"net"
+	"net/url"
 	"os"
 	"time"
 
@@ -30,6 +32,10 @@ type Metrics struct {
 	BurnRate    *prometheus.GaugeVec
 	Breaker     *prometheus.GaugeVec
 	DegradedG   prometheus.Gauge
+	Reverts     *prometheus.CounterVec
+	QueueAge    prometheus.Gauge
+	QueueDepth  prometheus.Gauge
+	TelemetryUp prometheus.Gauge
 }
 
 func NewMetrics(instance string) *Metrics {
@@ -41,7 +47,12 @@ func NewMetrics(instance string) *Metrics {
 	m.BurnRate = prometheus.NewGaugeVec(prometheus.GaugeOpts{Name: "cha_burn_rate", Help: "Burn rate at incident detection."}, []string{"incident", "service"})
 	m.Breaker = prometheus.NewGaugeVec(prometheus.GaugeOpts{Name: "cha_llm_breaker_state", Help: "LLM circuit breaker per provider: 0 closed, 1 open, 2 half-open."}, []string{"provider"})
 	m.DegradedG = prometheus.NewGauge(prometheus.GaugeOpts{Name: "cha_reasoning_degraded", Help: "1 when the last attribution fell back from reasoning."})
-	m.Registry.MustRegister(collectors.NewGoCollector(), collectors.NewProcessCollector(collectors.ProcessCollectorOpts{}),
+	m.Reverts = prometheus.NewCounterVec(prometheus.CounterOpts{Name: "cha_controller_reverts_total", Help: "Platform actions reverted by a controller or compensation."}, []string{"reason"})
+	m.QueueAge = prometheus.NewGauge(prometheus.GaugeOpts{Name: "cha_outbox_oldest_age_seconds", Help: "Age of the oldest unprocessed outbox message (0 when empty)."})
+	m.QueueDepth = prometheus.NewGauge(prometheus.GaugeOpts{Name: "cha_outbox_depth", Help: "Unprocessed outbox messages."})
+	m.TelemetryUp = prometheus.NewGauge(prometheus.GaugeOpts{Name: "cha_telemetry_up", Help: "1 when the telemetry path (collector/backends) is reachable."})
+	m.TelemetryUp.Set(1)
+	m.Registry.MustRegister(m.Reverts, m.QueueAge, m.QueueDepth, m.TelemetryUp, collectors.NewGoCollector(), collectors.NewProcessCollector(collectors.ProcessCollectorOpts{}),
 		m.HTTPTotal, m.HTTPLatency, m.StageDur, m.Heartbeat, m.BurnRate, m.Breaker, m.DegradedG)
 	return m
 }
@@ -70,6 +81,8 @@ func (i *Instr) Stage(ctx context.Context, stage string) (context.Context, func(
 func (i *Instr) Burn(incident, service string, v float64) {
 	i.M.BurnRate.WithLabelValues(incident, service).Set(v)
 }
+
+func (i *Instr) Revert(reason string) { i.M.Reverts.WithLabelValues(reason).Inc() }
 
 func (i *Instr) Breaker(provider string, code int) {
 	i.M.Breaker.WithLabelValues(provider).Set(float64(code))
@@ -124,3 +137,21 @@ func (h *traceHandler) WithAttrs(a []slog.Attr) slog.Handler {
 	return &traceHandler{h.Handler.WithAttrs(a)}
 }
 func (h *traceHandler) WithGroup(n string) slog.Handler { return &traceHandler{h.Handler.WithGroup(n)} }
+
+// DialOK reports whether the host of an OTLP endpoint URL accepts TCP (default port 4318).
+func DialOK(endpoint string) bool {
+	u, err := url.Parse(endpoint)
+	if err != nil || u.Host == "" {
+		return false
+	}
+	host := u.Host
+	if u.Port() == "" {
+		host = net.JoinHostPort(u.Hostname(), "4318")
+	}
+	c, err := net.DialTimeout("tcp", host, 500*time.Millisecond)
+	if err != nil {
+		return false
+	}
+	_ = c.Close()
+	return true
+}

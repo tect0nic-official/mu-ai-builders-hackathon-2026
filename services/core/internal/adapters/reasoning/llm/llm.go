@@ -15,6 +15,11 @@ import (
 	"sync"
 	"time"
 
+	"go.opentelemetry.io/otel"
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/codes"
+	"go.opentelemetry.io/otel/trace"
+
 	"github.com/tect0nic-official/mu-ai-builders-hackathon-2026/services/core/internal/adapters/reasoning/guard"
 	"github.com/tect0nic-official/mu-ai-builders-hackathon-2026/services/core/internal/adapters/reasoning/rules"
 	"github.com/tect0nic-official/mu-ai-builders-hackathon-2026/services/core/internal/domain"
@@ -167,6 +172,14 @@ func (a *Adapter) note(degraded bool, rej string) {
 const maxCache = 512
 
 func (a *Adapter) Attribute(ctx context.Context, req ports.AttributionRequest) (domain.Attribution, error) {
+	ctx, span := otel.Tracer("cha-bagan/llm").Start(ctx, "reasoning.attribute")
+	defer span.End()
+	at, err := a.attribute(ctx, req)
+	span.SetAttributes(attribute.String("reasoning.adapter", at.ReasoningAdapter), attribute.Bool("reasoning.degraded", strings.HasPrefix(at.Narrative, "[degraded:")))
+	return at, err
+}
+
+func (a *Adapter) attribute(ctx context.Context, req ports.AttributionRequest) (domain.Attribution, error) {
 	res, err := a.rules.Compute(ctx, req)
 	if err != nil {
 		return domain.Attribution{}, err
@@ -212,6 +225,7 @@ func (a *Adapter) Attribute(ctx context.Context, req ports.AttributionRequest) (
 			continue
 		}
 		out, rej := guard.Validate(content, gctx, a.cfg.Policy)
+		trace.SpanFromContext(ctx).AddEvent("guardrail", trace.WithAttributes(attribute.String("llm.provider", ps.p.Name), attribute.String("guardrail.result", guardResult(rej))))
 		if rej != nil && rej.Guardrail == guard.SchemaInvalid {
 			ps.br.failure()
 			why = append(why, ps.p.Name+": guardrail schema_invalid")
@@ -409,7 +423,13 @@ func (a *Adapter) tryKeys(ctx context.Context, ps *provState, req chatReq) (stri
 		if ctx.Err() != nil {
 			break
 		}
-		content, err := a.once(ctx, ps.p, keys[i], req)
+		cctx, span := otel.Tracer("cha-bagan/llm").Start(ctx, "llm.call", trace.WithAttributes(
+			attribute.String("llm.provider", ps.p.Name), attribute.Int("llm.key_index", i+1), attribute.String("llm.model", req.Model)))
+		content, err := a.once(cctx, ps.p, keys[i], req)
+		if err != nil {
+			span.SetStatus(codes.Error, "llm call failed")
+		}
+		span.End()
 		a.mu.Lock()
 		a.calls++
 		if err == nil {
@@ -533,4 +553,11 @@ func (b *breaker) state() (string, int) {
 		return "half_open", 2
 	}
 	return "open", 1
+}
+
+func guardResult(r *guard.Rejection) string {
+	if r == nil {
+		return "pass"
+	}
+	return r.Guardrail
 }
