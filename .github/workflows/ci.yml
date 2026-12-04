@@ -87,7 +87,7 @@ jobs:
           MIGRATIONS_DIR: ${{ github.workspace }}/db/postgres/migrations
       # -p 1: packages sharing the migrated database (contract, postgres, chaos) must not run concurrently
       - run: go test -p 1 ./...
-      - uses: golangci/golangci-lint-action@v8
+      - uses: golangci/golangci-lint-action@v9
         with:
           working-directory: services/core
   k8s:
