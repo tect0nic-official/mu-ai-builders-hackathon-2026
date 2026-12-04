@@ -57,11 +57,15 @@ logs: ## Tail infra logs
 	$(COMPOSE) logs -f --tail=100
 
 ## ---------- run (native) ----------
-.PHONY: api1 api2 worker web dev
+.PHONY: api1 api2 worker web dev demo-offline record-llm
 api1: ## API instance 1 on :8001
 	cd $(CORE) && $(RUNENV) PORT=8001 INSTANCE_ID=api-1 go run ./cmd/api
 api2: ## API instance 2 on :8002
 	cd $(CORE) && $(RUNENV) PORT=8002 INSTANCE_ID=api-2 go run ./cmd/api
+demo-offline: ## API :8001 fully offline: recorded AI output replay (no Gemini/network)
+	cd $(CORE) && $(RUNENV) REASONING_ADAPTER=replay PORT=8001 INSTANCE_ID=api-1 go run ./cmd/api
+record-llm: ## Record live LLM output for scenarios A-R into fixtures/llm-recordings (needs keys in .env)
+	cd $(CORE) && $(RUNENV) go run ./cmd/record-llm
 worker: ## Background worker (outbox, analysis)
 	cd $(CORE) && $(RUNENV) go run ./cmd/worker
 web: ## Next.js operator UI on :3000
@@ -97,3 +101,25 @@ fmt: ## Format Go + TS
 	cd $(CORE) && gofmt -w .
 	pnpm -r format
 check: lint typecheck test ## Everything CI runs
+
+## ---------- VPS (ssh alias mu-vps) ----------
+.PHONY: vps-bootstrap vps-deploy vps-logs vps-ps
+vps-bootstrap: ## Install Docker + firewall on the VPS (one-time)
+	ssh mu-vps 'bash -s' < scripts/vps-bootstrap.sh
+vps-deploy: ## Sync files and pull/up on the VPS
+	scripts/vps-deploy.sh
+vps-logs: ## Tail VPS logs
+	ssh mu-vps 'cd /opt/mu && docker compose -f docker-compose.prod.yml logs -f --tail=100'
+vps-ps: ## VPS container status
+	ssh mu-vps 'cd /opt/mu && docker compose -f docker-compose.prod.yml ps'
+
+## ---------- k3s (primary deploy) ----------
+.PHONY: k3s-bootstrap k8s-render k8s-status k8s-logs
+k3s-bootstrap: ## Install k3s + swap + firewall on the VPS (one-time)
+	ssh mu-vps 'bash -s' < scripts/k3s-bootstrap.sh
+k8s-render: ## Render overlays/vps to /tmp/rendered.yaml
+	kustomize build --load-restrictor LoadRestrictionsNone infra/k8s/overlays/vps > /tmp/rendered.yaml
+k8s-status: ## Pods and services on the VPS
+	ssh mu-vps 'k3s kubectl -n mu get pods,svc'
+k8s-logs: ## Tail api logs on the VPS
+	ssh mu-vps 'k3s kubectl -n mu logs -l app=api --tail=100 -f --max-log-requests=4'

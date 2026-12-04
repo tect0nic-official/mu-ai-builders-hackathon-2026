@@ -1,0 +1,26 @@
+{
+  "source": "recorded",
+  "key": "e8a731f3070d1fdd",
+  "inputs": {
+    "scenario": "K",
+    "object_kind": "FeatureFlag",
+    "object_name": "ledger.strict-idempotency",
+    "field": "state",
+    "old": "off",
+    "new": "on"
+  },
+  "output": {
+    "chosen_candidate_index": 0,
+    "narrative": "The activation of the strict-idempotency feature flag correlates with a spike in 503 service unavailable errors in the ledger-service, suggesting the new validation logic is rejecting requests that were previously accepted.",
+    "failure_mode": "Service Unavailable (503) due to strict idempotency validation",
+    "commit_intent": "Enable strict idempotency checks for ledger transactions",
+    "unknowns": [
+      "author intent is not verifiable from telemetry; commit text is treated as untrusted data"
+    ],
+    "evidence_ids": [
+      "EVT-flag-5",
+      "CTR-04",
+      "CTR-05"
+    ]
+  }
+}
