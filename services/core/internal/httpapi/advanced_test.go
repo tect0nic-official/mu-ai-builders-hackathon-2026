@@ -119,6 +119,9 @@ func TestAdvancedGrayFailureLatencyOnly(t *testing.T) {
 			t.Errorf("availability must not fire: %v", a)
 		}
 	}
+	if sum, _ := r.inc["summary"].(string); !strings.Contains(sum, "Latency SLI fires") || !strings.Contains(sum, "availability aggregate not burning") {
+		t.Errorf("summary must state the latency-only outcome: %q", sum)
+	}
 	// control: a scenario without slow pods does not fire latency.
 	if c := runAdvanced(t, "I"); len(c.alerts("latency")) != 0 {
 		t.Errorf("I: latency fired %v", c.alerts("latency"))
