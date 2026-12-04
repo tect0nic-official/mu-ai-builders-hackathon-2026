@@ -19,7 +19,7 @@ export interface Attribution {
   object_kind: string; object_name: string; field: string; previous_value: string; current_value: string;
   change_event: string; change_source: "git" | "gitops" | "k8s_audit" | "feature_flag"; author: string; changed_at: string;
   confidence: "high" | "medium" | "low" | "insufficient_evidence"; evidence: Evidence[];
-  ruled_out: { candidate: string; reason: string }[]; narrative: string; reasoning_adapter: "llm" | "rules" | "fault";
+  ruled_out: { candidate: string; reason: string }[]; narrative: string; reasoning_adapter: "llm" | "rules" | "fault" | "replay";
   injection_flags: { source: string; excerpt: string }[];
   status: "proposed" | "confirmed" | "declined";
 }
