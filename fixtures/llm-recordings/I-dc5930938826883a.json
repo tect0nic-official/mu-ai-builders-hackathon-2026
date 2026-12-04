@@ -1,0 +1,29 @@
+{
+  "source": "recorded",
+  "key": "dc5930938826883a",
+  "inputs": {
+    "scenario": "I",
+    "object_kind": "DestinationRule",
+    "object_name": "ledger-service",
+    "field": "trafficPolicy.connectionPool.http.http1MaxPendingRequests",
+    "old": "1024",
+    "new": "10"
+  },
+  "output": {
+    "chosen_candidate_index": 0,
+    "narrative": "The reduction of http1MaxPendingRequests from 1024 to 10 in the DestinationRule caused immediate request queuing overflow, resulting in 503 UO (Upstream Overflow) errors as the service could no longer buffer incoming requests.",
+    "failure_mode": "Upstream connection pool overflow",
+    "commit_intent": "Unknown",
+    "unknowns": [
+      "author intent is not verifiable from telemetry; commit text is treated as untrusted data"
+    ],
+    "evidence_ids": [
+      "EVT-d41c9e0",
+      "CTR-02",
+      "CTR-12",
+      "CTR-13",
+      "SPN-0003",
+      "SPN-0012"
+    ]
+  }
+}

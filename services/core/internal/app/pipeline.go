@@ -161,7 +161,7 @@ func normalizeAttribution(att *domain.Attribution) error {
 		return fmt.Errorf("unknown confidence %q", att.Confidence)
 	}
 	switch att.ReasoningAdapter {
-	case "llm", "rules", "fault":
+	case "llm", "rules", "fault", "replay":
 	default:
 		att.ReasoningAdapter = "rules"
 	}
@@ -280,7 +280,7 @@ func (s *Service) Attribute(ctx context.Context, id string) error {
 				}
 			}
 			if after.Fallbacks > before.Fallbacks {
-				if err := s.hist(tx, id, "reasoning_fallback", "platform", map[string]any{"adapter": after.Adapter, "to": out.ReasoningAdapter, "breaker_code": after.BreakerCode, "reason": after.LastRejection}); err != nil {
+				if err := s.hist(tx, id, "reasoning_fallback", "platform", map[string]any{"adapter": after.Adapter, "from": after.Adapter, "to": out.ReasoningAdapter, "breaker_code": after.BreakerCode, "reason": after.LastRejection}); err != nil {
 					return err
 				}
 			}
