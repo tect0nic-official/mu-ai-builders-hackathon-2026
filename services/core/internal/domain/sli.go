@@ -220,7 +220,7 @@ func ComputeSLI(in SLIInput) (SLIResult, error) {
 				e += counts[mask].errs
 			}
 		}
-		excl[j] = ExclusionResult{ID: r.ID, Enabled: r.Enabled, Removed: removed[j], ErrorRateWithoutRule: safeDiv(float64(e), float64(t))}
+		excl[j] = ExclusionResult{ID: r.ID, Enabled: r.Enabled, Removed: removed[j], ErrorRateWithoutRule: safeDiv(float64(e), float64(t)), Explanation: RuleSpec{Rule: r}.Explain(removed[j])}
 	}
 
 	uvRate := safeDiv(float64(uvErrs), float64(uvTotal))

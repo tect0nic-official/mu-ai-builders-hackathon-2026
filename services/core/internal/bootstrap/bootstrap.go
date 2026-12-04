@@ -12,6 +12,7 @@ import (
 
 	"github.com/tect0nic-official/mu-ai-builders-hackathon-2026/services/core/internal/adapters/fixture"
 	"github.com/tect0nic-official/mu-ai-builders-hackathon-2026/services/core/internal/adapters/memstore"
+	notifylog "github.com/tect0nic-official/mu-ai-builders-hackathon-2026/services/core/internal/adapters/notify/log"
 	"github.com/tect0nic-official/mu-ai-builders-hackathon-2026/services/core/internal/adapters/postgres"
 	"github.com/tect0nic-official/mu-ai-builders-hackathon-2026/services/core/internal/adapters/reasoning"
 	"github.com/tect0nic-official/mu-ai-builders-hackathon-2026/services/core/internal/adapters/reasoning/rules"
@@ -115,7 +116,11 @@ func Build(ctx context.Context, env config.Env, service string, log *slog.Logger
 		closeFn()
 		return nil, err
 	}
-	svc, err := app.New(app.Deps{ReasoningStatus: ReasoningStatus(ra), Store: store, Scenarios: src, Reasoning: ra, Remediation: sim.New(src), Clock: clock{}, Policy: pol,
+	var notifier ports.Notification
+	if env.NotifyAdapter != "none" {
+		notifier = NewNotifier(env, log)
+	}
+	svc, err := app.New(app.Deps{Notifier: notifier, ReasoningStatus: ReasoningStatus(ra), Store: store, Scenarios: src, Reasoning: ra, Remediation: sim.New(src), Clock: clock{}, Policy: pol,
 		InstanceID: env.InstanceID, Instrument: telemetry.NewInstr(m), Log: log})
 	if err != nil {
 		closeFn()
@@ -124,10 +129,15 @@ func Build(ctx context.Context, env config.Env, service string, log *slog.Logger
 	return &Runtime{Env: env, Svc: svc, Store: store, SLO: slo, Metrics: m, Log: log, Close: closeFn, Telemetry: NewTelemetry(env, src)}, nil
 }
 
+// NewNotifier builds the Notification adapter chosen by NOTIFY_ADAPTER / NOTIFY_WEBHOOK_URL.
+func NewNotifier(env config.Env, log *slog.Logger) ports.Notification {
+	return notifylog.New(notifylog.Options{Log: log, WebhookURL: env.NotifyWebhookURL, MaxConcurrent: env.BulkheadMax, RetryRatio: float64(env.RetryBudgetPercent) / 100})
+}
+
 // NewTelemetry builds the query ports for the configured adapter. Swapping fixture and live is config only.
 func NewTelemetry(env config.Env, src *fixture.Source) *telemetrylive.Bundle {
 	if env.TelemetryAdapter == "live" {
-		return telemetrylive.NewLive(env.PrometheusURL, env.LokiURL, env.TempoURL, telemetrylive.Options{})
+		return telemetrylive.NewLive(env.PrometheusURL, env.LokiURL, env.TempoURL, telemetrylive.Options{MaxConcurrent: env.BulkheadMax, RetryRatio: float64(env.RetryBudgetPercent) / 100})
 	}
 	q := fixture.Queries{Src: src}
 	return &telemetrylive.Bundle{Metrics: q, Logs: q, Traces: q, Mode: "fixture", Health: func(context.Context) error { return nil }}

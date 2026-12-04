@@ -12,7 +12,12 @@ import (
 // Tempo implements ports.TraceQuery over /api/traces/{id}; Search uses /api/search (TraceQL).
 type Tempo struct{ c *client }
 
-func NewTempo(o Options) *Tempo { return &Tempo{c: newClient(o)} }
+func NewTempo(o Options) *Tempo {
+	if o.Name == "" {
+		o.Name = "tempo"
+	}
+	return &Tempo{c: newClient(o)}
+}
 
 type otlpValue struct {
 	StringValue string   `json:"stringValue"`

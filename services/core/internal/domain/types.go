@@ -68,6 +68,7 @@ type ExclusionResult struct {
 	Enabled              bool    `json:"enabled"`
 	Removed              int64   `json:"removed"`
 	ErrorRateWithoutRule float64 `json:"error_rate_without_rule"`
+	Explanation          string  `json:"explanation,omitempty"`
 }
 
 type UserVisible struct {

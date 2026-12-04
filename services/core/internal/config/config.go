@@ -3,6 +3,7 @@ package config
 import (
 	"errors"
 	"os"
+	"strconv"
 	"strings"
 )
 
@@ -23,6 +24,12 @@ type Env struct {
 	PrometheusURL    string
 	LokiURL          string
 	TempoURL         string
+	// NotifyAdapter selects the Notification adapter: log | none. NotifyWebhookURL optionally also posts there.
+	NotifyAdapter    string
+	NotifyWebhookURL string
+	// BulkheadMax bounds concurrent calls per outbound adapter; RetryBudgetPercent caps retries as a percentage of requests.
+	BulkheadMax        int
+	RetryBudgetPercent int
 }
 
 func Load() (Env, error) {
@@ -43,6 +50,16 @@ func Load() (Env, error) {
 		PrometheusURL:    getenv("PROMETHEUS_URL", "http://localhost:9090"),
 		LokiURL:          getenv("LOKI_URL", "http://localhost:3100"),
 		TempoURL:         getenv("TEMPO_URL", "http://localhost:3200"),
+
+		NotifyAdapter:      getenv("NOTIFY_ADAPTER", "log"),
+		NotifyWebhookURL:   os.Getenv("NOTIFY_WEBHOOK_URL"),
+		BulkheadMax:        atoi(getenv("BULKHEAD_MAX", "16"), 16),
+		RetryBudgetPercent: atoi(getenv("RETRY_BUDGET_PERCENT", "10"), 10),
+	}
+	switch e.NotifyAdapter {
+	case "log", "none":
+	default:
+		errs0 = append(errs0, errors.New("NOTIFY_ADAPTER must be log or none"))
 	}
 	switch e.TelemetryAdapter {
 	case "fixture", "live":
@@ -65,6 +82,13 @@ func Load() (Env, error) {
 func getenv(k, def string) string {
 	if v := os.Getenv(k); v != "" {
 		return v
+	}
+	return def
+}
+
+func atoi(s string, def int) int {
+	if n, err := strconv.Atoi(s); err == nil && n > 0 {
+		return n
 	}
 	return def
 }

@@ -77,6 +77,102 @@ func subset(sc *ports.Scenario) bool {
 	return sc.CanaryRoutes || len(sc.Pods) > 0 || len(sc.Counters) > 0
 }
 
+// ---- typed stages (Pipes and Filters): detect -> measure SLI -> evaluate ladder -> blast radius ----
+
+type sliMeasured struct {
+	sc   *ports.Scenario
+	ind  domain.Indicator
+	slo  *domain.SLOEval
+	sev  domain.Severity
+	page *domain.LadderResult // page-action tier firing on both windows, when any
+}
+
+type blasted struct {
+	sliMeasured
+	blast     domain.BlastRadius
+	sevReason string
+}
+
+// observed publishes StageCompleted when a stage finishes without stopping the chain.
+func observed[I, O any](s *Service, entity string, st domain.Stage[I, O]) domain.Stage[I, O] {
+	return domain.StageFunc[I, O]{N: st.Name(), F: func(ctx context.Context, in I) (O, *domain.Stop, error) {
+		out, stop, err := st.Run(ctx, in)
+		if err == nil && stop == nil {
+			s.bus.Publish(ctx, domain.StageCompleted{Entity: entity, Stage: st.Name(), At: s.now()})
+		}
+		return out, stop, err
+	}}
+}
+
+func (s *Service) detectStage() domain.Stage[string, *ports.Scenario] {
+	return domain.StageFunc[string, *ports.Scenario]{N: "detect", F: func(ctx context.Context, id string) (*ports.Scenario, *domain.Stop, error) {
+		cctx, end := s.d.Instrument.Stage(ctx, "collect")
+		sc, err := s.d.Scenarios.Scenario(cctx, id) // id resolution: 404, never substituted
+		end(err)
+		return sc, nil, err
+	}}
+}
+
+func (s *Service) measureStage() domain.Stage[*ports.Scenario, sliMeasured] {
+	return domain.StageFunc[*ports.Scenario, sliMeasured]{N: "measure_sli", F: func(ctx context.Context, sc *ports.Scenario) (sliMeasured, *domain.Stop, error) {
+		octx, end := s.d.Instrument.Stage(ctx, "observe")
+		m := sliMeasured{sc: sc}
+		var err error
+		if len(sc.Counters) > 0 { // Part II counters scenario
+			m.ind, m.slo, m.sev, err = s.observeCounters(sc)
+			domain.ApplyBudget(&m.ind, s.budgetPeriod())
+		} else {
+			var res domain.SLIResult
+			res, err = s.observe(octx, sc)
+			m.ind = res.Indicator
+		}
+		end(err)
+		if err != nil {
+			return m, nil, err
+		}
+		if m.ind.NoData || m.ind.RawRequests == 0 {
+			return m, &domain.Stop{Stage: "measure_sli", Reason: "no traffic in the observation window"}, nil
+		}
+		return m, nil, nil
+	}}
+}
+
+func (s *Service) ladderStage() domain.Stage[sliMeasured, sliMeasured] {
+	return domain.StageFunc[sliMeasured, sliMeasured]{N: "evaluate_ladder", F: func(_ context.Context, m sliMeasured) (sliMeasured, *domain.Stop, error) {
+		if r, ok := domain.PageFiring(m.ind.Ladder); ok {
+			m.page = &r
+		}
+		return m, nil, nil
+	}}
+}
+
+func (s *Service) blastStage() domain.Stage[sliMeasured, blasted] {
+	return domain.StageFunc[sliMeasured, blasted]{N: "blast_radius", F: func(ctx context.Context, m sliMeasured) (blasted, *domain.Stop, error) {
+		_, end := s.d.Instrument.Stage(ctx, "correlate")
+		sc, ind := m.sc, m.ind
+		affected := map[string]bool{}
+		for _, o := range sc.Observations {
+			if o.Error && o.Service != "" {
+				affected[o.Service] = true
+			}
+		}
+		svcs := []string{}
+		for n := range affected {
+			svcs = append(svcs, n)
+		}
+		if len(svcs) == 0 {
+			svcs = []string{s.edge}
+		}
+		blast := domain.ComputeBlastRadius(domain.BlastInput{Indicator: ind, AffectedServices: svcs, AffectedPods: sc.AffectedPods, AffectedRoutes: affectedRoutes(sc.Observations), UpstreamTotal: sc.UpstreamTotal, UpstreamRetry: sc.UpstreamRetry})
+		out := blasted{sliMeasured: m, blast: blast, sevReason: "counter SLO alert policy (page alert on the aggregate burn ladder)"}
+		if m.slo == nil {
+			out.sev, out.sevReason = domain.ClassifySeverityReason(severityInput(ind, sc, false, blast.UserVisible))
+		}
+		end(nil)
+		return out, nil, nil
+	}}
+}
+
 // RunScenario ingests a scenario fixture and creates an incident in DETECTED.
 func (s *Service) RunScenario(ctx context.Context, a Actor, key, id string) (Result, error) {
 	f := map[string]string{}
@@ -87,51 +183,17 @@ func (s *Service) RunScenario(ctx context.Context, a Actor, key, id string) (Res
 	if len(f) > 0 {
 		return Result{}, &domain.ValidationError{Fields: f}
 	}
-	cctx, endCollect := s.d.Instrument.Stage(ctx, "collect")
-	sc, err := s.d.Scenarios.Scenario(cctx, id) // id resolution: 404, never substituted
-	endCollect(err)
+	entity := "scenario:" + id
+	chain := domain.Pipe(domain.Pipe(domain.Pipe(observed(s, entity, s.detectStage()), observed(s, entity, s.measureStage())), observed(s, entity, s.ladderStage())), observed(s, entity, s.blastStage()))
+	bl, stop, err := chain.Run(ctx, id)
 	if err != nil {
 		return Result{}, err
 	}
-	octx, endObserve := s.d.Instrument.Stage(ctx, "observe")
-	var ind domain.Indicator
-	var slo *domain.SLOEval
-	var sev domain.Severity
-	if len(sc.Counters) > 0 { // Part II counters scenario
-		ind, slo, sev, err = s.observeCounters(sc)
-		domain.ApplyBudget(&ind, s.budgetPeriod())
-	} else {
-		var res domain.SLIResult
-		res, err = s.observe(octx, sc)
-		ind = res.Indicator
+	if stop != nil {
+		s.stageStop(ctx, entity, stop)
+		return Result{}, &domain.ValidationError{Fields: map[string]string{"scenario": stop.Reason}}
 	}
-	endObserve(err)
-	if err != nil {
-		return Result{}, err
-	}
-	if ind.NoData || ind.RawRequests == 0 {
-		return Result{}, &domain.ValidationError{Fields: map[string]string{"scenario": "no traffic in the observation window"}}
-	}
-	_, endCorr := s.d.Instrument.Stage(ctx, "correlate")
-	affected := map[string]bool{}
-	for _, o := range sc.Observations {
-		if o.Error && o.Service != "" {
-			affected[o.Service] = true
-		}
-	}
-	svcs := []string{}
-	for n := range affected {
-		svcs = append(svcs, n)
-	}
-	if len(svcs) == 0 {
-		svcs = []string{s.edge}
-	}
-	blast := domain.ComputeBlastRadius(domain.BlastInput{Indicator: ind, AffectedServices: svcs, AffectedPods: sc.AffectedPods, AffectedRoutes: affectedRoutes(sc.Observations), UpstreamTotal: sc.UpstreamTotal, UpstreamRetry: sc.UpstreamRetry})
-	sevReason := "counter SLO alert policy (page alert on the aggregate burn ladder)"
-	if slo == nil {
-		sev, sevReason = domain.ClassifySeverityReason(severityInput(ind, sc, false, blast.UserVisible))
-	}
-	endCorr(nil)
+	ind, slo, sev, blast, sevReason := bl.ind, bl.slo, bl.sev, bl.blast, bl.sevReason
 	ctl, err := s.Control(ctx)
 	if err != nil {
 		return Result{}, err
@@ -266,6 +328,12 @@ func (s *Service) Attribute(ctx context.Context, id string) error {
 		s.d.Instrument.Breaker(name, code)
 	}
 	needs := out.Confidence == "insufficient_evidence"
+	switch {
+	case reason != "":
+		s.stageStop(ctx, id, &domain.Stop{Stage: "attribute", Reason: reason})
+	case needs:
+		s.stageStop(ctx, id, &domain.Stop{Stage: "attribute", Reason: "insufficient evidence: manual review required"})
+	}
 	prior := s.findRecurrence(ctx, id, inc.Service, out)
 	return s.withRetry(ctx, id, func() error {
 		return s.d.Store.InTx(ctx, func(tx ports.Tx) error {

@@ -78,6 +78,8 @@ type Deps struct {
 	Log             *slog.Logger
 	// AgentModel chooses the next typed tool when reasoning is an LLM; nil = deterministic fallback policy.
 	AgentModel ports.AgentModel
+	// Notifier receives operator notifications from the event bus subscriber; nil disables.
+	Notifier ports.Notification
 }
 
 type Service struct {
@@ -85,6 +87,7 @@ type Service struct {
 	chain domain.Chain
 	edge  string
 	tel   telState
+	bus   *domain.EventBus
 }
 
 func New(d Deps) (*Service, error) {
@@ -126,7 +129,10 @@ func New(d Deps) (*Service, error) {
 	if len(names) == 0 {
 		return nil, errors.New("app: policy has no edge-path service")
 	}
-	return &Service{d: d, chain: chain, edge: names[0]}, nil
+	svc := &Service{d: d, chain: chain, edge: names[0], bus: &domain.EventBus{}}
+	svc.d.Store = evStore{Store: d.Store, s: svc}
+	svc.subscribe()
+	return svc, nil
 }
 
 // ---- identity ----

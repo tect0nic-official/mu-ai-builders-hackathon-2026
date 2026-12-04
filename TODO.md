@@ -35,6 +35,7 @@ Rule: depth before breadth. One scenario through the whole chain beats eight hal
 - Fixtures + OTel + LLM/agent + README → @owner-4
 
 ## Done
+- [x] §19 patterns explicit + tested (#81)
 - [x] next_id no-truncate + versioned migrations on deploy (#75)
 - [x] Bounded agent loop, typed tools, trajectory, budgets, autonomy (#51)
 - [x] Ladder tiers, budget remaining, blast radius detail, reopen/recurrence (#50)

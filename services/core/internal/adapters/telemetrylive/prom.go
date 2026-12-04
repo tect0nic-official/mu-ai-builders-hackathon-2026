@@ -14,7 +14,12 @@ import (
 // Prometheus implements ports.MetricsQuery over /api/v1/query_range (PromQL).
 type Prometheus struct{ c *client }
 
-func NewPrometheus(o Options) *Prometheus { return &Prometheus{c: newClient(o)} }
+func NewPrometheus(o Options) *Prometheus {
+	if o.Name == "" {
+		o.Name = "prometheus"
+	}
+	return &Prometheus{c: newClient(o)}
+}
 
 // Query runs a PromQL range query. Results are capped at MaxItems samples.
 func (p *Prometheus) Query(ctx context.Context, expr string, r ports.TimeRange) ([]ports.Sample, error) {
