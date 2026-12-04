@@ -35,6 +35,7 @@ Rule: depth before breadth. One scenario through the whole chain beats eight hal
 - Fixtures + OTel + LLM/agent + README → @owner-4
 
 ## Done
+- [x] Alerts fire/clear (PageBurnRate, ActionQueueStalled, ControllerReverted), collector prometheus receiver, LLM spans, platform SLO (#86)
 - [x] §19 patterns explicit + tested (#81)
 - [x] EN/বাংলা toggle in web and mobile (#100)
 - [x] Rules of evidence doc + errata map + README requirement map refresh (#88)
