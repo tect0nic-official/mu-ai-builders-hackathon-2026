@@ -36,6 +36,7 @@ Rule: depth before breadth. One scenario through the whole chain beats eight hal
 
 ## Done
 - [x] Remediation dispatched via transactional outbox + worker, exactly-once (#83)
+- [x] R11 Git revert-PR Saga + gitpr remediation adapter (#62)
 - [x] Per-service SLIs at the edge + R6 monitored-service-down demo (#85)
 - [x] Alerts fire/clear (PageBurnRate, ActionQueueStalled, ControllerReverted), collector prometheus receiver, LLM spans, platform SLO (#86)
 - [x] §19 patterns explicit + tested (#81)
