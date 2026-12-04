@@ -10,3 +10,8 @@
 .dark {
   color-scheme: dark;
 }
+
+/* Bangla: system font stack with Noto Sans Bengali fallback (no webfont download). */
+html[lang="bn"] body {
+  font-family: system-ui, -apple-system, "Segoe UI", "Noto Sans Bengali", "Nirmala UI", "Kalpurush", sans-serif;
+}

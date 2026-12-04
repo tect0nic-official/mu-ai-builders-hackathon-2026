@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useState } from "react";
+import { useI18n } from "@/lib/i18n";
 import { Card } from "./ui";
 
 type PingState = "checking" | "up" | "down";
@@ -105,8 +106,9 @@ function OpsLinkItem({ label, href: rawHref, ping }: OpsLink) {
 
 /** Quick links to the observability stack, running services and project docs. */
 export function OpsLinks() {
+  const { t } = useI18n();
   return (
-    <Card title="Ops links">
+    <Card title={t("sec.opsLinks")}>
       <div className="grid gap-3 sm:grid-cols-3">
         {GROUPS.map((group) => (
           <div key={group.title}>

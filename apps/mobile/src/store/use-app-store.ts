@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import AsyncStorage from "@react-native-async-storage/async-storage";
+import { DEFAULT_LANG, isLang, type Lang } from "../i18n/dict";
 import type { Role } from "../types";
 import {
   DEFAULT_ACTOR,
@@ -12,6 +13,8 @@ import {
   SETTINGS_STORAGE_KEY,
   type ThemeMode
 } from "../utils/config";
+
+const LANG_STORAGE_KEY = "mu.mobile.lang";
 
 export type RouteName = "dashboard" | "incident" | "links" | "settings";
 
@@ -27,12 +30,14 @@ interface AppState {
   actor: string;
   role: Role;
   theme: ThemeMode;
+  lang: Lang;
   hydrated: boolean;
   route: RouteName;
   incidentId: string | null;
   loadSettings: () => Promise<void>;
   saveSettings: (settings: { apiBaseUrl: string; actor: string; role: Role }) => Promise<void>;
   setTheme: (theme: ThemeMode) => Promise<void>;
+  setLang: (lang: Lang) => Promise<void>;
   navigate: (route: Exclude<RouteName, "incident">) => void;
   openIncident: (id: string) => void;
   goBack: () => void;
@@ -63,6 +68,7 @@ export const useAppStore = create<AppState>((set, get) => ({
   actor: DEFAULT_ACTOR,
   role: DEFAULT_ROLE,
   theme: DEFAULT_THEME,
+  lang: DEFAULT_LANG,
   hydrated: false,
   route: "dashboard",
   incidentId: null,
@@ -80,6 +86,12 @@ export const useAppStore = create<AppState>((set, get) => ({
       }
     } catch {
       // Corrupt storage falls back to defaults; never block app start.
+    }
+    try {
+      const lang = await AsyncStorage.getItem(LANG_STORAGE_KEY);
+      if (isLang(lang)) set({ lang });
+    } catch {
+      // Stay English.
     } finally {
       set({ hydrated: true });
     }
@@ -98,6 +110,14 @@ export const useAppStore = create<AppState>((set, get) => ({
     set({ theme });
     const state = get();
     await persist({ apiBaseUrl: state.apiBaseUrl, actor: state.actor, role: state.role, theme });
+  },
+  setLang: async (lang) => {
+    set({ lang });
+    try {
+      await AsyncStorage.setItem(LANG_STORAGE_KEY, lang);
+    } catch {
+      // Session-only.
+    }
   },
   navigate: (route) => set({ route, incidentId: null }),
   openIncident: (id) => set({ route: "incident", incidentId: id }),

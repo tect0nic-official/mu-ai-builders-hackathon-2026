@@ -10,6 +10,7 @@ Hexagonal (ports and adapters): a stdlib-only domain core (SLI math, exclusions,
 
 - Go (`services/core`): domain core, API (2 instances), background worker
 - Next.js operator UI (`apps/web`)
+- EN/বাংলা language toggle in web and mobile (English default, Bangla optional, persisted; ids, numbers and BST timestamps stay untranslated)
 - Postgres: shared store (incidents, history, idempotency, outbox)
 - nginx load balancer :8080 to api-1 :8001 / api-2 :8002
 - OTel Collector, Prometheus, Loki, Tempo, Grafana (`infra/observability`)

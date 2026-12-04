@@ -1,10 +1,12 @@
 "use client";
 import { useEffect, useState } from "react";
+import { useI18n } from "@/lib/i18n";
 
 const STORAGE_KEY = "mu.theme";
 
 /** Light is the default; dark is opt-in and persisted in localStorage. */
 export function ThemeToggle() {
+  const { t } = useI18n();
   const [dark, setDark] = useState(false);
 
   useEffect(() => {
@@ -27,10 +29,10 @@ export function ThemeToggle() {
       type="button"
       onClick={toggle}
       aria-pressed={dark}
-      aria-label={dark ? "Switch to light theme" : "Switch to dark theme"}
+      aria-label={dark ? t("theme.toLight") : t("theme.toDark")}
       className="rounded border border-slate-300 bg-white px-2 py-1 text-xs font-medium text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
     >
-      {dark ? "Light" : "Dark"}
+      {dark ? t("theme.light") : t("theme.dark")}
     </button>
   );
 }
