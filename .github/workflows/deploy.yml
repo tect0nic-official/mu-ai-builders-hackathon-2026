@@ -5,23 +5,43 @@ on:
       image_tag:
         description: Image tag to deploy
         default: latest
+  workflow_run:
+    workflows: [Images]
+    types: [completed]
+    branches: [main]
 permissions:
   contents: read
+concurrency:
+  group: deploy-vps
+  cancel-in-progress: false
 jobs:
   deploy:
-    if: vars.VPS_ENABLED == 'true'
+    if: vars.VPS_ENABLED == 'true' && (github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success')
     runs-on: ubuntu-latest
     environment: production
     steps:
-      - uses: appleboy/ssh-action@v1
-        env:
-          IMAGE_TAG: ${{ inputs.image_tag }}
+      - uses: actions/checkout@v5
+      - uses: appleboy/scp-action@v0.1.7
         with:
           host: ${{ secrets.VPS_HOST }}
           username: ${{ secrets.VPS_USER }}
           key: ${{ secrets.VPS_SSH_KEY }}
-          envs: IMAGE_TAG
+          source: docker-compose.prod.yml,infra/nginx/nginx.prod.conf,infra/postgres,infra/observability,db/postgres/migrations
+          target: /opt/mu
+      - uses: appleboy/ssh-action@v1
+        env:
+          IMAGE_TAG: ${{ inputs.image_tag || 'latest' }}
+          GHCR_TOKEN: ${{ secrets.GHCR_TOKEN }}
+        with:
+          host: ${{ secrets.VPS_HOST }}
+          username: ${{ secrets.VPS_USER }}
+          key: ${{ secrets.VPS_SSH_KEY }}
+          envs: IMAGE_TAG,GHCR_TOKEN
           script: |
-            cd ~/mu
+            set -e
+            cd /opt/mu
+            echo "$GHCR_TOKEN" | docker login ghcr.io -u ${{ github.actor }} --password-stdin
+            export IMAGE_TAG
             docker compose -f docker-compose.prod.yml pull
-            docker compose -f docker-compose.prod.yml up -d
+            docker compose -f docker-compose.prod.yml up -d --remove-orphans
+            docker image prune -f

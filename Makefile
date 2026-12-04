@@ -91,3 +91,14 @@ fmt: ## Format Go + TS
 	cd $(CORE) && gofmt -w .
 	pnpm -r format
 check: lint typecheck test ## Everything CI runs
+
+## ---------- VPS (ssh alias mu-vps) ----------
+.PHONY: vps-bootstrap vps-deploy vps-logs vps-ps
+vps-bootstrap: ## Install Docker + firewall on the VPS (one-time)
+	ssh mu-vps 'bash -s' < scripts/vps-bootstrap.sh
+vps-deploy: ## Sync files and pull/up on the VPS
+	scripts/vps-deploy.sh
+vps-logs: ## Tail VPS logs
+	ssh mu-vps 'cd /opt/mu && docker compose -f docker-compose.prod.yml logs -f --tail=100'
+vps-ps: ## VPS container status
+	ssh mu-vps 'cd /opt/mu && docker compose -f docker-compose.prod.yml ps'

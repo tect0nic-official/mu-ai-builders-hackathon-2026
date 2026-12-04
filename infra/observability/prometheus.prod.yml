@@ -1,0 +1,19 @@
+global:
+  scrape_interval: 15s
+rule_files:
+  - /etc/prometheus/alerts.yml
+scrape_configs:
+  - job_name: otel-collector
+    static_configs: [{ targets: ["otel-collector:8889"] }]
+  - job_name: prometheus
+    static_configs: [{ targets: ["localhost:9090"] }]
+  - job_name: platform-api
+    metrics_path: /metrics
+    static_configs:
+      - { targets: ["api-1:8001"], labels: { instance_id: api-1, service: api } }
+      - { targets: ["api-2:8002"], labels: { instance_id: api-2, service: api } }
+  - job_name: platform-worker
+    metrics_path: /metrics
+    static_configs:
+      - { targets: ["worker:8003"], labels: { instance_id: worker, service: worker } }
+  # Platform own's own /metrics endpoint here (R13: observe the observer).
