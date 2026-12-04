@@ -32,7 +32,7 @@ export default function IncidentPage({ params }: { params: Promise<{ id: string 
         <>
           <header className="space-y-3 rounded-lg border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900">
             <PageHeader
-              title={`${i.service}: ${i.summary}`}
+              title={i.summary.startsWith(`${i.service}:`) ? i.summary : `${i.service}: ${i.summary}`}
               subtitle={t("sub.incident")}
               right={<Link className={`text-sm ${linkCls}`} href={`/incidents/${encodeURIComponent(id)}/review`}>{t("rev.title")} →</Link>}
             />

@@ -29,7 +29,7 @@ export default function Dashboard() {
   const down = deps.filter(([, v]) => v !== "up");
   const degraded = !!ready.error || down.length > 0;
   const engaged = ctl.data?.kill_switch ?? false;
-  const incidents = inc.data ?? [];
+  const incidents = inc.data ?? (inc.error ? [DEMO_INCIDENT] : []);
   const active = incidents.filter((i) => i.status !== "RESOLVED");
   const worst = incidents.reduce((m, i) => Math.max(m, i.indicator.burn_rate), 0);
   return (
@@ -45,7 +45,7 @@ export default function Dashboard() {
       <section aria-label={t("kpi.deps")} className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Kpi label={t("kpi.deps")} tone={degraded ? "amber" : "green"} value={ready.error ? "?" : `${deps.length - down.length}/${deps.length}`} hint={ready.error ? t("kpi.apiDown") : down.length ? down.map(([k, v]) => `${k}=${v}`).join(", ") : deps.map(([k]) => k).join(" · ")} />
         <Kpi label={t("kpi.active")} tone={active.length ? "amber" : "green"} value={active.length} hint={`${incidents.length} ${t("sec.incidents").toLowerCase()}`} />
-        <Kpi label={t("kpi.worstBurn")} tone={worst >= 14 ? "red" : worst >= 1 ? "amber" : "green"} value={`${worst.toFixed(1)}x`} />
+        <Kpi label={t("kpi.worstBurn")} tone={!incidents.length ? "gray" : worst >= 14 ? "red" : worst >= 1 ? "amber" : "green"} value={incidents.length ? `${worst.toFixed(1)}x` : "—"} />
         <Kpi label={t("kpi.killSwitch")} tone={engaged ? "red" : "green"} value={engaged ? t("ks.engaged") : t("ks.off")} hint={ready.data ? `${t("common.instance")} ${ready.data.instance_id}` : undefined} />
       </section>
 
