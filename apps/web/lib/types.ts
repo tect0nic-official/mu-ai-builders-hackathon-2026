@@ -119,3 +119,9 @@ export interface ErrorBody {
   error: ErrorCode | string; message: string; detail?: string; current_status?: string;
   fields?: Record<string, string> | string[]; required_role?: string; human?: string; changed_at?: string; manual_review?: boolean;
 }
+export interface ServiceSLI {
+  service: string; user_path: boolean; status: "ok" | "burning" | "page" | "no_data" | "internal_only";
+  objective?: number; requests: number; errors: number; sli: number | null; error_rate: number | null;
+  burn_rate: number | null; budget_remaining_fraction: number | null; note: string;
+}
+export interface ServiceSLIs { scenario: string; services: ServiceSLI[]; note: string }

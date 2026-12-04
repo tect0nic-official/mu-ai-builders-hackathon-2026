@@ -40,6 +40,13 @@ func (s *Source) Scenario(ctx context.Context, id string) (*ports.Scenario, erro
 	if sc, ok := s.cache[id]; ok {
 		return sc, nil
 	}
+	if base, variant, ok := splitVariant(id); ok {
+		sc, err := s.variantLocked(ctx, id, base, variant)
+		if err != nil {
+			return nil, err
+		}
+		return sc, nil
+	}
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}

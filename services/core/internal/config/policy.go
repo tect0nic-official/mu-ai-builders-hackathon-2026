@@ -41,7 +41,8 @@ func ParseDuration(s string) (time.Duration, error) {
 }
 
 type SLO struct {
-	Services map[string]struct {
+	ServiceSLIs ServiceSLIs `yaml:"service_slis"`
+	Services    map[string]struct {
 		EdgePath        bool    `yaml:"edge_path"`
 		MeasuredAt      string  `yaml:"measured_at"`
 		Objective       float64 `yaml:"objective"`
