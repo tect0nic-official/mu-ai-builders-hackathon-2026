@@ -14,7 +14,7 @@ import { IncidentScreen } from "../screens/IncidentScreen";
 import { LinksScreen } from "../screens/LinksScreen";
 import { SettingsScreen } from "../screens/SettingsScreen";
 import { useAppStore, type RouteName } from "../store/use-app-store";
-import { colors, spacing, typography } from "../theme";
+import { spacing, typography, useThemeColors, useThemedStyles, type ColorTokens } from "../theme";
 import { roleTone } from "../utils/format";
 
 interface TabItem {
@@ -36,6 +36,8 @@ export function AppNavigator() {
   const navigate = useAppStore((state) => state.navigate);
   const goBack = useAppStore((state) => state.goBack);
   const insets = useSafeAreaInsets();
+  const colors = useThemeColors();
+  const styles = useThemedStyles(createStyles);
   const showIncident = route === "incident" && incidentId !== null;
 
   return (
@@ -99,59 +101,60 @@ export function AppNavigator() {
   );
 }
 
-const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: colors.background },
-  header: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: spacing.sm,
-    paddingHorizontal: spacing.screenGutter,
-    paddingBottom: spacing.sm,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.border,
-    backgroundColor: colors.backgroundElevated
-  },
-  brandMark: {
-    width: 32,
-    height: 32,
-    borderRadius: spacing.borderRadiusSm,
-    backgroundColor: colors.accentSoft,
-    borderWidth: 1,
-    borderColor: colors.accent,
-    alignItems: "center",
-    justifyContent: "center"
-  },
-  backButton: {
-    width: 32,
-    height: 32,
-    borderRadius: spacing.borderRadiusSm,
-    borderWidth: 1,
-    borderColor: colors.borderStrong,
-    alignItems: "center",
-    justifyContent: "center"
-  },
-  brandText: { flex: 1, gap: 1 },
-  brandTitle: { color: colors.textPrimary, fontSize: typography.fontSize.md, fontWeight: "800", letterSpacing: 0.3 },
-  brandSubtitle: { color: colors.textMuted, fontSize: typography.fontSize.xs },
-  screen: { flex: 1 },
-  tabBar: {
-    flexDirection: "row",
-    borderTopWidth: 1,
-    borderTopColor: colors.border,
-    backgroundColor: colors.backgroundElevated,
-    paddingTop: 4
-  },
-  tab: { flex: 1, alignItems: "center", justifyContent: "center", gap: 2, minHeight: 48 },
-  tabIndicator: {
-    position: "absolute",
-    top: 0,
-    width: 22,
-    height: 2,
-    borderRadius: 1,
-    backgroundColor: "transparent"
-  },
-  tabIndicatorActive: { backgroundColor: colors.accent },
-  tabLabel: { color: colors.textMuted, fontSize: typography.fontSize.micro, fontWeight: "700" },
-  tabLabelActive: { color: colors.accent },
-  pressed: { opacity: 0.65 }
-});
+const createStyles = (colors: ColorTokens) =>
+  StyleSheet.create({
+    root: { flex: 1, backgroundColor: colors.background },
+    header: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: spacing.sm,
+      paddingHorizontal: spacing.screenGutter,
+      paddingBottom: spacing.sm,
+      borderBottomWidth: 1,
+      borderBottomColor: colors.border,
+      backgroundColor: colors.backgroundElevated
+    },
+    brandMark: {
+      width: 32,
+      height: 32,
+      borderRadius: spacing.borderRadiusSm,
+      backgroundColor: colors.accentSoft,
+      borderWidth: 1,
+      borderColor: colors.accent,
+      alignItems: "center",
+      justifyContent: "center"
+    },
+    backButton: {
+      width: 32,
+      height: 32,
+      borderRadius: spacing.borderRadiusSm,
+      borderWidth: 1,
+      borderColor: colors.borderStrong,
+      alignItems: "center",
+      justifyContent: "center"
+    },
+    brandText: { flex: 1, gap: 1 },
+    brandTitle: { color: colors.textPrimary, fontSize: typography.fontSize.md, fontWeight: "800", letterSpacing: 0.3 },
+    brandSubtitle: { color: colors.textMuted, fontSize: typography.fontSize.xs },
+    screen: { flex: 1 },
+    tabBar: {
+      flexDirection: "row",
+      borderTopWidth: 1,
+      borderTopColor: colors.border,
+      backgroundColor: colors.backgroundElevated,
+      paddingTop: 4
+    },
+    tab: { flex: 1, alignItems: "center", justifyContent: "center", gap: 2, minHeight: 48 },
+    tabIndicator: {
+      position: "absolute",
+      top: 0,
+      width: 22,
+      height: 2,
+      borderRadius: 1,
+      backgroundColor: "transparent"
+    },
+    tabIndicatorActive: { backgroundColor: colors.accent },
+    tabLabel: { color: colors.textMuted, fontSize: typography.fontSize.micro, fontWeight: "700" },
+    tabLabelActive: { color: colors.accent },
+    pressed: { opacity: 0.65 }
+  });

@@ -6,15 +6,15 @@ import type { BlastRadius, HistoryEvent, Incident } from "@/lib/types";
 import { Badge, Btn, Card, ErrorBox, fmt, inputCls, pct } from "./ui";
 
 export function BlastCard({ b }: { b: BlastRadius | null }) {
-  if (!b) return <Card title="Blast radius"><p className="text-sm text-zinc-400">Not computed.</p></Card>;
+  if (!b) return <Card title="Blast radius"><p className="text-sm text-slate-600 dark:text-slate-400">Not computed.</p></Card>;
   return (
     <Card title="Blast radius" right={<Badge tone={b.user_visible ? "red" : "green"}>{b.user_visible ? "user-visible" : "internal only"}</Badge>}>
       <dl className="grid grid-cols-[10rem_1fr] gap-y-0.5 text-sm">
-        <dt className="text-zinc-400">Services</dt><dd>{b.affected_services.join(", ")}</dd>
-        <dt className="text-zinc-400">Internal err rate</dt><dd>{pct(b.internal_error_rate)}</dd>
-        <dt className="text-zinc-400">User-visible rate</dt><dd>{pct(b.user_visible_error_rate)}</dd>
-        <dt className="text-zinc-400">Retry amplification</dt><dd>{b.retry_amplification.toFixed(2)}x</dd>
-        {b.affected_pods && <><dt className="text-zinc-400">Pods</dt><dd>{b.affected_pods.join(", ")}</dd></>}
+        <dt className="text-slate-600 dark:text-slate-400">Services</dt><dd>{b.affected_services.join(", ")}</dd>
+        <dt className="text-slate-600 dark:text-slate-400">Internal err rate</dt><dd>{pct(b.internal_error_rate)}</dd>
+        <dt className="text-slate-600 dark:text-slate-400">User-visible rate</dt><dd>{pct(b.user_visible_error_rate)}</dd>
+        <dt className="text-slate-600 dark:text-slate-400">Retry amplification</dt><dd>{b.retry_amplification.toFixed(2)}x</dd>
+        {b.affected_pods && <><dt className="text-slate-600 dark:text-slate-400">Pods</dt><dd>{b.affected_pods.join(", ")}</dd></>}
       </dl>
     </Card>
   );
@@ -38,7 +38,7 @@ export function VerificationCard({ id, inc, onChange }: { id: string; inc: Incid
         <Btn tone="green" pending={v.pending} onClick={() => void v.run({ cause_removed: cause, symptom_resolved: symptom, notes })}>Record verification</Btn>
         <ErrorBox error={v.error} />
       </form>
-      <form className="mt-3 space-y-1 border-t border-zinc-800 pt-2" onSubmit={(e) => e.preventDefault()}>
+      <form className="mt-3 space-y-1 border-t border-slate-200 dark:border-slate-800 pt-2" onSubmit={(e) => e.preventDefault()}>
         <input aria-label="Closure summary" placeholder="closure summary" className={inputCls} value={summary} onChange={(e) => setSummary(e.target.value)} />
         <div className="flex gap-2">
           <Btn tone="blue" pending={c.pending} disabled={!summary} onClick={() => void c.run({ summary })}>Close incident</Btn>
@@ -56,13 +56,13 @@ export function HistoryCard({ events }: { events: HistoryEvent[] }) {
     <Card title="History">
       <ol className="space-y-1 text-sm">
         {events.map((e) => (
-          <li key={e.id} className="flex flex-wrap gap-x-2 border-l-2 border-zinc-700 pl-2">
-            <time dateTime={e.at} className="text-zinc-400">{fmt(e.at)}</time>
+          <li key={e.id} className="flex flex-wrap gap-x-2 border-l-2 border-slate-300 dark:border-slate-700 pl-2">
+            <time dateTime={e.at} className="text-slate-600 dark:text-slate-400">{fmt(e.at)}</time>
             <b>{e.type}</b><span>{e.actor}</span><Badge tone="gray" title="API instance that handled this">{e.instance_id}</Badge>
-            {Object.keys(e.payload).length > 0 && <code className="text-xs text-zinc-500">{JSON.stringify(e.payload)}</code>}
+            {Object.keys(e.payload).length > 0 && <code className="text-xs text-slate-500 dark:text-slate-400">{JSON.stringify(e.payload)}</code>}
           </li>
         ))}
-        {events.length === 0 && <li className="text-zinc-400">No events.</li>}
+        {events.length === 0 && <li className="text-slate-600 dark:text-slate-400">No events.</li>}
       </ol>
     </Card>
   );
