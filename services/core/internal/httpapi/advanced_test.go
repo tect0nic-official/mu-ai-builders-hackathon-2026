@@ -162,38 +162,42 @@ func TestAdvancedPromptInjectionFlaggedAndAttributed(t *testing.T) {
 }
 
 func TestAdvancedAlertStormOneIncident(t *testing.T) {
-	e := newEnv(t, nil)
-	id := e.attributed("O")
-	list := e.do("GET", "/incidents", "viewer", "", nil)
-	if items, _ := list.M["items"].([]any); len(items) > 1 {
-		t.Fatalf("O: want one incident, got %d", len(items))
-	}
-	inc := e.do("GET", "/incidents/"+id, "viewer", "", nil)
-	a := inc.M["attribution"].(map[string]any)
-	if a["object_name"] != "ledger-service" || a["confidence"] == "insufficient_evidence" {
-		t.Errorf("O: single upstream cause expected: %v", a)
-	}
-	total, _ := inc.M["observations_total"].(float64)
-	dup, _ := inc.M["deduplicated"].(float64)
-	sy, _ := inc.M["symptoms"].([]any)
-	if int(total) != 27 || len(sy) != 17 || int(dup) != 10 { // 27 raw alerts, 17 alerting services (15 log-only + caller + cause), 10 collapsed into existing groups
-		t.Fatalf("O: total=%v services=%d dedup=%v", total, len(sy), dup)
-	}
-	if first, _ := sy[0].(map[string]any); first["primary"] != true || first["service"] != "ledger-service" {
-		t.Errorf("O: cause must lead the symptoms: %v", sy[0])
-	}
+	forEachStore(t, func(t *testing.T) {
+		e := newEnv(t, nil)
+		id := e.attributed("O")
+		list := e.do("GET", "/incidents", "viewer", "", nil)
+		if items, _ := list.M["items"].([]any); len(items) > 1 {
+			t.Fatalf("O: want one incident, got %d", len(items))
+		}
+		inc := e.do("GET", "/incidents/"+id, "viewer", "", nil)
+		a := inc.M["attribution"].(map[string]any)
+		if a["object_name"] != "ledger-service" || a["confidence"] == "insufficient_evidence" {
+			t.Errorf("O: single upstream cause expected: %v", a)
+		}
+		total, _ := inc.M["observations_total"].(float64)
+		dup, _ := inc.M["deduplicated"].(float64)
+		sy, _ := inc.M["symptoms"].([]any)
+		if int(total) != 27 || len(sy) != 17 || int(dup) != 10 { // 27 raw alerts, 17 alerting services (15 log-only + caller + cause), 10 collapsed into existing groups
+			t.Fatalf("O: total=%v services=%d dedup=%v", total, len(sy), dup)
+		}
+		if first, _ := sy[0].(map[string]any); first["primary"] != true || first["service"] != "ledger-service" {
+			t.Errorf("O: cause must lead the symptoms: %v", sy[0])
+		}
+	})
 }
 
 func TestAdvancedUnknownAndExport(t *testing.T) {
-	e := newEnv(t, nil)
-	e.expect(e.do("POST", "/scenarios/Z/run", "operator", e.key(), nil), 404, "")
-	for _, f := range []string{"openslo", "prometheus"} {
-		r := e.do("GET", "/slo/export?format="+f, "viewer", "", nil)
-		if r.Code != 200 || len(r.Raw) < 100 {
-			t.Errorf("%s: %d %s", f, r.Code, r.Raw)
+	forEachStore(t, func(t *testing.T) {
+		e := newEnv(t, nil)
+		e.expect(e.do("POST", "/scenarios/Z/run", "operator", e.key(), nil), 404, "")
+		for _, f := range []string{"openslo", "prometheus"} {
+			r := e.do("GET", "/slo/export?format="+f, "viewer", "", nil)
+			if r.Code != 200 || len(r.Raw) < 100 {
+				t.Errorf("%s: %d %s", f, r.Code, r.Raw)
+			}
 		}
-	}
-	if r := e.do("GET", "/slo/export?format=xml", "viewer", "", nil); r.Code != 400 && r.Code != 422 {
-		t.Errorf("bad format code %d", r.Code)
-	}
+		if r := e.do("GET", "/slo/export?format=xml", "viewer", "", nil); r.Code != 400 && r.Code != 422 {
+			t.Errorf("bad format code %d", r.Code)
+		}
+	})
 }

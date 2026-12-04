@@ -35,6 +35,7 @@ Rule: depth before breadth. One scenario through the whole chain beats eight hal
 - Fixtures + OTel + LLM/agent + README → @owner-4
 
 ## Done
+- [x] Scenario/e2e/lifecycle tests run on both Postgres and in-memory stores in CI (#139)
 - [x] Part II slo_eval persisted; N/R/H outcomes per acceptance (#136)
 - [x] Console UI: sidebar, KPI header, tabs, SVG charts, scenario category cards (#135)
 - [x] Web UI layout + deslop pass (#131)
