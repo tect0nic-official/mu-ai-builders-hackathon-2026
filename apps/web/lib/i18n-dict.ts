@@ -124,7 +124,7 @@ const en = {
   "ind.firing": "firing",
   "ind.ok": "ok",
   "tpl.ladderTier": "Tier T{tier}: burn {burn}x against factor {factor}x on long and short windows",
-  "tpl.budgetRemaining": "Error budget [error budget] remaining: {pct}",
+  "tpl.budgetRemaining": "Error budget remaining: {pct}",
   "tpl.attrConfidence": "Attribution confidence: {level}",
   "tpl.guardBlocked": "Blocked by guardrail {guard}: {reason}",
   "tpl.killSwitch": "KILL SWITCH ENGAGED — all incidents at L0 (human only).",

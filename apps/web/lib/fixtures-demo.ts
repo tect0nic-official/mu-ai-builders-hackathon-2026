@@ -60,9 +60,13 @@ export const DEMO_SLO: SloState = {
 export const DEMO_SERVICES: ServiceSLIs = {
   scenario: "A", note: "demo data",
   services: [
-    { service: "payments-api", user_path: true, status: "page", objective: 0.999, requests: 30000, errors: 4260, sli: 0.858, error_rate: 0.142, burn_rate: 142, budget_remaining_fraction: 0, note: "" },
-    { service: "ledger-service", user_path: false, status: "internal_only", requests: 12000, errors: 4260, sli: null, error_rate: null, burn_rate: null, budget_remaining_fraction: null, note: "internal only" },
-    { service: "checkout-web", user_path: true, status: "ok", objective: 0.999, requests: 52000, errors: 12, sli: 0.9998, error_rate: 0.0002, burn_rate: 0.2, budget_remaining_fraction: 0.98, note: "" },
-    { service: "catalog-api", user_path: true, status: "ok", objective: 0.999, requests: 81000, errors: 40, sli: 0.9995, error_rate: 0.0005, burn_rate: 0.5, budget_remaining_fraction: 0.95, note: "" },
+    { service: "payments-api", user_path: true, status: "page", objective: 0.999, requests: 30000, errors: 4260, sli: 0.858, error_rate: 0.142, burn_rate: 142, budget_remaining_fraction: 0.984, note: "measured at the edge from user-visible requests" },
+    { service: "ledger-service", user_path: true, status: "no_data", requests: 0, errors: 0, sli: null, error_rate: null, burn_rate: null, budget_remaining_fraction: null, note: "no data is not healthy: no edge observations for this service in the window, so nothing can be claimed about it" },
+    { service: "kyc-service", user_path: true, status: "no_data", requests: 0, errors: 0, sli: null, error_rate: null, burn_rate: null, budget_remaining_fraction: null, note: "no data is not healthy: no edge observations for this service in the window, so nothing can be claimed about it" },
+    { service: "fx-rates-service", user_path: true, status: "no_data", requests: 0, errors: 0, sli: null, error_rate: null, burn_rate: null, budget_remaining_fraction: null, note: "no data is not healthy: no edge observations for this service in the window, so nothing can be claimed about it" },
+    { service: "gateway-edge", user_path: true, status: "no_data", requests: 0, errors: 0, sli: null, error_rate: null, burn_rate: null, budget_remaining_fraction: null, note: "no data is not healthy: no edge observations for this service in the window, so nothing can be claimed about it" },
+    { service: "fx-rates-cache", user_path: false, status: "internal_only", requests: 0, errors: 0, sli: null, error_rate: null, burn_rate: null, budget_remaining_fraction: null, note: "off the user path: internal metrics only, never charged to the user error budget" },
+    { service: "settlement-service", user_path: false, status: "internal_only", requests: 0, errors: 0, sli: null, error_rate: null, burn_rate: null, budget_remaining_fraction: null, note: "off the user path: internal metrics only, never charged to the user error budget" },
+    { service: "notification-service", user_path: false, status: "internal_only", requests: 0, errors: 0, sli: null, error_rate: null, burn_rate: null, budget_remaining_fraction: null, note: "off the user path: internal metrics only, never charged to the user error budget" },
   ],
 };
