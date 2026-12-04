@@ -399,7 +399,7 @@ func TestAgentMalformedAndUnknownToolCalls(t *testing.T) {
 		t.Fatalf("%s", r.Raw)
 	}
 	st := e.traj(id)
-	if len(st) != len(bad) {
+	if len(st) != len(bad)+1 || st[len(bad)].Guard != domain.GuardBudget { // + the recorded budget stop
 		t.Fatalf("steps %d", len(st))
 	}
 	if st[0].Guard != domain.GuardUnknownTool || st[1].Guard != domain.GuardUnknownTool {
@@ -410,7 +410,7 @@ func TestAgentMalformedAndUnknownToolCalls(t *testing.T) {
 			t.Fatalf("step %d: %+v", i, st[i])
 		}
 	}
-	if last := st[len(st)-1]; last.Status == domain.StepOK {
+	if last := st[len(bad)-1]; last.Status == domain.StepOK {
 		t.Fatalf("unknown plan id accepted: %+v", last)
 	}
 }

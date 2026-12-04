@@ -301,12 +301,13 @@ type otlpResource struct {
 }
 
 type advDoc struct {
-	ID       string          `json:"scenario"`
-	Title    string          `json:"title"`
-	Window   Window          `json:"window"`
-	Context  json.RawMessage `json:"context"`
-	Counters []advCounter    `json:"counters"`
-	OTLP     struct {
+	ID        string          `json:"scenario"`
+	Title     string          `json:"title"`
+	Window    Window          `json:"window"`
+	Context   json.RawMessage `json:"context"`
+	Reasoning string          `json:"reasoning_adapter"`
+	Counters  []advCounter    `json:"counters"`
+	OTLP      struct {
 		Traces struct {
 			ResourceSpans []struct {
 				otlpResource
@@ -365,7 +366,7 @@ func LoadAdvancedFile(file string, points int) (*Scenario, error) {
 	if points < 1 {
 		points = 5
 	}
-	sc := &Scenario{ID: d.ID, Title: d.Title, Window: d.Window, Context: d.Context}
+	sc := &Scenario{ID: d.ID, Title: d.Title, Window: d.Window, Context: d.Context, ReasoningAdapter: d.Reasoning}
 	for _, c := range d.Counters {
 		sc.Counters = append(sc.Counters, domain.CounterSeries{Name: c.Name, Labels: c.Labels, Values: c.Values, Gauge: c.Type == "gauge"})
 	}

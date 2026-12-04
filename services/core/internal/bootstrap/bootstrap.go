@@ -115,8 +115,12 @@ func Build(ctx context.Context, env config.Env, service string, log *slog.Logger
 		closeFn()
 		return nil, err
 	}
-	svc, err := app.New(app.Deps{ReasoningStatus: ReasoningStatus(ra), Store: store, Scenarios: src, Reasoning: ra, Remediation: sim.New(src), Clock: clock{}, Policy: pol,
-		InstanceID: env.InstanceID, Instrument: telemetry.NewInstr(m), Log: log})
+	deps := app.Deps{ReasoningStatus: ReasoningStatus(ra), Store: store, Scenarios: src, Reasoning: ra, Remediation: sim.New(src), Clock: clock{}, Policy: pol,
+		InstanceID: env.InstanceID, Instrument: telemetry.NewInstr(m), Log: log}
+	if err := WithFaultScenario(&deps, env, src, pol.Safety); err != nil {
+		log.Warn("scenario R fault adapter unavailable", "err", err)
+	}
+	svc, err := app.New(deps)
 	if err != nil {
 		closeFn()
 		return nil, err

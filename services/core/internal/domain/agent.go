@@ -28,6 +28,8 @@ const (
 	GuardAgentScope  = "l3_scope"
 	GuardAgentBudget = "agent_budget"
 	GuardTakeover    = "takeover"
+	GuardRepeated    = "repeated_output"
+	GuardBudget      = "budget_exhausted"
 )
 
 // Budget kinds (the `kind` of an agent_budget_exhausted event).
@@ -62,6 +64,7 @@ type AgentBudgets struct {
 	MaxTokens         int
 	MaxWallClock      time.Duration
 	MaxActionsPerHour int
+	MaxIdentical      int // identical tool+args calls allowed per loop; 0 = unchecked
 }
 
 // TrajectoryStep is one recorded agent step. Args are stored only as a hash.

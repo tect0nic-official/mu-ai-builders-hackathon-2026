@@ -180,6 +180,15 @@ type Tx interface {
 	LockGlobal(name string) error
 }
 
+// GuardRejection is one model output refused by a named guardrail.
+type GuardRejection struct{ Fault, Guard, Layer, Reason string }
+
+// GuardedReasoning is a Reasoning that also reports every guardrail rejection it hit.
+type GuardedReasoning interface {
+	Reasoning
+	AttributeGuarded(ctx context.Context, req AttributionRequest) (domain.Attribution, []GuardRejection, error)
+}
+
 // AgentTurn is what the reasoning model sees when asked for the next tool.
 type AgentTurn struct {
 	Incident domain.Incident
@@ -223,6 +232,8 @@ type Scenario struct {
 	Counters   []domain.CounterSeries
 	Step       time.Duration
 	TraceSpans int
+	// ReasoningAdapter, when "fault", forces the fault adapter for incidents of this fixture scenario only.
+	ReasoningAdapter string
 }
 
 type ServiceInfo struct {

@@ -111,7 +111,11 @@ func newEnvWith(t *testing.T, r ports.Reasoning, fxDir string, model ports.Agent
 		}
 		r, rstat = ra, bootstrap.ReasoningStatus(ra)
 	}
-	svc, err := app.New(app.Deps{ReasoningStatus: rstat, Instrument: telemetry.NewInstr(m), Store: store, Scenarios: src, Reasoning: r, Remediation: sm, Clock: clk, Policy: pol, InstanceID: "api-t", AgentModel: model})
+	deps := app.Deps{ReasoningStatus: rstat, Instrument: telemetry.NewInstr(m), Store: store, Scenarios: src, Reasoning: r, Remediation: sm, Clock: clk, Policy: pol, InstanceID: "api-t", AgentModel: model}
+	if err := bootstrap.WithFaultScenario(&deps, config.Env{ConfigDir: "../../config", FixturesDir: fxDir}, src, slo.SafetyPolicy()); err != nil {
+		t.Fatal(err)
+	}
+	svc, err := app.New(deps)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -124,6 +124,7 @@ func convert(f *Scenario) *ports.Scenario {
 	sc := &ports.Scenario{ID: f.ID, Title: f.Title, WindowStart: f.Window.Start.UTC(), WindowEnd: f.Window.End.UTC(), Observations: f.Observations}
 	sc.DecisionTime = sc.WindowEnd
 	sc.Counters = f.Counters
+	sc.ReasoningAdapter = f.ReasoningAdapter
 	sc.TraceSpans = len(f.Spans)
 	if f.Window.StepSeconds > 0 {
 		sc.Step = time.Duration(f.Window.StepSeconds) * time.Second
