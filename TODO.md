@@ -35,6 +35,7 @@ Rule: depth before breadth. One scenario through the whole chain beats eight hal
 - Fixtures + OTel + LLM/agent + README → @owner-4
 
 ## Done
+- [x] Scenario buttons show title + description, en/bn (#128)
 - [x] Demo fallback mirrors statement scenario A (#125)
 - [x] Web actions work on plain HTTP (idempotency key fallback), CORS allows PUT /slo (#123)
 - [x] Cloud-style architecture + request-flow diagrams with tech icons (#121)
