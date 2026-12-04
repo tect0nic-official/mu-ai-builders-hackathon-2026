@@ -7,6 +7,7 @@ Rule: depth before breadth. One scenario through the whole chain beats eight hal
 ## In progress
 - [ ] R7 live Collector + Prometheus/Loki/Tempo adapters, degraded mode; R13 platform self-telemetry, own SLO, dead-man's switch, alerts fire + clear (#31)
 - [ ] R10 all four change sources, candidate ranking + discriminator (I, J, K, L), authorship roles (#32)
+- [ ] Mobile app (#35)
 
 ## Next (open an issue before starting)
 - [ ] R12 scenario M: cause removed vs symptom persists, held load-shedding
@@ -47,3 +48,4 @@ Rule: depth before breadth. One scenario through the whole chain beats eight hal
 - [x] LLM cannot override deterministic attribution (#26)
 - [x] R&D pack `rnd/`: understanding, numbers, scenarios, 13 diagrams, judge Q&A (#29)
 - [x] v1 demo verified live: scenario A end-to-end, api-1 killed mid-incident, replay applied once, data survives restart
+- [x] Ops links panel (#36)
