@@ -1,4 +1,4 @@
-# 3-minute demo
+# 3-minute demo (about 3:30 with R and Bangla; cut O/P/R/Bangla for a strict 3:00)
 
 Setup before: stack up (README quickstart), role = operator, DB reset, `REASONING_ADAPTER=llm`.
 
@@ -10,23 +10,29 @@ Setup before: stack up (README quickstart), role = operator, DB reset, `REASONIN
 | 1:00 | Create plan, then **Execute** | "Refused: human changed this 30 min ago (`human_recency`). Names the guard. The agent cannot approve." |
 | 1:15 | Switch role to approver, **Approve** | "A human approves, never the agent." |
 | 1:25 | Terminal: `make kill-api1` | "Killing instance 1 mid-incident." UI keeps working via LB. |
-| 1:40 | Execute again (same key) | "`replayed: true`, applied once: idempotency and outbox are in shared Postgres." |
+| 1:30 | (Execute is now async) | "`POST /actions` returns 202 and queues the action plus an outbox message in one transaction; the worker re-checks every guard and executes once. Incident reaches VERIFYING in about 4 s." |
+| 1:40 | Execute again (same key) | "`replayed: true` (200), applied once: idempotency and outbox are in shared Postgres." |
 | 2:00 | Try **Close** | "409 VERIFICATION_MISSING. We refuse closing without verification." |
 | 2:10 | Verify (cause removed, symptom resolved), then **Close** | "Cause removed vs symptom resolved are separate." |
 | 2:25 | Admin: **Kill switch** | "Every incident drops to L0 in one step." |
+| 2:30 | Admin: `PUT /slo` objective 99.9% to 99% (or edit in UI) | "Live objective change, no restart: scenario A burn 142x becomes 14.2x. Restore after." |
 | 2:35 | Run **B** | "0.7x burn: below paging, no escalation." |
 | 2:45 | Run **F**, **G** | "Policy refusals: emergency change / self-heal owner." |
 | 2:55 | Run **Q** | "Injection text in a commit is flagged and treated as data." |
+| 3:05 | Run **R** | "Faulty model: malformed JSON, invented evidence id, repeated plan. 4 `guardrail_rejected` events, rules fallback, step budget stops the loop and escalates." |
+| 3:15 | Toggle **বাংলা** in the header | "Bangla UI, English default, choice persisted." |
+
+Optional extras if time allows: **O** (27 observations from 17 services collapse to 1 incident, 16 symptoms, 10 deduplicated), **P** (history rewrite: evidence insufficient, no invented cause), **A-down** / **A-dark** (service down vs telemetry dark, `GET /slo/services`). R11 Git revert-PR Saga: run with `REMEDIATION_ADAPTER=gitpr` (local bare repo; prod default is `sim`).
 
 ## Q&A cheat sheet (2 min)
 
 - **What does the AI do?** Narrative, failure mode, commit intent. All math and safety is deterministic code.
 - **Can the model approve or raise autonomy?** No; `autonomy_escalation_attempt` guardrail plus approval guard outside the model.
 - **LLM down or malformed?** Breaker, key pool, then rules adapter; fault adapter shows it.
-- **Change the objective?** Edit `slo.yaml`; recomputed from stored data, no code change.
+- **Change the objective?** Edit `slo.yaml`; recomputed from stored data, no code change; `PUT /slo` applies it live.
 - **How do you avoid fighting GitOps?** `self_heal_ownership` + `sync_window` refuse and escalate (ADR 0001).
 - **Two instances?** nginx, shared Postgres; idempotency + outbox in one transaction (ADR 0005).
-- **What is not built?** Live Prometheus/Loki/Tempo query adapters, Git PR adapter, calibration (README limitations).
+- **What is not built?** Real GitHub/Argo CD/Flux (the Git saga uses a local bare repo; prod default is the simulator), a live-LLM tool-chooser, `GET /incidents` p99 budget (#57). See README limitations.
 - **Evidence labels?** README requirement map: implemented / simulated / measured / proposed.
 
 ## If the AI or network fails

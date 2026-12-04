@@ -95,7 +95,9 @@ Incidents, history and budgets persist in Postgres across refresh and restart.
 | Scenario | What it shows |
 |---|---|
 | A-H | Part I (corrected) incidents |
+| A-down, A-dark | Monitored service down vs telemetry dark (R6): per-service SLIs at `GET /slo/services` |
 | I-Q | Part II advanced: two changes, delayed effect, non-Git change, outside-mesh cause, metastable, gray failure, alert storm, blind spot, prompt injection |
+| O, P | O: 27 observations across 17 services collapse to one incident (16 symptoms, 10 deduplicated). P: history rewrite gives `insufficient evidence`, no invented cause |
 | R | Faulty model: reasoning forced to the fault adapter. Attribution rejects malformed JSON, invented evidence ids, out-of-schema output (`guardrail_rejected` in `/history`) and falls back to rules; `POST /incidents/{id}/agent/run` repeats one plan, the repeat guard rejects it and the step budget stops the loop (`/trajectory`) |
 
 ## Requirement map
@@ -111,21 +113,24 @@ Evidence labels: implemented (code + tests), simulated (against simulated cluste
 | R2 attribution + evidence + ruled-out | `domain/attribution.go`, `domain/attribution_r10.go`, `adapters/reasoning/*` | implemented |
 | R3 blast radius, severity | `domain/blast.go` | implemented |
 | R4 recovery ladder / plan | `domain/recovery.go`, `POST /incidents/{id}/plans` | implemented |
-| R5 safe remediation, approval, idempotent execute | `domain/safety.go`, `adapters/remediation/sim` | implemented (simulated cluster; executed via transactional outbox + worker (#83)) |
+| R5 safe remediation, approval, idempotent execute | `domain/safety.go`, `adapters/remediation/sim`, `app/execute.go` | implemented (simulated cluster by default; `POST /actions` returns 202, worker executes via transactional outbox; `TestOutboxExecutionQueuedReplayExecutedExactlyOnce`; prod: execute 202 to VERIFYING in about 4 s) |
 | R6 verification and human closure | `domain/lifecycle.go`, `app/lifecycle.go` | implemented |
-| R7 OTel collection | `infra/observability/otel-collector.yaml`, `adapters/telemetrylive`, `make collector-outage` | implemented (prometheus receiver and fault detection proposed (#86)) |
+| R7 OTel collection | `infra/observability/otel-collector.yaml`, `adapters/telemetrylive`, `make collector-outage` | implemented (Collector prometheus receiver, `telemetry.DiagnoseFaults`: `TestDiagnoseFaults`; `docs/ALERTS.md`) |
 | R8 multi-method budgeting, 72 h counters | `domain/slo_counters.go`, `domain/slo_export.go` | implemented |
 | R9 evidence queries and joins | `adapters/telemetrylive/` (Prometheus/Loki/Tempo, `TELEMETRY_ADAPTER=live`) | implemented (exemplar join missing) |
-| R10 change sources, ranking, discriminator | `domain/attribution_r10.go`, `adapters/reasoning/rules/r10_test.go` | implemented (variants proposed (#87)) |
-| R11 Git revert-PR remediation | not present (simulated cluster only) | proposed (#62) |
+| R10 change sources, ranking, discriminator | `domain/attribution_r10.go`, `adapters/reasoning/rules/r10_test.go` | implemented (variants, scenarios O/P: `TestR10_AllVariantFiles`, `TestScenarioO_OneSharedCause`, `TestScenarioP_EvidenceInsufficient`) |
+| R11 Git revert-PR Saga with reverse compensation | `app/saga.go`, `domain/saga.go`, `adapters/remediation/gitpr`, ADR 0007 | implemented against a local bare Git repo (`TestSagaHappyPath`, `TestSagaCompensationInReverse`, `TestSagaReplayIdempotent`); no real GitHub/Argo CD/Flux; prod default `REMEDIATION_ADAPTER=sim` |
 | R12 cause vs symptom verification, hold | `app/verify.go`, `httpapi/verify_test.go` | implemented |
-| R13 platform self-telemetry, alerts | `internal/telemetry`, `infra/observability/alerts.yml` | implemented (CollectorDown fire+clear measured; own SLO proposed (#86)) |
+| R13 platform self-telemetry, alerts | `internal/telemetry`, `infra/observability/alerts.yml` | implemented (alerts incl. `PlatformApiDown`, `PlatformSLOLatency`; `llm.call` span; CollectorDown fire+clear measured; PageBurnRate/ControllerReverted recorded runs not yet committed) |
 | R14 learning, calibration, review | `domain/learn.go`, `app/learn.go`, `GET /calibration`, `GET /incidents/{id}/review` | implemented |
 | R15/R16 bounded agent, guardrails | `app/agent.go`, `app/autonomy.go`, `adapters/reasoning/guard`, `domain/injection.go` | implemented (deterministic tool-chooser; live-LLM chooser not shipped) |
 | R17 two instances + LB, failover | `infra/nginx`, shared Postgres, idempotency | implemented + measured (kill api-1 demo) |
 | Chaos: worker/Collector/LLM killed mid-incident (#61) | `internal/chaos/chaos_test.go`, `docs/CHAOS.md` | measured (1 execution / 19 replays of 20, 2026-12-04) |
 | Web judge UI (#64) | `apps/web` | implemented |
-| Bangla toggle (#100) | `apps/web`, `apps/mobile` | proposed (#100) |
+| Bangla toggle (#101) | `apps/web/components/LangToggle.tsx`, `apps/web/lib/i18n-dict.ts`, `apps/mobile/src/i18n/dict.ts` | implemented |
+| Observation dedup, alert storm (§8) | `domain/observation_dedup.go`, `app/dedup.go`; scenario O: 27 observations, 17 services, 1 incident, 16 symptoms, 10 deduplicated | implemented (`TestCollapseStorm_FifteenServicesOneIncident`, `TestAdvancedAlertStormOneIncident`) |
+| Architecture patterns (§19) | [docs/ARCHITECTURE-PATTERNS.md](docs/ARCHITECTURE-PATTERNS.md), [rnd/09-architecture-patterns.md](rnd/09-architecture-patterns.md) | implemented |
+| 10K load test | `tests/load/load10k.js` | measured (0% failed, p99 462 ms; `GET /incidents` p99 2.05 s tracked in #57) |
 
 ## AI approach
 
@@ -147,10 +152,11 @@ Acceptance cases from the organizer pack are mapped to scenarios A-H, Q in `tool
 ## Known limitations
 
 - Telemetry defaults to fixtures; live Prometheus/Loki/Tempo adapters exist (`TELEMETRY_ADAPTER=live`) but the demo and acceptance tests run on fixtures.
-- Remediation executes against a simulated cluster; there is no Git pull-request adapter.
-- Occurrences is the default budgeting method (timeslices is supported in the SLO calculation). R11 Git revert-PR Saga lands with #62 (simulator stays the default in production).
+- Remediation executes against a simulated cluster by default (`REMEDIATION_ADAPTER=sim`, also in production). The Git revert-PR Saga (`gitpr`) works against a local bare repo only: no real GitHub, Argo CD or Flux. `EXECUTION_MODE=inline` is a single-process fallback, not exactly-once across processes.
+- Occurrences is the default budgeting method (timeslices is supported in the SLO calculation).
+- `GET /incidents` p99 2.05 s on prod is above budget (#57). Fail-closed execute when the store is lost is not tested.
 - The role switcher is demo identity, not real authentication.
-- Scenarios beyond A-H, Q are not all exercised; kill-switch and agent budgets are covered by tests, not a chaos harness.
+- Kill-switch and agent budgets are covered by tests; chaos is covered for worker, Collector and LLM killed mid-incident (`make chaos`), not for the k3s prod (`scripts/chaos-k8s.sh` not yet run).
 - The agent loop is started by an operator call and chooses tools with the deterministic policy; an LLM tool-chooser plugs in through `ports.AgentModel` but no live-LLM chooser is shipped. The agent's `verify` is an assertion from the simulated remediation result; closing stays human.
 - Gemini free-tier rate limits are handled by the key pool but can still degrade to rules.
 
