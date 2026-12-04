@@ -15,20 +15,25 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ApiError, remedy } from "../api/client";
-import { colors, spacing, typography, type Tone } from "../theme";
+import { spacing, typography, useThemeColors, useThemedStyles, type ColorTokens, type Tone } from "../theme";
 import { fmtTime } from "../utils/format";
 
-const TONE_STYLES: Record<Tone, { background: string; border: string; text: string }> = {
-  red: { background: colors.redSoft, border: colors.red, text: colors.red },
-  amber: { background: colors.amberSoft, border: colors.amber, text: colors.amber },
-  green: { background: colors.greenSoft, border: colors.green, text: colors.green },
-  blue: { background: colors.accentSoft, border: colors.accent, text: colors.accent },
-  violet: { background: colors.violetSoft, border: colors.violet, text: colors.violet },
-  gray: { background: colors.graySoft, border: colors.gray, text: colors.gray }
-};
+function toneStyles(colors: ColorTokens): Record<Tone, { background: string; border: string; text: string }> {
+  return {
+    red: { background: colors.redSoft, border: colors.red, text: colors.red },
+    orange: { background: colors.orangeSoft, border: colors.orange, text: colors.orange },
+    amber: { background: colors.amberSoft, border: colors.amber, text: colors.amber },
+    green: { background: colors.greenSoft, border: colors.green, text: colors.green },
+    blue: { background: colors.accentSoft, border: colors.accent, text: colors.accent },
+    violet: { background: colors.violetSoft, border: colors.violet, text: colors.violet },
+    gray: { background: colors.graySoft, border: colors.gray, text: colors.gray }
+  };
+}
 
 export function Badge({ tone = "gray", children }: { tone?: Tone; children: ReactNode }) {
-  const palette = TONE_STYLES[tone];
+  const colors = useThemeColors();
+  const styles = useThemedStyles(createStyles);
+  const palette = toneStyles(colors)[tone];
   return (
     <View style={[styles.badge, { backgroundColor: palette.background, borderColor: palette.border }]}>
       <Text style={[styles.badgeText, { color: palette.text }]}>{children}</Text>
@@ -37,6 +42,7 @@ export function Badge({ tone = "gray", children }: { tone?: Tone; children: Reac
 }
 
 export function Mono({ children, style, numberOfLines }: { children: ReactNode; style?: StyleProp<TextStyle>; numberOfLines?: number }) {
+  const styles = useThemedStyles(createStyles);
   return (
     <Text style={[styles.mono, style]} numberOfLines={numberOfLines}>
       {children}
@@ -55,6 +61,7 @@ export function Card({
   children: ReactNode;
   style?: StyleProp<ViewStyle>;
 }) {
+  const styles = useThemedStyles(createStyles);
   return (
     <View style={[styles.card, style]}>
       {(title || right) && (
@@ -70,32 +77,38 @@ export function Card({
 
 type ButtonVariant = "primary" | "danger" | "success" | "warning" | "subtle" | "ghost";
 
-const BUTTON_BG: Record<ButtonVariant, string> = {
-  primary: colors.accentStrong,
-  danger: "#B91C1C",
-  success: "#047857",
-  warning: "#B45309",
-  subtle: colors.cardAlt,
-  ghost: "transparent"
-};
-
-const BUTTON_BORDER: Record<ButtonVariant, string> = {
-  primary: colors.accent,
-  danger: colors.red,
-  success: colors.green,
-  warning: colors.amber,
-  subtle: colors.borderStrong,
-  ghost: colors.border
-};
-
-const BUTTON_TEXT: Record<ButtonVariant, string> = {
-  primary: colors.white,
-  danger: colors.white,
-  success: colors.white,
-  warning: colors.white,
-  subtle: colors.textPrimary,
-  ghost: colors.textSecondary
-};
+function buttonColors(colors: ColorTokens): {
+  bg: Record<ButtonVariant, string>;
+  border: Record<ButtonVariant, string>;
+  text: Record<ButtonVariant, string>;
+} {
+  return {
+    bg: {
+      primary: colors.accentStrong,
+      danger: colors.red,
+      success: colors.green,
+      warning: colors.orange,
+      subtle: colors.cardAlt,
+      ghost: "transparent"
+    },
+    border: {
+      primary: colors.accent,
+      danger: colors.red,
+      success: colors.green,
+      warning: colors.orange,
+      subtle: colors.borderStrong,
+      ghost: colors.border
+    },
+    text: {
+      primary: colors.white,
+      danger: colors.white,
+      success: colors.white,
+      warning: colors.white,
+      subtle: colors.textPrimary,
+      ghost: colors.textSecondary
+    }
+  };
+}
 
 export function Button({
   label,
@@ -114,6 +127,9 @@ export function Button({
   compact?: boolean;
   style?: StyleProp<ViewStyle>;
 }) {
+  const colors = useThemeColors();
+  const styles = useThemedStyles(createStyles);
+  const palette = buttonColors(colors);
   const blocked = disabled || pending;
   return (
     <Pressable
@@ -125,17 +141,17 @@ export function Button({
         styles.button,
         compact && styles.buttonCompact,
         {
-          backgroundColor: BUTTON_BG[variant],
-          borderColor: BUTTON_BORDER[variant],
+          backgroundColor: palette.bg[variant],
+          borderColor: palette.border[variant],
           opacity: blocked ? 0.42 : pressed ? 0.78 : 1
         },
         style
       ]}
     >
       {pending ? (
-        <ActivityIndicator size="small" color={BUTTON_TEXT[variant]} />
+        <ActivityIndicator size="small" color={palette.text[variant]} />
       ) : (
-        <Text style={[styles.buttonText, compact && styles.buttonTextCompact, { color: BUTTON_TEXT[variant] }]}>{label}</Text>
+        <Text style={[styles.buttonText, compact && styles.buttonTextCompact, { color: palette.text[variant] }]}>{label}</Text>
       )}
     </Pressable>
   );
@@ -162,6 +178,8 @@ export function Field({
   mono?: boolean;
   hint?: string;
 }) {
+  const colors = useThemeColors();
+  const styles = useThemedStyles(createStyles);
   return (
     <View style={styles.field}>
       {label ? <Text style={styles.fieldLabel}>{label}</Text> : null}
@@ -182,6 +200,7 @@ export function Field({
 }
 
 export function InfoRow({ label, children }: { label: string; children: ReactNode }) {
+  const styles = useThemedStyles(createStyles);
   return (
     <View style={styles.infoRow}>
       <Text style={styles.infoLabel}>{label}</Text>
@@ -204,9 +223,11 @@ const ERROR_KIND: Record<string, { tone: Tone; label: string }> = {
 };
 
 export function ErrorNotice({ error }: { error: ApiError | null }) {
+  const colors = useThemeColors();
+  const styles = useThemedStyles(createStyles);
   if (!error) return null;
   const kind = ERROR_KIND[error.code] ?? { tone: "red" as Tone, label: "Request failed" };
-  const palette = TONE_STYLES[kind.tone];
+  const palette = toneStyles(colors)[kind.tone];
   const detail = remedy(error);
   return (
     <View
@@ -254,7 +275,9 @@ export function Banner({
   title: string;
   children: ReactNode;
 }) {
-  const palette = TONE_STYLES[tone];
+  const colors = useThemeColors();
+  const styles = useThemedStyles(createStyles);
+  const palette = toneStyles(colors)[tone];
   return (
     <View style={[styles.banner, { backgroundColor: palette.background, borderColor: palette.border }]}>
       <View style={[styles.bannerRail, { backgroundColor: palette.border }]} />
@@ -276,6 +299,8 @@ export function ScreenScroll({
   onRefresh?: () => void;
 }) {
   const insets = useSafeAreaInsets();
+  const colors = useThemeColors();
+  const styles = useThemedStyles(createStyles);
   return (
     <ScrollView
       style={styles.scroll}
@@ -300,10 +325,12 @@ export function ScreenScroll({
 }
 
 export function EmptyState({ text }: { text: string }) {
+  const styles = useThemedStyles(createStyles);
   return <Text style={styles.empty}>{text}</Text>;
 }
 
 export function ScreenTitle({ title, subtitle, right }: { title: string; subtitle: string; right?: ReactNode }) {
+  const styles = useThemedStyles(createStyles);
   return (
     <View style={styles.screenTitleRow}>
       <View style={styles.screenTitleText}>
@@ -315,146 +342,147 @@ export function ScreenTitle({ title, subtitle, right }: { title: string; subtitl
   );
 }
 
-const styles = StyleSheet.create({
-  scroll: { flex: 1 },
-  scrollContent: {
-    padding: spacing.screenGutter,
-    paddingBottom: spacing.xxl,
-    gap: spacing.md
-  },
-  card: {
-    backgroundColor: colors.card,
-    borderColor: colors.border,
-    borderWidth: StyleSheet.hairlineWidth * 2,
-    borderRadius: spacing.borderRadiusMd,
-    padding: spacing.md,
-    gap: spacing.sm
-  },
-  cardHeader: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    gap: spacing.sm,
-    minHeight: 20
-  },
-  cardTitle: {
-    color: colors.textSecondary,
-    fontSize: typography.fontSize.xs,
-    fontWeight: "700",
-    letterSpacing: 1.1
-  },
-  badge: {
-    borderWidth: StyleSheet.hairlineWidth * 2,
-    borderRadius: spacing.borderRadiusFull,
-    paddingHorizontal: 7,
-    paddingVertical: 2,
-    alignSelf: "flex-start"
-  },
-  badgeText: {
-    fontSize: typography.fontSize.xs,
-    fontWeight: "700",
-    letterSpacing: 0.2
-  },
-  mono: {
-    fontFamily: typography.fontFamily.mono,
-    fontSize: typography.fontSize.sm,
-    color: colors.textSecondary
-  },
-  button: {
-    minHeight: 40,
-    borderWidth: 1,
-    borderRadius: spacing.borderRadiusSm,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm,
-    alignItems: "center",
-    justifyContent: "center"
-  },
-  buttonCompact: {
-    minHeight: 32,
-    paddingHorizontal: spacing.sm,
-    paddingVertical: 5
-  },
-  buttonText: {
-    fontSize: typography.fontSize.base,
-    fontWeight: "700"
-  },
-  buttonTextCompact: {
-    fontSize: typography.fontSize.xs
-  },
-  field: { gap: 5 },
-  fieldLabel: {
-    color: colors.textSecondary,
-    fontSize: typography.fontSize.xs,
-    fontWeight: "700",
-    letterSpacing: 0.8
-  },
-  input: {
-    backgroundColor: colors.backgroundElevated,
-    borderColor: colors.borderStrong,
-    borderWidth: 1,
-    borderRadius: spacing.borderRadiusSm,
-    color: colors.textPrimary,
-    fontSize: typography.fontSize.base,
-    paddingHorizontal: spacing.sm + 2,
-    paddingVertical: 9,
-    minHeight: 40
-  },
-  inputMultiline: { minHeight: 70, textAlignVertical: "top" },
-  inputMono: { fontFamily: typography.fontFamily.mono, fontSize: typography.fontSize.sm },
-  fieldHint: { color: colors.textMuted, fontSize: typography.fontSize.xs, lineHeight: typography.lineHeight.tight },
-  infoRow: { flexDirection: "row", gap: spacing.sm, alignItems: "flex-start" },
-  infoLabel: {
-    width: 96,
-    color: colors.textMuted,
-    fontSize: typography.fontSize.sm,
-    lineHeight: typography.lineHeight.normal
-  },
-  infoValue: { flex: 1 },
-  infoText: {
-    color: colors.textPrimary,
-    fontSize: typography.fontSize.sm,
-    lineHeight: typography.lineHeight.normal
-  },
-  errorBox: {
-    borderWidth: 1,
-    borderRadius: spacing.borderRadiusSm,
-    padding: spacing.sm,
-    gap: 5,
-    marginTop: spacing.sm
-  },
-  errorHeader: { flexDirection: "row", alignItems: "center", gap: spacing.sm, flexWrap: "wrap" },
-  errorKind: { fontSize: typography.fontSize.sm, fontWeight: "700" },
-  errorStatus: { color: colors.textMuted, fontSize: typography.fontSize.xs },
-  errorMessage: { color: colors.textPrimary, fontSize: typography.fontSize.base, fontWeight: "600" },
-  errorRemedy: { color: colors.textSecondary, fontSize: typography.fontSize.sm, lineHeight: typography.lineHeight.normal },
-  errorRemedyLabel: { color: colors.textPrimary, fontWeight: "700" },
-  errorMeta: { color: colors.textMuted, fontSize: typography.fontSize.xs, lineHeight: typography.lineHeight.tight },
-  banner: {
-    flexDirection: "row",
-    borderWidth: 1,
-    borderRadius: spacing.borderRadiusMd,
-    overflow: "hidden"
-  },
-  bannerRail: { width: 4 },
-  bannerContent: { flex: 1, padding: spacing.sm, gap: 3 },
-  bannerTitle: { fontSize: typography.fontSize.sm, fontWeight: "800", letterSpacing: 0.6 },
-  bannerText: {
-    color: colors.textSecondary,
-    fontSize: typography.fontSize.sm,
-    lineHeight: typography.lineHeight.normal
-  },
-  empty: {
-    color: colors.textMuted,
-    fontSize: typography.fontSize.sm,
-    paddingVertical: spacing.sm
-  },
-  screenTitleRow: { flexDirection: "row", alignItems: "flex-end", justifyContent: "space-between", gap: spacing.sm },
-  screenTitleText: { flex: 1 },
-  screenTitle: {
-    color: colors.textPrimary,
-    fontSize: typography.fontSize.xxl,
-    fontWeight: "800",
-    letterSpacing: -0.4
-  },
-  screenSubtitle: { color: colors.textMuted, fontSize: typography.fontSize.sm, marginTop: 2 }
-});
+const createStyles = (colors: ColorTokens) =>
+  StyleSheet.create({
+    scroll: { flex: 1 },
+    scrollContent: {
+      padding: spacing.screenGutter,
+      paddingBottom: spacing.xxl,
+      gap: spacing.md
+    },
+    card: {
+      backgroundColor: colors.card,
+      borderColor: colors.border,
+      borderWidth: StyleSheet.hairlineWidth * 2,
+      borderRadius: spacing.borderRadiusMd,
+      padding: spacing.md,
+      gap: spacing.sm
+    },
+    cardHeader: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+      gap: spacing.sm,
+      minHeight: 20
+    },
+    cardTitle: {
+      color: colors.textSecondary,
+      fontSize: typography.fontSize.xs,
+      fontWeight: "700",
+      letterSpacing: 1.1
+    },
+    badge: {
+      borderWidth: StyleSheet.hairlineWidth * 2,
+      borderRadius: spacing.borderRadiusFull,
+      paddingHorizontal: 7,
+      paddingVertical: 2,
+      alignSelf: "flex-start"
+    },
+    badgeText: {
+      fontSize: typography.fontSize.xs,
+      fontWeight: "700",
+      letterSpacing: 0.2
+    },
+    mono: {
+      fontFamily: typography.fontFamily.mono,
+      fontSize: typography.fontSize.sm,
+      color: colors.textSecondary
+    },
+    button: {
+      minHeight: 40,
+      borderWidth: 1,
+      borderRadius: spacing.borderRadiusSm,
+      paddingHorizontal: spacing.md,
+      paddingVertical: spacing.sm,
+      alignItems: "center",
+      justifyContent: "center"
+    },
+    buttonCompact: {
+      minHeight: 32,
+      paddingHorizontal: spacing.sm,
+      paddingVertical: 5
+    },
+    buttonText: {
+      fontSize: typography.fontSize.base,
+      fontWeight: "700"
+    },
+    buttonTextCompact: {
+      fontSize: typography.fontSize.xs
+    },
+    field: { gap: 5 },
+    fieldLabel: {
+      color: colors.textSecondary,
+      fontSize: typography.fontSize.xs,
+      fontWeight: "700",
+      letterSpacing: 0.8
+    },
+    input: {
+      backgroundColor: colors.backgroundElevated,
+      borderColor: colors.borderStrong,
+      borderWidth: 1,
+      borderRadius: spacing.borderRadiusSm,
+      color: colors.textPrimary,
+      fontSize: typography.fontSize.base,
+      paddingHorizontal: spacing.sm + 2,
+      paddingVertical: 9,
+      minHeight: 40
+    },
+    inputMultiline: { minHeight: 70, textAlignVertical: "top" },
+    inputMono: { fontFamily: typography.fontFamily.mono, fontSize: typography.fontSize.sm },
+    fieldHint: { color: colors.textMuted, fontSize: typography.fontSize.xs, lineHeight: typography.lineHeight.tight },
+    infoRow: { flexDirection: "row", gap: spacing.sm, alignItems: "flex-start" },
+    infoLabel: {
+      width: 96,
+      color: colors.textMuted,
+      fontSize: typography.fontSize.sm,
+      lineHeight: typography.lineHeight.normal
+    },
+    infoValue: { flex: 1 },
+    infoText: {
+      color: colors.textPrimary,
+      fontSize: typography.fontSize.sm,
+      lineHeight: typography.lineHeight.normal
+    },
+    errorBox: {
+      borderWidth: 1,
+      borderRadius: spacing.borderRadiusSm,
+      padding: spacing.sm,
+      gap: 5,
+      marginTop: spacing.sm
+    },
+    errorHeader: { flexDirection: "row", alignItems: "center", gap: spacing.sm, flexWrap: "wrap" },
+    errorKind: { fontSize: typography.fontSize.sm, fontWeight: "700" },
+    errorStatus: { color: colors.textMuted, fontSize: typography.fontSize.xs },
+    errorMessage: { color: colors.textPrimary, fontSize: typography.fontSize.base, fontWeight: "600" },
+    errorRemedy: { color: colors.textSecondary, fontSize: typography.fontSize.sm, lineHeight: typography.lineHeight.normal },
+    errorRemedyLabel: { color: colors.textPrimary, fontWeight: "700" },
+    errorMeta: { color: colors.textMuted, fontSize: typography.fontSize.xs, lineHeight: typography.lineHeight.tight },
+    banner: {
+      flexDirection: "row",
+      borderWidth: 1,
+      borderRadius: spacing.borderRadiusMd,
+      overflow: "hidden"
+    },
+    bannerRail: { width: 4 },
+    bannerContent: { flex: 1, padding: spacing.sm, gap: 3 },
+    bannerTitle: { fontSize: typography.fontSize.sm, fontWeight: "800", letterSpacing: 0.6 },
+    bannerText: {
+      color: colors.textSecondary,
+      fontSize: typography.fontSize.sm,
+      lineHeight: typography.lineHeight.normal
+    },
+    empty: {
+      color: colors.textMuted,
+      fontSize: typography.fontSize.sm,
+      paddingVertical: spacing.sm
+    },
+    screenTitleRow: { flexDirection: "row", alignItems: "flex-end", justifyContent: "space-between", gap: spacing.sm },
+    screenTitleText: { flex: 1 },
+    screenTitle: {
+      color: colors.textPrimary,
+      fontSize: typography.fontSize.xxl,
+      fontWeight: "800",
+      letterSpacing: -0.4
+    },
+    screenSubtitle: { color: colors.textMuted, fontSize: typography.fontSize.sm, marginTop: 2 }
+  });

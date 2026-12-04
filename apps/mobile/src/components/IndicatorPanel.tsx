@@ -1,7 +1,7 @@
 import React from "react";
 import { StyleSheet, Text, View } from "react-native";
 import type { Indicator } from "../types";
-import { colors, spacing, typography } from "../theme";
+import { spacing, typography, useThemedStyles, type ColorTokens } from "../theme";
 import { num, pct, fmtTime } from "../utils/format";
 import { Badge, Card, EmptyState, InfoRow, Mono } from "./ui";
 
@@ -18,6 +18,7 @@ function MetricTile({
   rate: number;
   emphasis?: boolean;
 }) {
+  const styles = useThemedStyles(createStyles);
   return (
     <View style={[styles.tile, emphasis && styles.tileEmphasis]}>
       <Text style={styles.tileLabel}>{label}</Text>
@@ -30,6 +31,7 @@ function MetricTile({
 }
 
 export function IndicatorPanel({ indicator }: { indicator: Indicator }) {
+  const styles = useThemedStyles(createStyles);
   return (
     <Card
       title={`Indicator · ${indicator.service}`}
@@ -129,7 +131,8 @@ export function IndicatorPanel({ indicator }: { indicator: Indicator }) {
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (colors: ColorTokens) =>
+  StyleSheet.create({
   measured: { color: colors.textMuted, fontSize: typography.fontSize.xs },
   metaGrid: { gap: 3 },
   value: { color: colors.textPrimary, fontSize: typography.fontSize.sm, lineHeight: typography.lineHeight.normal },

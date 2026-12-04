@@ -17,11 +17,12 @@ import {
   ScreenScroll
 } from "../components/ui";
 import { useAppStore } from "../store/use-app-store";
-import { colors, spacing, typography } from "../theme";
+import { spacing, typography, useThemedStyles, type ColorTokens } from "../theme";
 import { fmtTime, hostLabel, sevTone, statusTone } from "../utils/format";
 import { POLL_INTERVAL_MS } from "../utils/config";
 
 export function IncidentScreen({ id }: { id: string }) {
+  const styles = useThemedStyles(createStyles);
   const apiBaseUrl = useAppStore((state) => state.apiBaseUrl);
   const incident = usePoll(() => api.incident(id), POLL_INTERVAL_MS);
   const history = usePoll(() => api.history(id), POLL_INTERVAL_MS);
@@ -89,7 +90,8 @@ export function IncidentScreen({ id }: { id: string }) {
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (colors: ColorTokens) =>
+  StyleSheet.create({
   headerTop: { flexDirection: "row", alignItems: "flex-start", justifyContent: "space-between", gap: spacing.sm },
   headerTitleBlock: { flex: 1, gap: 2 },
   summary: { color: colors.textPrimary, fontSize: typography.fontSize.lg, fontWeight: "800", lineHeight: typography.lineHeight.relaxed },

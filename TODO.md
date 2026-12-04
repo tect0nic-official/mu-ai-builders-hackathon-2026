@@ -36,6 +36,7 @@ Rule: depth before breadth. One scenario through the whole chain beats eight hal
 
 ## Done
 - [x] R14 correction reuse, calibration, post-incident review (#52)
+- [x] Light theme for web + mobile (#46); prod host for ops links + mobile default (#55)
 - [x] Offline mock-AI replay + fallback chain llm → replay → rules (#47)
 - [x] Mobile operator app, Expo/React Native (#35)
 - [x] Ops links panel on home page (#36)
