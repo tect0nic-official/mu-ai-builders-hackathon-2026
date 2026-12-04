@@ -13,6 +13,16 @@ Rule: depth before breadth. One scenario through the whole chain beats eight hal
 - [ ] Demo pass: A → attributed → plan → refuse/approve → execute (replay 200) → verify → close
 - [ ] README: setup, config, demo roles, seed/reset, AI approach, limitations (statement §15)
 
+## Final readiness (statement §15) — tick before freeze
+- [ ] Teammate can follow README and start the app
+- [ ] R1-R6 visible in demo; AI contribution explainable
+- [ ] All 8 baseline scenarios A-H reproducible
+- [ ] Incidents, budgets, history survive refresh AND restart (Postgres, not memory store)
+- [ ] Repo accessible to judges (private OK; add judges as collaborators on request); frozen commit hash noted
+- [ ] Every member can explain their contribution
+- [ ] Checkpoint 2: give repo URL to judges
+- [ ] No source/prompt/model change after 08:00 freeze. Keep Gemini keys valid until presentations end (Sat ~16:00), revoke after.
+
 ## v2 — Part II depth
 - [ ] R7 Collect: replay advanced fixtures through Collector; split sampler, 90 s outage degraded mode
 - [ ] R8 Observe: 72 h counters, 4 tiers, counter reset, scrape gap, latency SLI, per-merchant M-1007, timeslices, OpenSLO export
