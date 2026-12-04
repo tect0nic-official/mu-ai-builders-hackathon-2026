@@ -35,6 +35,7 @@ Rule: depth before breadth. One scenario through the whole chain beats eight hal
 - Fixtures + OTel + LLM/agent + README → @owner-4
 
 ## Done
+- [x] README team + all diagrams + diagram explainer (#54)
 - [x] Offline mock-AI replay + fallback chain llm → replay → rules (#47)
 - [x] Mobile operator app, Expo/React Native (#35)
 - [x] Ops links panel on home page (#36)

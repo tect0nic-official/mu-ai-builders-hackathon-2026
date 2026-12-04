@@ -11,6 +11,7 @@ Prepared for first-phase judge questioning ("what do you understand about the pr
 | [05-architecture.md](05-architecture.md) | 12 diagrams (use case, ER, 3 sequences, state, safety chain, pipeline, C4, deployment, SLI data flow, hexagonal), PNG + Mermaid |
 | [06-judge-qa.md](06-judge-qa.md) | 33 likely questions with crisp answers and honest status tags |
 | [07-traps-checklist.md](07-traps-checklist.md) | Pre-demo checklist of traps and the "say it honestly" list |
+| [08-diagrams-explained.md](08-diagrams-explained.md) | Every diagram explained: how to read it, 30-second script, judge Q&A, code path, Bangla summary |
 
 Diagram sources: [diagrams/](diagrams/) (`*.mmd`). Rendered images: [png/](png/). Reference figures copied from the repo: [figures/](figures/).
 
