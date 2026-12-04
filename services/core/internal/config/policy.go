@@ -60,6 +60,29 @@ type SLO struct {
 		Factor float64  `yaml:"factor"`
 		Action string   `yaml:"action"`
 	} `yaml:"burn_rate_ladder"`
+	Counters struct {
+		Step                 Duration `yaml:"step"`
+		MinCoverage          float64  `yaml:"min_coverage"`
+		LowTrafficMinEvents  int64    `yaml:"low_traffic_min_events"`
+		RequestsMetric       string   `yaml:"requests_metric"`
+		MerchantSLIEnabled   bool     `yaml:"merchant_sli_enabled"`
+		MerchantMetric       string   `yaml:"merchant_metric"`
+		MerchantLabel        string   `yaml:"merchant_label"`
+		MerchantErrorOutcome string   `yaml:"merchant_error_outcome"`
+		Latency              struct {
+			Enabled     bool    `yaml:"enabled"`
+			Metric      string  `yaml:"metric"`
+			ThresholdMs float64 `yaml:"threshold_ms"`
+			Objective   float64 `yaml:"objective"`
+			Ladder      []struct {
+				Tier   int      `yaml:"tier"`
+				Long   Duration `yaml:"long"`
+				Short  Duration `yaml:"short"`
+				Factor float64  `yaml:"factor"`
+				Action string   `yaml:"action"`
+			} `yaml:"ladder"`
+		} `yaml:"latency"`
+	} `yaml:"counter_slo"`
 	Safety struct {
 		HumanChangeHoldMinutes int    `yaml:"human_change_hold_minutes"`
 		EmergencyPattern       string `yaml:"emergency_pattern"`
@@ -250,4 +273,25 @@ func (a *Agent) RecoveryPolicy() domain.RecoveryPolicy {
 
 func (a *Agent) ApprovalTimeout() time.Duration {
 	return time.Duration(a.Approvals.TimeoutMinutes) * time.Minute
+}
+
+// CounterSLO builds the counter-evaluator configuration for one service.
+// Everything not set in slo.yaml falls back to the domain defaults.
+func (s *SLO) CounterSLO(service string) (domain.CounterSLOConfig, bool) {
+	sv, ok := s.Service(service)
+	if !ok {
+		return domain.CounterSLOConfig{}, false
+	}
+	c := s.Counters
+	cfg := domain.CounterSLOConfig{Service: service, Objective: sv.Objective, Step: time.Duration(c.Step), Tiers: s.Tiers(), Method: sv.BudgetingMethod,
+		MinCoverage: c.MinCoverage, MinEvents: c.LowTrafficMinEvents, RequestsName: c.RequestsMetric, MerchantName: c.MerchantMetric,
+		MerchantKey: c.MerchantLabel, MerchantErr: c.MerchantErrorOutcome, MerchantEnabled: c.MerchantSLIEnabled, LatencyEnabled: c.Latency.Enabled,
+		LatencyName: c.Latency.Metric, LatencyThresholdMs: c.Latency.ThresholdMs, LatencyObjective: c.Latency.Objective}
+	if cfg.MinCoverage <= 0 {
+		cfg.MinCoverage = 0.95
+	}
+	for _, t := range c.Latency.Ladder {
+		cfg.LatencyTiers = append(cfg.LatencyTiers, domain.LadderTier{Tier: t.Tier, Long: time.Duration(t.Long), Short: time.Duration(t.Short), Factor: t.Factor, Action: t.Action})
+	}
+	return cfg, true
 }

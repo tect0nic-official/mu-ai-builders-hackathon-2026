@@ -19,6 +19,7 @@ type Window struct {
 	Start             time.Time `json:"start"`
 	End               time.Time `json:"end"`
 	RequestsPerSecond float64   `json:"requests_per_second"`
+	StepSeconds       int       `json:"step_seconds"`
 }
 
 type Metric struct {
@@ -49,15 +50,16 @@ type Revision struct {
 }
 
 type Scenario struct {
-	ID           string               `json:"scenario"`
-	Title        string               `json:"title"`
-	Window       Window               `json:"window"`
-	Context      json.RawMessage      `json:"context"`
-	Observations []domain.Observation `json:"-"`
-	Metrics      []Metric             `json:"metric_series"`
-	Revisions    []Revision           `json:"config_revisions"`
-	Logs         []LogRecord          `json:"log_lines"`
-	Spans        []SpanRecord         `json:"trace_spans"`
+	ID           string                 `json:"scenario"`
+	Title        string                 `json:"title"`
+	Window       Window                 `json:"window"`
+	Context      json.RawMessage        `json:"context"`
+	Observations []domain.Observation   `json:"-"`
+	Metrics      []Metric               `json:"metric_series"`
+	Revisions    []Revision             `json:"config_revisions"`
+	Logs         []LogRecord            `json:"log_lines"`
+	Spans        []SpanRecord           `json:"trace_spans"`
+	Counters     []domain.CounterSeries `json:"-"` // Part II 1-minute counters
 }
 
 // MetricValue returns the first metric called name whose labels contain all of want.

@@ -235,6 +235,9 @@ func LoadAdvancedFile(file string, points int) (*Scenario, error) {
 		points = 5
 	}
 	sc := &Scenario{ID: d.ID, Title: d.Title, Window: d.Window, Context: d.Context}
+	for _, c := range d.Counters {
+		sc.Counters = append(sc.Counters, domain.CounterSeries{Name: c.Name, Labels: c.Labels, Values: c.Values, Gauge: c.Type == "gauge"})
+	}
 	for i, c := range d.Counters {
 		var last, first *float64
 		n := 0

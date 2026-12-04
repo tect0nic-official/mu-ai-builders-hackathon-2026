@@ -260,6 +260,7 @@ type Incident struct {
 	BlastRadius     *BlastRadius  `json:"blast_radius"`
 	Plans           []Plan        `json:"plans"`
 	Verification    *Verification `json:"verification"`
+	SLOEval         *SLOEval      `json:"slo_eval,omitempty"`
 	BudgetConsumed  float64       `json:"budget_consumed_fraction"`
 	CreatedAt       time.Time     `json:"created_at"`
 	UpdatedAt       time.Time     `json:"updated_at"`

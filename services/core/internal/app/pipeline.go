@@ -57,7 +57,9 @@ func (s *Service) pageThreshold() float64 {
 	return 0
 }
 
-func subset(sc *ports.Scenario) bool { return sc.CanaryRoutes || len(sc.Pods) > 0 }
+func subset(sc *ports.Scenario) bool {
+	return sc.CanaryRoutes || len(sc.Pods) > 0 || len(sc.Counters) > 0
+}
 
 // RunScenario ingests a scenario fixture and creates an incident in DETECTED.
 func (s *Service) RunScenario(ctx context.Context, a Actor, key, id string) (Result, error) {
@@ -76,12 +78,20 @@ func (s *Service) RunScenario(ctx context.Context, a Actor, key, id string) (Res
 		return Result{}, err
 	}
 	octx, endObserve := s.d.Instrument.Stage(ctx, "observe")
-	res, err := s.observe(octx, sc)
+	var ind domain.Indicator
+	var slo *domain.SLOEval
+	var sev domain.Severity
+	if len(sc.Counters) > 0 { // Part II counters scenario
+		ind, slo, sev, err = s.observeCounters(sc)
+	} else {
+		var res domain.SLIResult
+		res, err = s.observe(octx, sc)
+		ind = res.Indicator
+	}
 	endObserve(err)
 	if err != nil {
 		return Result{}, err
 	}
-	ind := res.Indicator
 	if ind.NoData || ind.RawRequests == 0 {
 		return Result{}, &domain.ValidationError{Fields: map[string]string{"scenario": "no traffic in the observation window"}}
 	}
@@ -100,7 +110,9 @@ func (s *Service) RunScenario(ctx context.Context, a Actor, key, id string) (Res
 		svcs = []string{s.edge}
 	}
 	blast := domain.ComputeBlastRadius(domain.BlastInput{Indicator: ind, AffectedServices: svcs, UpstreamTotal: sc.UpstreamTotal, UpstreamRetry: sc.UpstreamRetry})
-	sev := domain.ClassifySeverity(domain.SeverityInput{BurnRate: ind.BurnRate, PageThreshold: s.pageThreshold(), Subset: subset(sc), UserVisible: blast.UserVisible})
+	if slo == nil {
+		sev = domain.ClassifySeverity(domain.SeverityInput{BurnRate: ind.BurnRate, PageThreshold: s.pageThreshold(), Subset: subset(sc), UserVisible: blast.UserVisible})
+	}
 	endCorr(nil)
 	ctl, err := s.Control(ctx)
 	if err != nil {
@@ -118,7 +130,7 @@ func (s *Service) RunScenario(ctx context.Context, a Actor, key, id string) (Res
 		}
 		now := s.now()
 		inc := domain.Incident{ID: incID, Scenario: id, Service: s.edge, Status: domain.StatusDetected, ProcessingState: "idle",
-			Severity: sev, Autonomy: aut, Indicator: ind, BlastRadius: &blast, BudgetConsumed: ind.BudgetConsumed, CreatedAt: now, UpdatedAt: now,
+			Severity: sev, Autonomy: aut, Indicator: ind, SLOEval: slo, BlastRadius: &blast, BudgetConsumed: ind.BudgetConsumed, CreatedAt: now, UpdatedAt: now,
 			Summary: fmt.Sprintf("%s: %.2f%% user-visible errors (raw %.2f%%), burn %.1fx, scenario %s", s.edge, ind.UserVisible.ErrorRate*100, ind.RawErrorRate*100, ind.BurnRate, id)}
 		inc = normalize(inc)
 		if err := tx.SaveIncident(inc); err != nil {

@@ -35,7 +35,21 @@ export interface Incident {
   id: string; scenario: string; service: string; summary: string; status: Status; processing_state: "idle" | "processing" | "failed";
   severity: Severity; autonomy: Autonomy; indicator: Indicator; attribution: Attribution | null; blast_radius: BlastRadius | null;
   plans: Plan[]; verification: { cause_removed: boolean; symptom_resolved: boolean; at: string } | null;
+  slo_eval?: SLOEval;
   budget_consumed_fraction: number; created_at: string; updated_at: string;
+}
+export interface TierEval {
+  tier: number; action: string; factor: number; long: string; short: string; long_burn: number | null; short_burn: number | null;
+  long_events: number; short_events: number; state: "firing" | "ok" | "no_data" | "insufficient_data" | "insufficient_traffic"; firing: boolean;
+}
+export interface SLIEval { name: string; kind: "availability" | "route" | "merchant" | "latency"; key?: string; objective: number; events: number; errors: number; tiers: TierEval[] }
+export interface SLOAlert { kind: "burn" | "latency" | "merchant" | "no_data" | "insufficient_traffic"; sli: string; key?: string; tier?: number; action: string; message: string }
+export interface SLOEval {
+  budgeting_method: "occurrences" | "timeslices"; objective: number; points: number; start: string; end: string;
+  slis: SLIEval[]; alerts: SLOAlert[];
+  gaps: { sli: string; start: string; end: string; points: number }[];
+  resets: { series: string; at: string; before: number; after: number }[];
+  evidence_gaps?: string[];
 }
 export interface Readyz { status: string; instance_id: string; dependencies: Record<string, "up" | "down" | "degraded"> }
 export interface Control { kill_switch: boolean; default_autonomy: Autonomy }
