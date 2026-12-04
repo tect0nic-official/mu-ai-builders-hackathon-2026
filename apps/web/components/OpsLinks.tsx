@@ -10,9 +10,9 @@ const DOT: Record<PingState, string> = { checking: "bg-slate-400 dark:bg-slate-5
 const PING_WORD: Record<PingState, string> = { checking: "checking", up: "up", down: "down" };
 
 /** Empty or missing env value falls back to a default on the host the UI is served from (__HOST__ is resolved in the browser). */
-const url = (value: string | undefined, fallback: string) => (value && value.trim() !== "" ? value.trim() : fallback);
+export const url = (value: string | undefined, fallback: string) => (value && value.trim() !== "" ? value.trim() : fallback);
 
-const GITHUB_MAIN = "https://github.com/tect0nic-official/mu-ai-builders-hackathon-2026";
+export const GITHUB_MAIN = "https://github.com/tect0nic-official/mu-ai-builders-hackathon-2026";
 
 const GROUPS: { title: string; links: OpsLink[] }[] = [
   {
@@ -76,7 +76,7 @@ function usePing(href: string, enabled: boolean): PingState {
   return state;
 }
 
-function useResolvedHref(href: string): string {
+export function useResolvedHref(href: string): string {
   const [resolved, setResolved] = useState(href.replace("__HOST__", "localhost"));
   useEffect(() => {
     setResolved(href.replace("__HOST__", window.location.hostname));
@@ -124,3 +124,13 @@ export function OpsLinks() {
     </Card>
   );
 }
+
+/** Raw (unresolved) URLs for the sidebar links; resolve with useResolvedHref. */
+export const OPS_URLS = {
+  grafana: url(process.env.NEXT_PUBLIC_OPS_GRAFANA_URL, "http://__HOST__:3001"),
+  prometheus: url(process.env.NEXT_PUBLIC_OPS_PROMETHEUS_URL, "http://__HOST__:9090"),
+  loki: url(process.env.NEXT_PUBLIC_OPS_LOKI_URL, "http://__HOST__:3001/explore"),
+  otel: url(process.env.NEXT_PUBLIC_OPS_OTEL_HEALTH_URL, "http://__HOST__:13133"),
+  uiGuide: `${GITHUB_MAIN}/blob/main/docs/UI-GUIDE.md`,
+  readme: url(process.env.NEXT_PUBLIC_OPS_README_URL, `${GITHUB_MAIN}/blob/main/README.md`),
+};

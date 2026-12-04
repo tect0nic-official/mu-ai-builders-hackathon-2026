@@ -14,14 +14,15 @@ const TONES: Record<string, string> = {
   purple: "border-violet-200 bg-violet-50 text-violet-700 dark:border-violet-800 dark:bg-violet-950/60 dark:text-violet-300",
 };
 export type Tone = keyof typeof TONES;
+const DOTS: Record<string, string> = { red: "bg-red-500", orange: "bg-orange-500", amber: "bg-amber-500", green: "bg-emerald-500", blue: "bg-blue-500", gray: "bg-slate-400", purple: "bg-violet-500" };
 export function Badge({ tone = "gray", children, title }: { tone?: Tone; children: ReactNode; title?: string }) {
-  return <span title={title} className={`inline-block whitespace-nowrap rounded-full border px-2 py-0.5 text-xs font-medium ${TONES[tone]}`}>{children}</span>;
+  return <span title={title} className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border px-2 py-0.5 text-xs font-medium ${TONES[tone]}`}><span aria-hidden className={`h-1.5 w-1.5 rounded-full ${DOTS[tone]}`} />{children}</span>;
 }
 
 export function Card({ title, children, right, className = "" }: { title: string; children: ReactNode; right?: ReactNode; className?: string }) {
   return (
-    <section className={`rounded-lg border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900 ${className}`}>
-      <div className="mb-3 flex flex-wrap items-center justify-between gap-2"><h2 className="text-sm font-semibold text-slate-700 dark:text-slate-300">{title}</h2>{right}</div>
+    <section className={`rounded-md border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900 ${className}`}>
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2"><h2 className="text-[13px] font-semibold text-slate-800 dark:text-slate-200">{title}</h2>{right}</div>
       {children}
     </section>
   );
@@ -30,11 +31,68 @@ export function Card({ title, children, right, className = "" }: { title: string
 export function PageHeader({ title, subtitle, right }: { title: ReactNode; subtitle?: string; right?: ReactNode }) {
   return (
     <div className="flex flex-wrap items-start justify-between gap-3">
-      <div className="min-w-0"><h1 className="text-xl font-semibold tracking-tight">{title}</h1>{subtitle && <p className={`mt-0.5 text-sm ${dim}`}>{subtitle}</p>}</div>
+      <div className="min-w-0"><h1 className="text-2xl font-semibold tracking-tight">{title}</h1>{subtitle && <p className={`mt-1 text-[13px] ${dim}`}>{subtitle}</p>}</div>
       {right}
     </div>
   );
 }
+
+export type StatItem = { label: string; value: ReactNode; icon?: ReactNode; tone?: Tone };
+/** Label-over-value metrics row used under every page title. */
+export function Stats({ items }: { items: StatItem[] }) {
+  return (
+    <dl className="flex flex-wrap gap-x-10 gap-y-3">
+      {items.map((it) => (
+        <div key={it.label} className="min-w-0">
+          <dt className="text-[11px] font-medium uppercase tracking-wide text-slate-500 dark:text-slate-400">{it.label}</dt>
+          <dd className="mt-1 flex items-center gap-1.5 text-sm font-medium tabular-nums">{it.icon}{it.value}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+export type TabItem = { id: string; label: string; icon?: ReactNode };
+/** Underline tabs; arrow/Home/End keys move focus and selection (roving tabindex). */
+export function Tabs({ tabs, active, onChange, label }: { tabs: TabItem[]; active: string; onChange: (id: string) => void; label: string }) {
+  const onKey = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    const idx = tabs.findIndex((x) => x.id === active);
+    const next = e.key === "ArrowRight" ? (idx + 1) % tabs.length : e.key === "ArrowLeft" ? (idx - 1 + tabs.length) % tabs.length : e.key === "Home" ? 0 : e.key === "End" ? tabs.length - 1 : -1;
+    if (next < 0) return;
+    e.preventDefault();
+    onChange(tabs[next]!.id);
+    document.getElementById(`tab-${tabs[next]!.id}`)?.focus();
+  };
+  return (
+    <div role="tablist" aria-label={label} onKeyDown={onKey} className="-mb-px flex gap-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+      {tabs.map((x) => {
+        const on = x.id === active;
+        return (
+          <button key={x.id} id={`tab-${x.id}`} type="button" role="tab" aria-selected={on} aria-controls={`panel-${x.id}`} tabIndex={on ? 0 : -1} onClick={() => onChange(x.id)}
+            className={`flex items-center gap-1.5 whitespace-nowrap border-b-2 px-3 py-2 text-[13px] font-medium ${on ? "border-slate-900 text-slate-900 dark:border-slate-100 dark:text-white" : "border-transparent text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200"}`}>
+            {x.icon}{x.label}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+export function TabPanel({ id, active, children }: { id: string; active: string; children: ReactNode }) {
+  if (id !== active) return null;
+  return <div role="tabpanel" id={`panel-${id}`} aria-labelledby={`tab-${id}`} className="space-y-4">{children}</div>;
+}
+/** Header block: title, stats row, tabs sitting on a bottom rule. */
+export function ConsoleHeader({ children, tabs }: { children: ReactNode; tabs?: ReactNode }) {
+  return (
+    <header className="border-b border-slate-200 bg-white px-4 pt-6 dark:border-slate-800 dark:bg-slate-950 sm:px-8">
+      <div className="mx-auto max-w-[1200px] space-y-4">{children}<div className={tabs ? "pt-1" : "pb-4"}>{tabs}</div></div>
+    </header>
+  );
+}
+export function Body({ children }: { children: ReactNode }) {
+  return <div className="px-4 py-6 sm:px-8"><div className="mx-auto max-w-[1200px] space-y-4">{children}</div></div>;
+}
+export const pillBtn = "inline-flex items-center gap-1.5 rounded-md border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800";
 
 export function Breadcrumbs({ items }: { items: { label: ReactNode; href?: string }[] }) {
   return (
@@ -54,7 +112,7 @@ export function Breadcrumbs({ items }: { items: { label: ReactNode; href?: strin
 /** Compact status tile; fixed min-height so polling refreshes do not shift the layout. */
 export function Kpi({ label, value, tone = "gray", hint }: { label: string; value: ReactNode; tone?: Tone; hint?: ReactNode }) {
   return (
-    <div className={`min-h-[5.5rem] rounded-lg border p-3 ${TONES[tone]}`}>
+    <div className={`min-h-[5.5rem] rounded-md border p-3 ${TONES[tone]}`}>
       <div className="text-xs font-medium opacity-80">{label}</div>
       <div className="mt-1 text-2xl font-semibold leading-tight tabular-nums">{value}</div>
       <div className="mt-0.5 min-h-4 truncate text-xs opacity-80">{hint}</div>

@@ -19,7 +19,7 @@ export function ActionBar({ inc }: { inc: Incident }) {
   const role = getRole();
   const roleOk = (need: Role) => ROLES.indexOf(role) >= ROLES.indexOf(need);
   return (
-    <aside aria-label={t("act.title")} className="sticky bottom-0 z-10 -mx-4 border-t border-slate-200 bg-white/95 px-4 py-2 backdrop-blur dark:border-slate-800 dark:bg-slate-900/95">
+    <aside aria-label={t("act.title")} className="sticky bottom-0 z-10 -mx-4 border-t border-slate-200 bg-white/95 px-4 py-2 sm:-mx-8 sm:px-8 backdrop-blur dark:border-slate-800 dark:bg-slate-900/95">
       <ul className="mx-auto flex max-w-6xl flex-wrap gap-x-5 gap-y-1 text-xs">
         {STEPS.map((s) => {
           const reason = !roleOk(s.role)

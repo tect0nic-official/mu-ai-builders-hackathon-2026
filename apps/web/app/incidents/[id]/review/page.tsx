@@ -3,7 +3,7 @@ import { use } from "react";
 import { api } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
 import { usePoll } from "@/lib/hooks";
-import { Badge, Breadcrumbs, Card, ErrorBox, PageHeader, dim, pct } from "@/components/ui";
+import { Badge, Body, Breadcrumbs, Card, ConsoleHeader, ErrorBox, PageHeader, Stats, dim, pct } from "@/components/ui";
 
 /** Minimal safe markdown renderer: headings, bullets, bold/code; everything is text (no HTML injection). */
 function inline(t: string) {
@@ -30,8 +30,17 @@ export default function ReviewPage({ params }: { params: Promise<{ id: string }>
   const d = r.data;
   return (
     <>
-      <Breadcrumbs items={[{ label: t("nav.dashboard"), href: "/" }, { label: id, href: `/incidents/${encodeURIComponent(id)}` }, { label: t("rev.title") }]} />
-      <PageHeader title={t("rev.title")} subtitle={t("sub.review")} />
+      <ConsoleHeader>
+        <Breadcrumbs items={[{ label: t("nav.dashboard"), href: "/" }, { label: id, href: `/incidents/${encodeURIComponent(id)}` }, { label: t("rev.title") }]} />
+        <PageHeader title={t("rev.title")} subtitle={t("sub.review")} />
+        <Stats items={[
+          { label: t("col.status"), value: d ? <Badge tone={d.complete ? "green" : "amber"}>{d.label || (d.complete ? t("rev.complete") : t("rev.partial"))}</Badge> : "—" },
+          { label: t("rev.timelineEvents"), value: d ? (d.timeline ?? []).length : "—" },
+          { label: t("rev.actions"), value: d ? (d.actions ?? []).length : "—" },
+          { label: t("stat.budget"), value: d ? pct(d.budget?.remaining_fraction, 1) : "—" },
+        ]} />
+      </ConsoleHeader>
+      <Body>
       <ErrorBox error={r.error} />
       {!d && <p className={dim}>{r.loaded ? t("rev.na") : t("common.loading")}</p>}
       {d && (
@@ -46,6 +55,7 @@ export default function ReviewPage({ params }: { params: Promise<{ id: string }>
           </Card>
         </>
       )}
+      </Body>
     </>
   );
 }

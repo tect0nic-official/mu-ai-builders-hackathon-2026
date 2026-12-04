@@ -4,7 +4,7 @@ import { useState } from "react";
 import { api, getRole } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
 import { useMutation, usePoll } from "@/lib/hooks";
-import { Badge, Btn, Card, Empty, ErrorBox, PageHeader, Scroll, dim, fmt, inputCls, linkCls, num, pct } from "@/components/ui";
+import { Badge, Body, Btn, Card, ConsoleHeader, Empty, ErrorBox, PageHeader, Scroll, Stats, dim, fmt, inputCls, linkCls, num, pct } from "@/components/ui";
 
 export default function SloPage() {
   const { t } = useI18n();
@@ -32,7 +32,16 @@ export default function SloPage() {
   };
   return (
     <>
-      <PageHeader title={t("sl.title")} subtitle={t("sub.slo")} />
+      <ConsoleHeader>
+        <PageHeader title={t("sl.title")} subtitle={t("sub.slo")} />
+        <Stats items={[
+          { label: t("sl.objective"), value: s ? pct(s.objective, 3) : "—" },
+          { label: t("sl.window"), value: s ? `${s.window_days}d` : "—" },
+          { label: t("sl.version", { v: "" }).trim(), value: s ? `v${s.version}` : "—" },
+          { label: t("sl.firing"), value: String((incs.data ?? []).filter((x) => x.indicator.ladder.some((l) => l.firing)).length) },
+        ]} />
+      </ConsoleHeader>
+      <Body>
       <ErrorBox error={slo.error} />
       {s && (
         <Card title={`${pct(s.objective, 3)} · ${s.window_days}d`} right={<span className="text-sm">{t("sl.version", { v: s.version })} · {s.version === 0 ? t("sl.baseline") : `${t("sl.by", { who: s.updated_by ?? "" })}${s.updated_at ? " · " + fmt(s.updated_at) : ""}`}</span>}>
@@ -62,6 +71,7 @@ export default function SloPage() {
         </table></Scroll>
         {(incs.data ?? []).length === 0 && <Empty>{t("sl.none")}</Empty>}
       </Card>
+      </Body>
     </>
   );
 }

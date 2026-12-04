@@ -1,4 +1,4 @@
-import type { HistoryEvent, Incident } from "./types";
+import type { HistoryEvent, Incident, ServiceSLIs, SloState } from "./types";
 
 export const DEMO_INCIDENT: Incident = {
   id: "inc-demo-1", scenario: "A", service: "payments-api",
@@ -51,3 +51,18 @@ export const DEMO_HISTORY: HistoryEvent[] = [
   { id: "h1", entity_id: "inc-demo-1", type: "incident.detected", at: "2026-12-02T20:05:00Z", actor: "system", instance_id: "api-1", payload: {} },
   { id: "h2", entity_id: "inc-demo-1", type: "plan.created", at: "2026-12-02T20:06:00Z", actor: "system", instance_id: "api-2", payload: { plan_id: "plan-demo-1" } },
 ];
+
+export const DEMO_SLO: SloState = {
+  version: 0, objective: 0.999, window_days: 30,
+  burn_rate_ladder: [{ tier: 1, factor: 14.4, long: "1h", short: "5m", action: "page" }, { tier: 2, factor: 6, long: "6h", short: "30m", action: "ticket" }],
+};
+
+export const DEMO_SERVICES: ServiceSLIs = {
+  scenario: "A", note: "demo data",
+  services: [
+    { service: "payments-api", user_path: true, status: "page", objective: 0.999, requests: 30000, errors: 4260, sli: 0.858, error_rate: 0.142, burn_rate: 142, budget_remaining_fraction: 0, note: "" },
+    { service: "ledger-service", user_path: false, status: "internal_only", requests: 12000, errors: 4260, sli: null, error_rate: null, burn_rate: null, budget_remaining_fraction: null, note: "internal only" },
+    { service: "checkout-web", user_path: true, status: "ok", objective: 0.999, requests: 52000, errors: 12, sli: 0.9998, error_rate: 0.0002, burn_rate: 0.2, budget_remaining_fraction: 0.98, note: "" },
+    { service: "catalog-api", user_path: true, status: "ok", objective: 0.999, requests: 81000, errors: 40, sli: 0.9995, error_rate: 0.0005, burn_rate: 0.5, budget_remaining_fraction: 0.95, note: "" },
+  ],
+};

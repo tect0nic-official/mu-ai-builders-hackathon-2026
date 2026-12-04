@@ -2,7 +2,7 @@
 import { api } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
 import { usePoll } from "@/lib/hooks";
-import { Card, ErrorBox, PageHeader, Scroll, dim, pct } from "@/components/ui";
+import { Body, Card, ConsoleHeader, ErrorBox, PageHeader, Scroll, Stats, dim, pct } from "@/components/ui";
 
 export default function CalibrationPage() {
   const { t, te } = useI18n();
@@ -10,7 +10,11 @@ export default function CalibrationPage() {
   const d = c.data;
   return (
     <>
-      <PageHeader title={t("cal.title")} subtitle={t("sub.calibration")} />
+      <ConsoleHeader>
+        <PageHeader title={t("cal.title")} subtitle={t("sub.calibration")} />
+        <Stats items={[{ label: t("cal.count"), value: d ? d.count : "—" }, { label: "Brier", value: d?.brier_score == null ? "—" : d.brier_score.toFixed(3) }]} />
+      </ConsoleHeader>
+      <Body>
       <ErrorBox error={c.error} />
       {!d && <p className={dim}>{c.loaded ? t("cal.na") : t("common.loading")}</p>}
       {d && (
@@ -23,6 +27,7 @@ export default function CalibrationPage() {
           <p className={`mt-3 text-sm ${dim}`}><b>{t("cal.note")}:</b> {d.note || t("cal.defaultNote")}</p>
         </Card>
       )}
+      </Body>
     </>
   );
 }

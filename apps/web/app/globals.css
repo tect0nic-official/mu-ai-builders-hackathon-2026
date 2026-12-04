@@ -26,29 +26,26 @@ html[lang="bn"] body {
   outline-color: #7dd3fc;
 }
 
-/* Shared table style: compact rows, uppercase header, hover, right-aligned tabular numbers via .num. */
+/* Shared table style: light header row, thin dividers, right-aligned tabular numbers via .num. */
 .tbl {
   width: 100%;
-  font-size: 0.875rem;
+  font-size: 0.8125rem;
   border-collapse: collapse;
 }
 .tbl th,
 .tbl td {
-  padding: 0.5rem 0.75rem 0.5rem 0;
+  padding: 0.5rem 0.75rem;
   text-align: left;
   vertical-align: middle;
   white-space: nowrap;
 }
-.tbl th:last-child,
-.tbl td:last-child {
-  padding-right: 0;
-}
 .tbl thead th {
-  font-size: 0.75rem;
-  font-weight: 600;
+  font-size: 0.6875rem;
+  font-weight: 500;
   text-transform: uppercase;
   letter-spacing: 0.04em;
-  color: #475569;
+  color: #64748b;
+  background: #f8fafc;
   border-bottom: 1px solid #e2e8f0;
 }
 .tbl tbody th {
@@ -63,7 +60,6 @@ html[lang="bn"] body {
 .tbl .num {
   text-align: right;
   font-variant-numeric: tabular-nums;
-  padding-left: 0.75rem;
 }
 .tbl td.wrap,
 .tbl th.wrap {
@@ -71,6 +67,7 @@ html[lang="bn"] body {
 }
 .dark .tbl thead th {
   color: #94a3b8;
+  background: #0f172a;
   border-bottom-color: #1e293b;
 }
 .dark .tbl tbody tr {
@@ -78,4 +75,7 @@ html[lang="bn"] body {
 }
 .dark .tbl tbody tr:hover {
   background: #1e293b80;
+}
+body {
+  font-size: 14px;
 }
