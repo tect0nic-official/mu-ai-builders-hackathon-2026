@@ -33,7 +33,7 @@ func fill(v reflect.Value, path string) {
 		v.SetUint(7)
 	case reflect.Float32, reflect.Float64:
 		v.SetFloat(0.25)
-	case reflect.Ptr:
+	case reflect.Pointer:
 		v.Set(reflect.New(v.Type().Elem()))
 		fill(v.Elem(), path)
 	case reflect.Slice:
@@ -66,7 +66,7 @@ func fill(v reflect.Value, path string) {
 // zeroPaths lists exported fields that are still zero after a round trip (i.e. were dropped).
 func zeroPaths(v reflect.Value, path string, out *[]string) {
 	switch v.Kind() {
-	case reflect.Ptr:
+	case reflect.Pointer:
 		if v.IsNil() {
 			*out = append(*out, path)
 			return
