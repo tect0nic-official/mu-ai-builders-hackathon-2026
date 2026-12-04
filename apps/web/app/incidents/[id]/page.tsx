@@ -14,7 +14,7 @@ import { AgentPanel } from "@/components/AgentPanel";
 import { BlastExtras, BudgetCard, CandidatesCard, DedupCard, MeasuredCard, ReopenCard, SloEvalCard } from "@/components/InsightPanels";
 import { PlansPanel, type Intent } from "@/components/PlansPanel";
 import { Stepper } from "@/components/Stepper";
-import { Icon } from "@/components/Icon";
+import { Arrow, Icon } from "@/components/Icon";
 import { Badge, Body, Breadcrumbs, ConsoleHeader, ErrorBox, Hash, Kpi, Stats, TabPanel, Tabs, dim, linkCls, num, pct, sevTone, statusTone } from "@/components/ui";
 
 const TABS = [{ id: "overview", label: "tab.overview", icon: "grid" }, { id: "attribution", label: "tab.attribution", icon: "branch" }, { id: "plans", label: "tab.plans", icon: "plans" }, { id: "agent", label: "tab.agent", icon: "bot" }, { id: "history", label: "tab.history", icon: "history" }] as const;
@@ -75,7 +75,7 @@ export default function IncidentPage({ params }: { params: Promise<{ id: string 
               <Badge tone={i.processing_state === "failed" ? "red" : i.processing_state === "processing" ? "amber" : "gray"}>{te("proc", i.processing_state)}</Badge>
               <span className="ml-auto flex items-center gap-3">
                 <button type="button" onClick={() => setHelp(true)} aria-label="?" className="rounded border border-slate-300 px-1.5 text-xs font-medium text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800">?</button>
-                <Link className={`text-[13px] ${linkCls}`} href={`/incidents/${encodeURIComponent(id)}/review`}>{t("rev.title")} →</Link>
+                <Link className={`text-[13px] ${linkCls}`} href={`/incidents/${encodeURIComponent(id)}/review`}>{t("rev.title")} <Arrow /></Link>
               </span>
             </div>
             <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">{i.summary.startsWith(`${i.service}:`) ? i.summary : `${i.service}: ${i.summary}`}</h1>

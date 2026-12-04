@@ -1,4 +1,5 @@
 "use client";
+import { Arrow } from "@/components/Icon";
 import Link from "next/link";
 import { useState } from "react";
 import { useI18n } from "@/lib/i18n";
@@ -44,7 +45,7 @@ export function SloEvalCard({ e }: { e?: SLOEval }) {
       ))}
       <div className="mt-2 grid gap-2 text-sm md:grid-cols-2">
         <div><h3 className={`text-xs ${dim}`}>{t("slo.noDataGaps")}</h3>{(e.gaps ?? []).length ? <ul className="list-disc pl-5">{e.gaps.map((g, i) => <li key={i}>{g.sli}: {fmt(g.start)} – {fmt(g.end)} ({g.points} pts)</li>)}</ul> : <p>{t("slo.none2")}</p>}</div>
-        <div><h3 className={`text-xs ${dim}`}>{t("slo.counterResets")}</h3>{(e.resets ?? []).length ? <ul className="list-disc pl-5">{e.resets.map((r, i) => <li key={i}>{r.series} at {fmt(r.at)}: {r.before} → {r.after}</li>)}</ul> : <p>{t("slo.none2")}</p>}</div>
+        <div><h3 className={`text-xs ${dim}`}>{t("slo.counterResets")}</h3>{(e.resets ?? []).length ? <ul className="list-disc pl-5">{e.resets.map((r, i) => <li key={i}>{r.series} at {fmt(r.at)}: {r.before} <Arrow /> {r.after}</li>)}</ul> : <p>{t("slo.none2")}</p>}</div>
       </div>
       {(e.evidence_gaps ?? []).length > 0 && <p className="mt-1 text-sm"><b>{t("slo.evidenceGaps")}:</b> {e.evidence_gaps?.join("; ")}</p>}
     </Card>
@@ -70,7 +71,7 @@ export function CandidatesCard({ a }: { a: Attribution | null }) {
       )}
       {ac && (
         <p className="mt-2 rounded border border-violet-200 bg-violet-50 p-2 text-sm text-slate-900 dark:border-violet-800 dark:bg-violet-950/60 dark:text-slate-100">
-          <b>{t("cand.applied")}</b> {t("cand.from")} <Link className="text-blue-700 underline dark:text-sky-400" href={`/incidents/${encodeURIComponent(ac.source_incident)}`}>{ac.source_incident}</Link>: {ac.decision} {t("cand.by")} {ac.actor}, {t("cand.confidence")} {ac.effect} {ac.from_confidence} → {ac.to_confidence}{ac.corrected_to ? ` (${t("cand.correctedTo")} ${ac.corrected_to})` : ""}{ac.reason ? `. ${ac.reason}` : ""}
+          <b>{t("cand.applied")}</b> {t("cand.from")} <Link className="text-blue-700 underline dark:text-sky-400" href={`/incidents/${encodeURIComponent(ac.source_incident)}`}>{ac.source_incident}</Link>: {ac.decision} {t("cand.by")} {ac.actor}, {t("cand.confidence")} {ac.effect} {ac.from_confidence} <Arrow /> {ac.to_confidence}{ac.corrected_to ? ` (${t("cand.correctedTo")} ${ac.corrected_to})` : ""}{ac.reason ? `. ${ac.reason}` : ""}
         </p>
       )}
     </Card>
@@ -142,7 +143,7 @@ export function DedupCard({ inc }: { inc: Incident }) {
   const gaps = a?.missing_evidence ?? [];
   if (syms.length === 0 && gaps.length === 0) return null;
   return (
-    <Card title={t("dedup.title")} right={<Badge>{inc.observations_total ?? 0} → {syms.length}</Badge>}>
+    <Card title={t("dedup.title")} right={<Badge>{inc.observations_total ?? 0} <Arrow /> {syms.length}</Badge>}>
       {syms.length > 0 && <p className={`text-xs ${dim}`}>{inc.observations_total ?? 0} {t("dedup.summary")} ({inc.deduplicated ?? 0} {t("dedup.merged")})</p>}
       <ul className="mt-1 text-sm">
         {syms.map((s, i) => <li key={i}><Badge tone={s.primary ? "red" : "gray"}>{s.primary ? t("dedup.cause") : t("dedup.symptom")}</Badge> {s.service} · {s.kind} × {s.count}</li>)}

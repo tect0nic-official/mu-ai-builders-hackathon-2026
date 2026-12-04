@@ -1,4 +1,5 @@
 "use client";
+import { Arrow } from "@/components/Icon";
 import { getRole, ROLES } from "@/lib/api";
 import { useI18n, type Key } from "@/lib/i18n";
 import type { Incident, Role, Status } from "@/lib/types";
@@ -40,7 +41,7 @@ export function ActionBar({ inc, onAction }: { inc: Incident; onAction?: (k: Act
           <span className={`text-xs font-medium uppercase tracking-wide ${dim}`}>{t("act.title")}</span>
           {primary ? (
             <Btn tone={primary.kind === "approve" ? "green" : "blue"} onClick={() => onAction?.(primary.kind)}>
-              {t(primary.label)} <kbd className="ml-1 rounded border border-white/40 px-1 text-[10px]">{primary.kind === "approve" ? "A" : primary.kind === "execute" ? "E" : "→"}</kbd>
+              {t(primary.label)} <kbd className="ml-1 rounded border border-white/40 px-1 text-[10px]">{primary.kind === "approve" ? "A" : primary.kind === "execute" ? "E" : <Arrow />}</kbd>
             </Btn>
           ) : <Badge>{te("status", inc.status)}</Badge>}
         </div>
