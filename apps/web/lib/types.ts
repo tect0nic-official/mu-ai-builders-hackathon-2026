@@ -1,0 +1,48 @@
+export type Status = "DETECTED" | "ATTRIBUTING" | "ATTRIBUTED" | "NEEDS_REVIEW" | "PLANNING" | "AWAITING_APPROVAL" | "EXECUTING" | "VERIFYING" | "RESOLVED" | "ESCALATED";
+export type Severity = "SEV-1" | "SEV-2" | "SEV-3" | "UNATTRIBUTED";
+export type Autonomy = "L0" | "L1" | "L2" | "L3";
+export type EvidenceLabel = "implemented" | "simulated" | "measured" | "proposed";
+export type Role = "viewer" | "operator" | "approver" | "admin";
+
+export interface ExclusionResult { id: string; enabled: boolean; removed: number; error_rate_without_rule: number }
+export interface LadderTier { tier: number; factor: number; long: string; short: string; long_burn: number | null; short_burn: number | null; firing: boolean; insufficient_data: boolean }
+export interface Indicator {
+  service: string; measured_at: string; objective: number; window_start: string; window_end: string;
+  raw_requests: number; raw_errors: number; raw_error_rate: number;
+  exclusions: ExclusionResult[];
+  user_visible: { requests: number; errors: number; error_rate: number };
+  burn_rate: number; budget_consumed_fraction: number;
+  ladder: LadderTier[];
+}
+export interface Evidence { id: string; kind: "metric" | "log" | "trace" | "change"; ref: string; summary: string; label: EvidenceLabel }
+export interface Attribution {
+  object_kind: string; object_name: string; field: string; previous_value: string; current_value: string;
+  change_event: string; change_source: "git" | "gitops" | "k8s_audit" | "feature_flag"; author: string; changed_at: string;
+  confidence: "high" | "medium" | "low" | "insufficient_evidence"; evidence: Evidence[];
+  ruled_out: { candidate: string; reason: string }[]; narrative: string; reasoning_adapter: "llm" | "rules" | "fault";
+  injection_flags: { source: string; excerpt: string }[];
+  status: "proposed" | "confirmed" | "declined";
+}
+export interface BlastRadius { affected_services: string[]; user_visible: boolean; internal_error_rate: number; user_visible_error_rate: number; retry_amplification: number; affected_pods?: string[] }
+export interface Action {
+  id: string; kind: "retry_backoff" | "refresh" | "circuit_break" | "fall_back" | "roll_back" | "quarantine" | "escalate";
+  target: string; idempotent: boolean; reversible: boolean; blast_radius: "low" | "medium" | "high"; requires_approval: boolean;
+  state: "proposed" | "approved" | "refused" | "executed" | "failed" | "compensated"; refusal?: { guard: string; reason: string };
+}
+export interface Plan { id: string; incident_id: string; actions: Action[]; status: "draft" | "awaiting_approval" | "approved" | "rejected" | "executed" | "escalated"; created_by: string }
+export interface HistoryEvent { id: string; entity_id: string; type: string; at: string; actor: string; instance_id: string; payload: Record<string, unknown> }
+export interface Incident {
+  id: string; scenario: string; service: string; summary: string; status: Status; processing_state: "idle" | "processing" | "failed";
+  severity: Severity; autonomy: Autonomy; indicator: Indicator; attribution: Attribution | null; blast_radius: BlastRadius | null;
+  plans: Plan[]; verification: { cause_removed: boolean; symptom_resolved: boolean; at: string } | null;
+  budget_consumed_fraction: number; created_at: string; updated_at: string;
+}
+export interface Readyz { status: string; instance_id: string; dependencies: Record<string, "up" | "down" | "degraded"> }
+export interface Control { kill_switch: boolean; default_autonomy: Autonomy }
+export type Replayable<T> = T & { replayed?: boolean };
+
+export type ErrorCode = "VALIDATION_FAILED" | "NOT_FOUND" | "FORBIDDEN" | "APPROVAL_MISSING" | "INVALID_TRANSITION" | "RECENT_HUMAN_CHANGE" | "VERIFICATION_MISSING" | "IDEMPOTENCY_MISMATCH" | "DEPENDENCY_UNAVAILABLE";
+export interface ErrorBody {
+  error: ErrorCode | string; message: string; detail?: string; current_status?: string;
+  fields?: Record<string, string> | string[]; required_role?: string; human?: string; changed_at?: string; manual_review?: boolean;
+}

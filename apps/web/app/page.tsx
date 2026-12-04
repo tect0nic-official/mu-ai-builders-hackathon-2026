@@ -1,7 +1,73 @@
-export default function Home() {
+"use client";
+import Link from "next/link";
+import { useState } from "react";
+import { api, paths } from "@/lib/api";
+import { DEMO_INCIDENT } from "@/lib/fixtures-demo";
+import { useMutation, usePoll } from "@/lib/hooks";
+import type { Control, Incident, Readyz } from "@/lib/types";
+import { RoleSwitcher } from "@/components/RoleSwitcher";
+import { Badge, Btn, Card, ErrorBox, inputCls, pct, sevTone, statusTone } from "@/components/ui";
+
+const SCENARIOS = ["A", "B", "C", "D", "E", "F", "G", "H"];
+const DEMO_READY: Readyz = { status: "ok", instance_id: "demo", dependencies: { postgres: "up", llm: "degraded", collector: "up" } };
+const DEMO_CONTROL: Control = { kill_switch: false, default_autonomy: "L1" };
+
+export default function Dashboard() {
+  const inc = usePoll(api.incidents, [DEMO_INCIDENT]);
+  const ready = usePoll(api.readyz, DEMO_READY);
+  const ctl = usePoll(api.control, DEMO_CONTROL);
+  const [reason, setReason] = useState("");
+  const refresh = () => { void inc.refresh(); void ctl.refresh(); };
+  const run = useMutation((s: string, key) => api.post<Incident>(paths.scenario(s), {}, key), refresh);
+  const ks = useMutation((engaged: boolean, key) => api.post(paths.killSwitch, { engaged, reason }, key), refresh);
+  const down = Object.entries(ready.data?.dependencies ?? {}).filter(([, v]) => v !== "up");
+  const degraded = !!ready.error || down.length > 0;
+  const engaged = ctl.data?.kill_switch ?? false;
   return (
-    <main className="flex min-h-screen items-center justify-center">
-      <h1 className="text-2xl font-semibold">Coming soon</h1>
+    <main className="mx-auto max-w-6xl space-y-3 p-3">
+      <div className="flex items-center justify-between"><h1 className="text-lg font-semibold">CHA-BAGAN OPS AI</h1><RoleSwitcher /></div>
+      {degraded && (
+        <div role="alert" className="rounded border border-amber-600 bg-amber-950 p-2 text-sm text-amber-200">
+          <b>DEGRADED mode:</b> {ready.error ? `API unreachable (${ready.error.body.message}) — showing last known data.` : down.map(([k, v]) => `${k}=${v}`).join(", ")}
+        </div>
+      )}
+      {engaged && <div role="alert" className="rounded border border-red-600 bg-red-950 p-2 text-sm text-red-200"><b>KILL SWITCH ENGAGED</b> — all incidents at L0 (human only).</div>}
+      <div className="grid gap-3 md:grid-cols-2">
+        <Card title="Dependencies">
+          <ul className="flex flex-wrap gap-2 text-sm">
+            {Object.entries(ready.data?.dependencies ?? {}).map(([k, v]) => <li key={k}>{k} <Badge tone={v === "up" ? "green" : v === "down" ? "red" : "amber"}>{v}</Badge></li>)}
+            {ready.data && <li className="text-zinc-500">instance {ready.data.instance_id}</li>}
+          </ul>
+        </Card>
+        <Card title="Kill switch (admin)" right={<Badge tone={engaged ? "red" : "green"}>{engaged ? "engaged" : "off"}</Badge>}>
+          <div className="flex gap-2">
+            <input aria-label="Kill switch reason" placeholder="reason" className={inputCls} value={reason} onChange={(e) => setReason(e.target.value)} />
+            <Btn tone={engaged ? "green" : "red"} pending={ks.pending} disabled={!reason} onClick={() => void ks.run(!engaged)}>{engaged ? "Release" : "Engage"}</Btn>
+          </div>
+          <ErrorBox error={ks.error} />
+        </Card>
+      </div>
+      <Card title="Run scenario">
+        <div className="flex flex-wrap gap-2">{SCENARIOS.map((s) => <Btn key={s} pending={run.pending} onClick={() => void run.run(s)}>{s}</Btn>)}</div>
+        <ErrorBox error={run.error} />
+      </Card>
+      <Card title="Incidents">
+        <ErrorBox error={inc.error} />
+        <table className="w-full text-sm">
+          <caption className="sr-only">Incidents</caption>
+          <thead><tr className="text-left text-zinc-400"><th scope="col">ID</th><th scope="col">Status</th><th scope="col">Severity</th><th scope="col">Service</th><th scope="col">Burn</th><th scope="col">Budget</th></tr></thead>
+          <tbody>
+            {(inc.data ?? []).map((i) => (
+              <tr key={i.id} className="border-t border-zinc-800">
+                <th scope="row" className="text-left font-normal"><Link className="text-sky-400 underline" href={`/incidents/${encodeURIComponent(i.id)}`}>{i.id}</Link></th>
+                <td><Badge tone={statusTone(i.status)}>{i.status}</Badge></td><td><Badge tone={sevTone(i.severity)}>{i.severity}</Badge></td>
+                <td>{i.service}</td><td>{i.indicator.burn_rate.toFixed(1)}x</td><td>{pct(i.budget_consumed_fraction, 0)}</td>
+              </tr>
+            ))}
+            {inc.loaded && (inc.data ?? []).length === 0 && <tr><td colSpan={6} className="text-zinc-400">No incidents.</td></tr>}
+          </tbody>
+        </table>
+      </Card>
     </main>
   );
 }

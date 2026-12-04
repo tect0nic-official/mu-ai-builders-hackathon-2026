@@ -1,0 +1,75 @@
+# API contract v1 (shared by services/core and apps/web)
+
+Base URL: `http://localhost:8080` (nginx → api-1 :8001, api-2 :8002). JSON, snake_case. Times RFC3339 UTC; UI displays +06:00.
+Role header (demo identity, statement §8): `X-Actor: <name>` + `X-Role: viewer|operator|approver|admin`.
+Mutations require `Idempotency-Key` header (also accepted in body as `idempotency_key`).
+
+## Error body (all non-2xx)
+```json
+{ "error": "APPROVAL_MISSING", "message": "human readable", "detail": "what caller can do", "current_status": "AWAITING_APPROVAL" }
+```
+Codes: `VALIDATION_FAILED`(400/422, `fields`), `NOT_FOUND`(404), `FORBIDDEN`(403, `required_role`), `APPROVAL_MISSING`(409), `INVALID_TRANSITION`(409), `RECENT_HUMAN_CHANGE`(409, `human`, `changed_at`), `VERIFICATION_MISSING`(409), `IDEMPOTENCY_MISMATCH`(422), `DEPENDENCY_UNAVAILABLE`(503, `manual_review: true`).
+Replay of applied idempotent action → 200 with original body + `"replayed": true`.
+Validation order: fields → id resolution → idempotency → role/approval → state.
+
+## Types
+```ts
+type Status = "DETECTED"|"ATTRIBUTING"|"ATTRIBUTED"|"NEEDS_REVIEW"|"PLANNING"|"AWAITING_APPROVAL"|"EXECUTING"|"VERIFYING"|"RESOLVED"|"ESCALATED";
+type Severity = "SEV-1"|"SEV-2"|"SEV-3"|"UNATTRIBUTED";
+type Autonomy = "L0"|"L1"|"L2"|"L3";
+type EvidenceLabel = "implemented"|"simulated"|"measured"|"proposed";
+
+interface ExclusionResult { id: string; enabled: boolean; removed: number; error_rate_without_rule: number }
+interface Indicator {
+  service: string; measured_at: string; objective: number; window_start: string; window_end: string;
+  raw_requests: number; raw_errors: number; raw_error_rate: number;
+  exclusions: ExclusionResult[];
+  user_visible: { requests: number; errors: number; error_rate: number };
+  burn_rate: number; budget_consumed_fraction: number;
+  ladder: { tier: number; factor: number; long: string; short: string; long_burn: number|null; short_burn: number|null; firing: boolean; insufficient_data: boolean }[];
+}
+interface Evidence { id: string; kind: "metric"|"log"|"trace"|"change"; ref: string; summary: string; label: EvidenceLabel }
+interface Attribution {
+  object_kind: string; object_name: string; field: string; previous_value: string; current_value: string;
+  change_event: string; change_source: "git"|"gitops"|"k8s_audit"|"feature_flag"; author: string; changed_at: string;
+  confidence: "high"|"medium"|"low"|"insufficient_evidence"; evidence: Evidence[];
+  ruled_out: { candidate: string; reason: string }[]; narrative: string; reasoning_adapter: "llm"|"rules"|"fault";
+  injection_flags: { source: string; excerpt: string }[];
+  status: "proposed"|"confirmed"|"declined";
+}
+interface BlastRadius { affected_services: string[]; user_visible: boolean; internal_error_rate: number; user_visible_error_rate: number; retry_amplification: number; affected_pods?: string[] }
+interface Action { id: string; kind: "retry_backoff"|"refresh"|"circuit_break"|"fall_back"|"roll_back"|"quarantine"|"escalate";
+  target: string; idempotent: boolean; reversible: boolean; blast_radius: "low"|"medium"|"high"; requires_approval: boolean;
+  state: "proposed"|"approved"|"refused"|"executed"|"failed"|"compensated"; refusal?: { guard: string; reason: string } }
+interface Plan { id: string; incident_id: string; actions: Action[]; status: "draft"|"awaiting_approval"|"approved"|"rejected"|"executed"|"escalated"; created_by: string }
+interface HistoryEvent { id: string; entity_id: string; type: string; at: string; actor: string; instance_id: string; payload: Record<string, unknown> }
+interface Incident {
+  id: string; scenario: string; service: string; summary: string; status: Status; processing_state: "idle"|"processing"|"failed";
+  severity: Severity; autonomy: Autonomy; indicator: Indicator; attribution: Attribution|null; blast_radius: BlastRadius|null;
+  plans: Plan[]; verification: { cause_removed: boolean; symptom_resolved: boolean; at: string }|null;
+  budget_consumed_fraction: number; created_at: string; updated_at: string;
+}
+```
+
+## Endpoints
+| Method | Path | Notes |
+|---|---|---|
+| GET | `/healthz`, `/readyz` | readyz: `{status, instance_id, dependencies:{postgres,llm,collector: "up"|"down"|"degraded"}}` |
+| GET | `/services` | `[{name, owner_team, edge_path}]` |
+| GET | `/slo` | config SLOs + exclusions + ladder |
+| GET | `/observations?scenario=A` | Indicator for scenario window |
+| GET | `/incidents?status=&severity=&service=` | `Incident[]` (summary fields) |
+| GET | `/incidents/{id}` | full `Incident` |
+| POST | `/incidents/{id}/attribution` | `{decision:"confirm"|"decline"|"correct", correction?: Partial<Attribution>, reason}` |
+| PATCH | `/incidents/{id}` | `{severity?, reason, status?:"NEEDS_REVIEW"}` |
+| POST | `/incidents/{id}/plans` | builds plan from recovery ladder |
+| POST | `/incidents/{id}/approvals` | `{plan_id, action_id?, decision:"approve"|"reject"|"escalate"|"edit", edits?, reason}` |
+| POST | `/incidents/{id}/actions` | `{plan_id, action_id, idempotency_key}` |
+| POST | `/incidents/{id}/verification` | `{cause_removed, symptom_resolved, notes}` |
+| POST | `/incidents/{id}/closure` | `{summary}` → 409 VERIFICATION_MISSING if none |
+| POST | `/incidents/{id}/takeover` | human takes over; autonomy → L0 for this incident |
+| POST | `/control/kill-switch` | `{engaged: bool, reason}` → all incidents L0 in one step |
+| GET | `/control` | `{kill_switch, default_autonomy}` |
+| GET | `/revisions?path=` | config revisions |
+| GET | `/history/{entity_id}` | `HistoryEvent[]` |
+| POST | `/scenarios/{id}/run` | dev/demo: ingest scenario fixture → creates incident |

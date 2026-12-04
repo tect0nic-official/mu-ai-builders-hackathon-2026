@@ -6,7 +6,6 @@ images:
   - {name: ghcr.io/tect0nic-official/mu-ai-builders-hackathon-2026/web, newTag: staging}
   - {name: ghcr.io/tect0nic-official/mu-ai-builders-hackathon-2026/api, newTag: staging}
   - {name: ghcr.io/tect0nic-official/mu-ai-builders-hackathon-2026/core, newTag: staging}
-  - {name: ghcr.io/tect0nic-official/mu-ai-builders-hackathon-2026/engine, newTag: staging}
 patches:
   - target: {kind: Deployment, name: web}
     patch: |-

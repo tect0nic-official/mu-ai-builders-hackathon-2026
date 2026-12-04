@@ -1,7 +1,7 @@
 # Kubernetes (kustomize)
 
 ```
-base/                 namespace `mu`, Deployments+Services (web, api, core, engine), HPA (api, core),
+base/                 namespace `mu`, Deployments+Services (web, api, core), HPA (api, core),
                       ConfigMap, Ingress (ingress-nginx + cert-manager), NetworkPolicies
 overlays/staging      image tag + replicas
 overlays/prod         image tag + replicas

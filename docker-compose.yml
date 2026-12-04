@@ -1,4 +1,4 @@
-# DEV: infra only. Apps run natively (pnpm / go run / cargo run). Never add `build:` here.
+# DEV: infra only. Apps run natively (pnpm / go run). Never add `build:` here.
 name: mu-dev
 services:
   postgres:
@@ -57,7 +57,59 @@ services:
       timeout: 10s
       retries: 10
       start_period: 20s
+  # ---- LB (R17): nginx -> native api-1 :8001 / api-2 :8002 ----
+  lb:
+    image: nginx:alpine
+    ports: ["127.0.0.1:8080:8080"]
+    extra_hosts: ["host.docker.internal:host-gateway"]
+    volumes: ["./infra/nginx/nginx.conf:/etc/nginx/nginx.conf:ro"]
+  # ---- Observability (profile obs): docker compose --profile obs up -d ----
+  otel-collector:
+    profiles: [obs]
+    image: otel/opentelemetry-collector-contrib:0.111.0
+    command: ["--config=/etc/otelcol/config.yaml"]
+    volumes: ["./infra/observability/otel-collector.yaml:/etc/otelcol/config.yaml:ro"]
+    ports: ["127.0.0.1:4317:4317", "127.0.0.1:4318:4318", "127.0.0.1:8889:8889"]
+    depends_on: [tempo, loki]
+  prometheus:
+    profiles: [obs]
+    image: prom/prometheus:v2.54.1
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=15d
+      - --web.enable-remote-write-receiver
+    extra_hosts: ["host.docker.internal:host-gateway"]
+    volumes:
+      - ./infra/observability/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./infra/observability/alerts.yml:/etc/prometheus/alerts.yml:ro
+      - prom_data:/prometheus
+    ports: ["127.0.0.1:9090:9090"]
+  loki:
+    profiles: [obs]
+    image: grafana/loki:3.2.0
+    command: ["-config.file=/etc/loki/local-config.yaml"]
+    ports: ["127.0.0.1:3100:3100"]
+  tempo:
+    profiles: [obs]
+    image: grafana/tempo:2.6.0
+    command: ["-config.file=/etc/tempo.yaml"]
+    volumes: ["./infra/observability/tempo.yaml:/etc/tempo.yaml:ro"]
+    ports: ["127.0.0.1:3200:3200"]
+  grafana:
+    profiles: [obs]
+    image: grafana/grafana:11.2.2
+    environment:
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Admin
+    volumes:
+      - ./infra/observability/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./infra/observability/grafana/dashboards:/var/lib/grafana/dashboards:ro
+    ports: ["127.0.0.1:3001:3000"]  # 3000 is the web UI
+    depends_on: [prometheus, loki, tempo]
+
 volumes:
+  prom_data:
   pg_data:
   mongo_data:
   redis_data:
