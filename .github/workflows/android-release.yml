@@ -1,0 +1,126 @@
+name: Android APK
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "apps/mobile/**"
+      - "pnpm-lock.yaml"
+      - ".github/workflows/android-release.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: android-release-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build Android APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: write
+    defaults:
+      run:
+        working-directory: apps/mobile
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install dependencies
+        working-directory: .
+        run: pnpm install --frozen-lockfile
+
+      - name: Typecheck
+        run: pnpm typecheck
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: ${{ github.ref != 'refs/heads/main' }}
+
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: "platforms;android-35 build-tools;35.0.0 platform-tools"
+
+      # Cache 1: generated native project. Re-run prebuild only when native inputs change.
+      - name: Cache prebuild (android/)
+        id: prebuild-cache
+        uses: actions/cache@v4
+        with:
+          path: apps/mobile/android
+          key: prebuild-${{ runner.os }}-${{ hashFiles('apps/mobile/app.json', 'apps/mobile/package.json', 'pnpm-lock.yaml') }}
+
+      - name: Expo prebuild (android)
+        if: steps.prebuild-cache.outputs.cache-hit != 'true'
+        env:
+          EXPO_PUBLIC_API_URL: ${{ vars.PUBLIC_API_URL || 'http://160.25.5.64:8080' }}
+        run: npx expo prebuild --platform android --clean --no-install
+
+      # Cache 2: native C/C++ objects (React Native / Hermes / reanimated CMake builds).
+      - name: ccache
+        uses: hendrikmuhs/ccache-action@v1.2
+        with:
+          key: ccache-android-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
+          max-size: 2G
+
+      # Cache 3: Gradle build cache + parallel workers (setup-gradle persists ~/.gradle).
+      - name: Gradle performance flags
+        run: |
+          grep -q '^# ci-perf' android/gradle.properties || {
+            echo "# ci-perf"
+            echo "org.gradle.caching=true"
+            echo "org.gradle.parallel=true"
+            echo "org.gradle.jvmargs=-Xmx4g -XX:+UseParallelGC"
+          } >> android/gradle.properties
+
+      - name: Build release APK
+        working-directory: apps/mobile/android
+        env:
+          GRADLE_OPTS: -Dorg.gradle.jvmargs=-Xmx4g
+          CMAKE_C_COMPILER_LAUNCHER: ccache
+          CMAKE_CXX_COMPILER_LAUNCHER: ccache
+          EXPO_PUBLIC_API_URL: ${{ vars.PUBLIC_API_URL || 'http://160.25.5.64:8080' }}
+        run: |
+          chmod +x ./gradlew
+          ./gradlew assembleRelease --no-daemon --stacktrace --build-cache -PreactNativeArchitectures=arm64-v8a
+
+      - name: Locate APK
+        id: apk
+        run: |
+          APK_PATH=$(find android/app/build/outputs/apk/release -name "*.apk" | head -n 1)
+          cp "$APK_PATH" cha-bagan-ops.apk
+          echo "path=apps/mobile/cha-bagan-ops.apk" >> "$GITHUB_OUTPUT"
+          echo "version=$(node -p "require('./app.json').expo.version")" >> "$GITHUB_OUTPUT"
+          echo "short_sha=$(git rev-parse --short HEAD)" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cha-bagan-ops-${{ steps.apk.outputs.version }}-${{ steps.apk.outputs.short_sha }}.apk
+          path: ${{ steps.apk.outputs.path }}
+          if-no-files-found: error
+
+      - name: Create GitHub Release
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: mobile-v${{ steps.apk.outputs.version }}-${{ steps.apk.outputs.short_sha }}
+          name: CHA-BAGAN OPS mobile v${{ steps.apk.outputs.version }} (${{ steps.apk.outputs.short_sha }})
+          body: |
+            Android APK built from commit ${{ github.sha }}.
+            Default API: ${{ vars.PUBLIC_API_URL || 'http://160.25.5.64:8080' }} (change in Settings).
+            Signed with the Expo debug key: install directly (allow unknown sources); not for Play Store.
+          files: ${{ steps.apk.outputs.path }}
+          make_latest: true
