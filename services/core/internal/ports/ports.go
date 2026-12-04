@@ -4,6 +4,7 @@ package ports
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	"github.com/tect0nic-official/mu-ai-builders-hackathon-2026/services/core/internal/domain"
@@ -74,15 +75,40 @@ type Notification interface {
 
 type IdempotencyRecord struct {
 	Key, RequestHash string
-	Response         []byte
+	Status           int
+	Response         []byte // nil until the first request completes
 	CreatedAt        time.Time
 }
 
 type OutboxMessage struct {
-	ID, Topic string
-	Payload   []byte
-	CreatedAt time.Time
+	ID, Aggregate, Topic string
+	Payload              []byte
+	Attempts             int
+	CreatedAt            time.Time
 }
+
+// ActionExecution is the durable idempotent record of one action attempt.
+type ActionExecution struct {
+	Key, IncidentID, ActionID, RequestHash, Status string
+	Response                                       []byte
+}
+
+// Correction is an operator edit of platform output (feeds R14 learning).
+type Correction struct {
+	IncidentID, Field, Actor, Reason string
+	From, To                         []byte // JSON
+	At                               time.Time
+}
+
+// Control is the platform-wide switchboard.
+type Control struct {
+	KillSwitch      bool
+	DefaultAutonomy domain.Autonomy // empty = use configured default
+	UpdatedBy       string
+}
+
+// ErrConflict is returned by Tx.SaveIncident when the optimistic-lock version moved.
+var ErrConflict = errors.New("ports: optimistic lock conflict")
 
 // Store is the shared persistence port. All writes happen inside InTx so state,
 // history, idempotency and outbox commit atomically.
@@ -91,14 +117,74 @@ type Store interface {
 	Incident(ctx context.Context, id string) (domain.Incident, error)
 	ListIncidents(ctx context.Context, status, severity, service string) ([]domain.Incident, error)
 	History(ctx context.Context, entityID string) ([]domain.HistoryEvent, error)
+	Control(ctx context.Context) (Control, error)
+	Ping(ctx context.Context) error
+	// Outbox relay (worker). Claim uses SKIP LOCKED + a lease; Fail schedules a retry.
+	ClaimOutbox(ctx context.Context, limit int, lease time.Duration, maxAttempts int) ([]OutboxMessage, error)
+	CompleteOutbox(ctx context.Context, id string) error
+	FailOutbox(ctx context.Context, id, reason string, retryIn time.Duration) error
+	// AcquireLease implements leader election: true when holder owns (or just took) the lease.
+	AcquireLease(ctx context.Context, name, holder string, ttl time.Duration) (bool, error)
 }
 
 type Tx interface {
+	// Incident reads an incident and remembers its version for optimistic locking.
+	Incident(id string) (domain.Incident, error)
+	// SaveIncident inserts a new incident, or updates one read in this tx (ErrConflict on version drift).
 	SaveIncident(domain.Incident) error
 	AppendHistory(domain.HistoryEvent) error
-	Idempotency(key string) (*IdempotencyRecord, error)
-	PutIdempotency(IdempotencyRecord) error
+	// ClaimIdempotency inserts the key or, when it exists, locks and returns the stored record.
+	// claimed is true when this tx owns the key.
+	ClaimIdempotency(scope, key, requestHash string) (rec *IdempotencyRecord, claimed bool, err error)
+	PutIdempotency(scope string, rec IdempotencyRecord) error
+	DropIdempotency(scope, key string) error
+	RecordExecution(ActionExecution) error
 	Enqueue(OutboxMessage) error
+	AddCorrection(Correction) error
+	SetControl(Control) error
+	// SetAllAutonomy lowers every incident's autonomy in one statement; returns rows changed.
+	SetAllAutonomy(a domain.Autonomy) (int, error)
+	NextID(prefix string) (string, error)
 }
 
 type Clock interface{ Now() time.Time }
+
+// Scenario is a replayable evidence bundle (fixture adapter).
+type Scenario struct {
+	ID, Title        string
+	WindowStart      time.Time
+	WindowEnd        time.Time
+	DecisionTime     time.Time // "now" for safety decisions; WindowEnd when unspecified
+	Observations     []domain.Observation
+	Changes          []Change
+	Evidence         []domain.Evidence
+	UpstreamTotal    int64
+	UpstreamRetry    int64
+	Pods             []string
+	CanaryRoutes     bool
+	SelfHeal         bool   // scenario declares a self-healing controller that owns the changed path
+	RemediationFails string // non-empty: the prior revision is also broken (scenario H); the note
+	Services         []ServiceInfo
+}
+
+type ServiceInfo struct {
+	Name, OwnerTeam string
+	EdgePath        bool
+}
+
+// ScenarioSource loads fixtures. Unknown ids yield *domain.NotFoundError.
+type ScenarioSource interface {
+	Scenario(ctx context.Context, id string) (*Scenario, error)
+	Services(ctx context.Context) ([]ServiceInfo, error)
+	Revisions(ctx context.Context, pathContains string) ([]Change, error)
+}
+
+type scenarioKey struct{}
+
+// ContextWithScenario tags ctx with the scenario a remediation applies to.
+func ContextWithScenario(ctx context.Context, id string) context.Context {
+	return context.WithValue(ctx, scenarioKey{}, id)
+}
+
+// ScenarioFrom returns the scenario id set by ContextWithScenario.
+func ScenarioFrom(ctx context.Context) string { s, _ := ctx.Value(scenarioKey{}).(string); return s }

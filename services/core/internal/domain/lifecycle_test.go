@@ -13,6 +13,7 @@ var legal = map[[2]domain.Status]bool{
 	{domain.StatusAttributing, domain.StatusAttributed}:       true,
 	{domain.StatusAttributing, domain.StatusNeedsReview}:      true,
 	{domain.StatusAttributed, domain.StatusPlanning}:          true,
+	{domain.StatusAttributed, domain.StatusNeedsReview}:       true,
 	{domain.StatusNeedsReview, domain.StatusAttributing}:      true,
 	{domain.StatusPlanning, domain.StatusAwaitingApproval}:    true,
 	{domain.StatusPlanning, domain.StatusExecuting}:           true,

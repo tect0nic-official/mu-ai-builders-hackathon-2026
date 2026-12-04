@@ -9,6 +9,8 @@ COMPOSE   := docker compose -f docker-compose.yml
 OBS       := docker compose -f infra/observability/docker-compose.yml
 CONFIG    ?= $(CORE)/config
 SCENARIO  ?= A
+# Paths are relative to services/core (commands run there); overrides the repo-root values in .env.
+RUNENV    := CONFIG_DIR=config FIXTURES_DIR=../../fixtures/corrected
 -include .env
 export
 
@@ -51,11 +53,11 @@ logs: ## Tail infra logs
 ## ---------- run (native) ----------
 .PHONY: api1 api2 worker web dev
 api1: ## API instance 1 on :8001
-	cd $(CORE) && PORT=8001 INSTANCE_ID=api-1 go run ./cmd/api
+	cd $(CORE) && $(RUNENV) PORT=8001 INSTANCE_ID=api-1 go run ./cmd/api
 api2: ## API instance 2 on :8002
-	cd $(CORE) && PORT=8002 INSTANCE_ID=api-2 go run ./cmd/api
+	cd $(CORE) && $(RUNENV) PORT=8002 INSTANCE_ID=api-2 go run ./cmd/api
 worker: ## Background worker (outbox, analysis)
-	cd $(CORE) && go run ./cmd/worker
+	cd $(CORE) && $(RUNENV) go run ./cmd/worker
 web: ## Next.js operator UI on :3000
 	pnpm --filter @mu/web dev
 dev: ## Run api1, api2, worker, web together (Ctrl-C stops all)
@@ -64,7 +66,7 @@ dev: ## Run api1, api2, worker, web together (Ctrl-C stops all)
 ## ---------- data ----------
 .PHONY: seed replay fixtures-check
 seed: ## Load scenario fixture into store (SCENARIO=A)
-	cd $(CORE) && go run ./cmd/seed --scenario $(SCENARIO) --fixtures ../../fixtures/corrected
+	cd $(CORE) && $(RUNENV) go run ./cmd/seed --scenario $(SCENARIO) --fixtures ../../fixtures/corrected
 replay: ## Send scenario traces/logs to OTel Collector (SCENARIO=I)
 	python3 -I tools/replay_otlp.py $(SCENARIO) --shift-to-now
 fixtures-check: ## Verify fixtures + acceptance cases
