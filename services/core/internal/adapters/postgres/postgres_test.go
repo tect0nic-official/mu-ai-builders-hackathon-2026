@@ -312,3 +312,32 @@ func TestOutboxSkipLockedAndBackoff(t *testing.T) {
 		}
 	}
 }
+
+func TestNextIDNoTruncateAfter999(t *testing.T) {
+	_, url := open(t)
+	ctx := context.Background()
+	conn, err := pgx.Connect(ctx, url)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = conn.Close(ctx) }()
+	prefix := fmt.Sprintf("T%d", time.Now().UnixNano())
+	seen := map[string]bool{}
+	for i := 1; i <= 1005; i++ {
+		var id string
+		if err := conn.QueryRow(ctx, `SELECT next_id($1)`, prefix).Scan(&id); err != nil {
+			t.Fatal(err)
+		}
+		if seen[id] {
+			t.Fatalf("duplicate id %s at %d", id, i)
+		}
+		seen[id] = true
+		if i == 1000 && id != prefix+"-1000" {
+			t.Fatalf("got %s", id)
+		}
+		if i == 7 && id != prefix+"-007" {
+			t.Fatalf("got %s", id)
+		}
+	}
+	_, _ = conn.Exec(ctx, `DELETE FROM id_counters WHERE prefix=$1`, prefix)
+}
