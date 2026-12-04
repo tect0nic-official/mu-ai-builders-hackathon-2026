@@ -4,7 +4,7 @@ import { api, paths } from "@/lib/api";
 import { useMutation } from "@/lib/hooks";
 import { useI18n } from "@/lib/i18n";
 import type { Attribution, EvidenceLabel, Incident } from "@/lib/types";
-import { Badge, Btn, Card, ErrorBox, fmt, inputCls, Scroll } from "./ui";
+import { Badge, Btn, Card, ErrorBox, fmt, inputCls } from "./ui";
 
 const LABEL_TONE: Record<EvidenceLabel, "green" | "amber" | "blue" | "gray"> = { implemented: "green", measured: "blue", simulated: "amber", proposed: "gray" };
 
@@ -35,11 +35,22 @@ export function AttributionCard({ id, a, onChange }: { id: string; a: Attributio
         <dt className="text-slate-600 dark:text-slate-400">{t("attr.authorTime")}</dt><dd>{a.author} · {fmt(a.changed_at)}</dd>
       </dl>
       <p className="mt-2 text-sm">{a.narrative}</p>
-      <Scroll><table className="tbl">
-        <caption className="text-left text-xs text-slate-600 dark:text-slate-400">{t("attr.evidence")}</caption>
-        <thead><tr><th scope="col">{t("col.label")}</th><th scope="col">{t("col.kind")}</th><th scope="col">{t("col.ref")}</th><th scope="col">{t("col.summary")}</th></tr></thead>
-        <tbody>{a.evidence.map((e) => <tr key={e.id}><td><Badge tone={LABEL_TONE[e.label]}>{te("ev", e.label)}</Badge></td><td>{e.kind}</td><td><code>{e.ref}</code></td><td>{e.summary}</td></tr>)}</tbody>
-      </table></Scroll>
+      <section aria-label={t("attr.evidence")} className="mt-3">
+        <h3 className="text-xs font-medium text-slate-600 dark:text-slate-400">{t("attr.evidence")} ({a.evidence.length})</h3>
+        <ul className="mt-1 space-y-1.5">
+          {a.evidence.map((e) => (
+            <li key={e.id} id={`ev-${e.id}`} className="rounded-md border border-slate-200 p-2 text-sm dark:border-slate-800">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <Badge tone={LABEL_TONE[e.label]}>{te("ev", e.label)}</Badge>
+                <span className="text-xs font-medium uppercase text-slate-500 dark:text-slate-400">{e.kind}</span>
+                <code title={e.id} className="text-xs text-slate-500 dark:text-slate-400">{e.id}</code>
+                <code className="break-all text-xs text-blue-700 dark:text-sky-400">{e.ref}</code>
+              </div>
+              <p className="mt-1">{e.summary}</p>
+            </li>
+          ))}
+        </ul>
+      </section>
       {a.ruled_out.length > 0 && (
         <div className="mt-2 text-sm"><span className="text-xs text-slate-600 dark:text-slate-400">{t("attr.ruledOut")}</span>
           <ul className="list-disc pl-5">{a.ruled_out.map((r, i) => <li key={i}><b>{r.candidate}</b>: {r.reason}</li>)}</ul></div>
