@@ -81,6 +81,8 @@ type Adapter struct {
 	active   string
 	calls    int64
 	fallback int64
+	disagree int64
+	lastDis  string
 	cache    map[string]domain.Attribution
 }
 
@@ -148,6 +150,7 @@ func (a *Adapter) Status() guard.Status {
 		st.Breaker, st.BreakerCode = "half_open", 2
 	}
 	st.Active, st.Degraded, st.LastRejection, st.Calls, st.Fallbacks = a.active, a.degraded, a.lastRej, a.calls, a.fallback
+	st.Disagreements, st.LastDisagreement = a.disagree, a.lastDis
 	return st
 }
 
@@ -221,20 +224,45 @@ func (a *Adapter) Attribute(ctx context.Context, req ports.AttributionRequest) (
 		if rej != nil {
 			return degrade("guardrail " + rej.Guardrail + ": " + rej.Detail)
 		}
-		at, _ := res.Select(*out.ChosenCandidateIndex)
+		// Deterministic ranking always decides the cause; the model only adds narrative.
+		at := res.Attribution
 		at.ReasoningAdapter = "llm"
 		at.Narrative = compose(out, at.Narrative)
+		disagree := ""
+		if idx := *out.ChosenCandidateIndex; idx != 0 {
+			at.Confidence = lowerConfidence(at.Confidence)
+			disagree = "model chose candidate " + strconv.Itoa(idx)
+			if alt, ok := res.Select(idx); ok {
+				disagree += " (" + clean(alt.ObjectKind+"/"+alt.ObjectName+"."+alt.Field, 120) + ")"
+			}
+			disagree += ", deterministic top candidate kept; model reason (unverified): " + clean(out.Narrative, 200)
+			at.Narrative += " model_disagreement: " + disagree + "."
+		}
 		a.mu.Lock()
 		if len(a.cache) >= maxCache {
 			a.cache = map[string]domain.Attribution{}
 		}
 		a.cache[ckey] = at
 		a.active = ps.p.Name
+		if disagree != "" {
+			a.disagree++
+			a.lastDis = disagree
+		}
 		a.mu.Unlock()
 		a.note(false, "")
 		return at, nil
 	}
 	return degrade("all llm providers unavailable (" + strings.Join(why, "; ") + ")")
+}
+
+func lowerConfidence(c string) string {
+	switch c {
+	case domain.ConfHigh:
+		return domain.ConfMedium
+	case domain.ConfMedium:
+		return "low"
+	}
+	return c
 }
 
 func compose(o *guard.Output, rulesNarrative string) string {

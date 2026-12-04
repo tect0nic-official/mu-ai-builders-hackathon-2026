@@ -360,12 +360,14 @@ func (s *Service) Revisions(ctx context.Context, path string) ([]ports.Change, e
 
 // ReasoningStatus is a snapshot of the reasoning adapter's health.
 type ReasoningStatus struct {
-	Adapter       string
-	BreakerCode   int // 0 closed, 1 open, 2 half-open
-	Degraded      bool
-	Fallbacks     int64
-	LastRejection string
-	Providers     map[string]int // provider -> breaker code
+	Adapter          string
+	BreakerCode      int // 0 closed, 1 open, 2 half-open
+	Degraded         bool
+	Fallbacks        int64
+	LastRejection    string
+	Disagreements    int64
+	LastDisagreement string
+	Providers        map[string]int // provider -> breaker code
 }
 
 func (s *Service) rstatus() ReasoningStatus {
