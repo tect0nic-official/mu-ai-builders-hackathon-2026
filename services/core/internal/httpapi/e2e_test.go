@@ -58,6 +58,9 @@ func (noCause) Attribute(context.Context, ports.AttributionRequest) (domain.Attr
 // wrapRemediation lets a test decorate the simulator (e.g. to serve an empty window).
 var wrapRemediation func(*sim.Sim) ports.Remediation
 
+// testNotifier, when set, is wired as the Notification adapter.
+var testNotifier ports.Notification
+
 func newEnv(t *testing.T, r ports.Reasoning) *env {
 	t.Helper()
 	return newEnvFx(t, r, "../../../../fixtures/corrected")
@@ -111,7 +114,7 @@ func newEnvWith(t *testing.T, r ports.Reasoning, fxDir string, model ports.Agent
 		}
 		r, rstat = ra, bootstrap.ReasoningStatus(ra)
 	}
-	deps := app.Deps{ReasoningStatus: rstat, Instrument: telemetry.NewInstr(m), Store: store, Scenarios: src, Reasoning: r, Remediation: sm, Clock: clk, Policy: pol, InstanceID: "api-t", AgentModel: model}
+	deps := app.Deps{ReasoningStatus: rstat, Instrument: telemetry.NewInstr(m), Store: store, Scenarios: src, Reasoning: r, Remediation: sm, Clock: clk, Policy: pol, InstanceID: "api-t", AgentModel: model, Notifier: testNotifier}
 	if err := bootstrap.WithFaultScenario(&deps, config.Env{ConfigDir: "../../config", FixturesDir: fxDir}, src, slo.SafetyPolicy()); err != nil {
 		t.Fatal(err)
 	}

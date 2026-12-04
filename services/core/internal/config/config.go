@@ -3,6 +3,7 @@ package config
 import (
 	"errors"
 	"os"
+	"strconv"
 	"strings"
 )
 
@@ -23,6 +24,16 @@ type Env struct {
 	PrometheusURL    string
 	LokiURL          string
 	TempoURL         string
+	// NotifyAdapter selects the Notification adapter: log | none. NotifyWebhookURL optionally also posts there.
+	NotifyAdapter    string
+	NotifyWebhookURL string
+	// BulkheadMax bounds concurrent calls per outbound adapter; RetryBudgetPercent caps retries as a percentage of requests.
+	BulkheadMax        int
+	RetryBudgetPercent int
+	// Per-port overrides (fixture|live); each defaults to TelemetryAdapter.
+	MetricsAdapter, LogsAdapter, TracesAdapter string
+	GrafanaURL                                 string // base URL for Explore deep links on live evidence
+	LiveWindow                                 string // now (replayed data lands now, default) | scenario (use the fixture window)
 }
 
 func Load() (Env, error) {
@@ -39,10 +50,32 @@ func Load() (Env, error) {
 		AppEnv:       getenv("APP_ENV", "development"),
 		OTLPEndpoint: os.Getenv("OTEL_EXPORTER_OTLP_ENDPOINT"),
 
-		TelemetryAdapter: getenv("TELEMETRY_ADAPTER", "fixture"),
-		PrometheusURL:    getenv("PROMETHEUS_URL", "http://localhost:9090"),
-		LokiURL:          getenv("LOKI_URL", "http://localhost:3100"),
-		TempoURL:         getenv("TEMPO_URL", "http://localhost:3200"),
+		TelemetryAdapter:   getenv("TELEMETRY_ADAPTER", "fixture"),
+		PrometheusURL:      getenv("PROMETHEUS_URL", "http://localhost:9090"),
+		LokiURL:            getenv("LOKI_URL", "http://localhost:3100"),
+		TempoURL:           getenv("TEMPO_URL", "http://localhost:3200"),
+		GrafanaURL:         getenv("GRAFANA_URL", "http://localhost:3000"),
+		LiveWindow:         getenv("TELEMETRY_LIVE_WINDOW", "now"),
+		NotifyAdapter:      getenv("NOTIFY_ADAPTER", "log"),
+		NotifyWebhookURL:   os.Getenv("NOTIFY_WEBHOOK_URL"),
+		BulkheadMax:        atoi(getenv("BULKHEAD_MAX", "16"), 16),
+		RetryBudgetPercent: atoi(getenv("RETRY_BUDGET_PERCENT", "10"), 10),
+	}
+	e.MetricsAdapter = getenv("METRICS_ADAPTER", e.TelemetryAdapter)
+	e.LogsAdapter = getenv("LOGS_ADAPTER", e.TelemetryAdapter)
+	e.TracesAdapter = getenv("TRACES_ADAPTER", e.TelemetryAdapter)
+	for k, v := range map[string]string{"METRICS_ADAPTER": e.MetricsAdapter, "LOGS_ADAPTER": e.LogsAdapter, "TRACES_ADAPTER": e.TracesAdapter} {
+		if v != "fixture" && v != "live" {
+			errs0 = append(errs0, errors.New(k+" must be fixture or live"))
+		}
+	}
+	if e.LiveWindow != "now" && e.LiveWindow != "scenario" {
+		errs0 = append(errs0, errors.New("TELEMETRY_LIVE_WINDOW must be now or scenario"))
+	}
+	switch e.NotifyAdapter {
+	case "log", "none":
+	default:
+		errs0 = append(errs0, errors.New("NOTIFY_ADAPTER must be log or none"))
 	}
 	switch e.TelemetryAdapter {
 	case "fixture", "live":
@@ -65,6 +98,13 @@ func Load() (Env, error) {
 func getenv(k, def string) string {
 	if v := os.Getenv(k); v != "" {
 		return v
+	}
+	return def
+}
+
+func atoi(s string, def int) int {
+	if n, err := strconv.Atoi(s); err == nil && n > 0 {
+		return n
 	}
 	return def
 }

@@ -118,6 +118,9 @@ func (s *Service) refuse(tx ports.Tx, inc *domain.Incident, pi, ai int, guard, r
 	if herr := s.hist(tx, inc.ID, domain.EvActionRefused, actor, p); herr != nil {
 		return herr
 	}
+	if herr := s.hist(tx, inc.ID, "stage_stopped", actor, map[string]any{"stage": "safety_gate", "reason": guard + ": " + reason}); herr != nil {
+		return herr
+	}
 	if escalate && domain.CanTransition(inc.Status, domain.StatusEscalated) {
 		inc.Status = domain.StatusEscalated
 		if pi >= 0 {
@@ -260,7 +263,7 @@ func (s *Service) DecideAttribution(ctx context.Context, a Actor, key, id string
 				inc.Status = to
 			}
 		}
-		if err := s.hist(tx, id, typ, a.Name, map[string]any{"decision": req.Decision, "reason": req.Reason, "confidence": att.Confidence}); err != nil {
+		if err := s.hist(tx, id, typ, a.Name, map[string]any{"decision": req.Decision, "reason": req.Reason, "confidence": att.Confidence, "object": att.ObjectKind + "/" + att.ObjectName, "field": att.Field}); err != nil {
 			return 0, nil, err
 		}
 		inc.ProcessingState = "idle"

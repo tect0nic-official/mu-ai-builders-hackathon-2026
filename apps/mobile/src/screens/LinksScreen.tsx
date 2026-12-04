@@ -2,12 +2,14 @@ import React from "react";
 import { Alert, Linking, Pressable, StyleSheet, Text, View } from "react-native";
 import { ExternalLink, Link2, Server } from "lucide-react-native";
 import { Badge, Card, Mono, ScreenScroll, ScreenTitle } from "../components/ui";
+import { useI18n } from "../i18n";
 import { useAppStore } from "../store/use-app-store";
 import { spacing, typography, useThemeColors, useThemedStyles, type ColorTokens } from "../theme";
 import { buildLinkGroups, deriveHosts } from "../utils/links";
 import { GITHUB_REPO_URL } from "../utils/config";
 
 export function LinksScreen() {
+  const { t } = useI18n();
   const colors = useThemeColors();
   const styles = useThemedStyles(createStyles);
   const apiBaseUrl = useAppStore((state) => state.apiBaseUrl);
@@ -24,7 +26,7 @@ export function LinksScreen() {
 
   return (
     <ScreenScroll>
-      <ScreenTitle title="Links" subtitle="Observability and platform entry points" right={<Badge tone="blue">derived</Badge>} />
+      <ScreenTitle title={t("nav.links")} subtitle="Observability and platform entry points" right={<Badge tone="blue">derived</Badge>} />
 
       <Card title="Environment" right={<Server size={14} color={colors.textMuted} />}>
         <View style={styles.environment}>

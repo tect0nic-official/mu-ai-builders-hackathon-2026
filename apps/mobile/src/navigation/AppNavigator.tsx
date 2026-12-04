@@ -15,18 +15,20 @@ import { LinksScreen } from "../screens/LinksScreen";
 import { SettingsScreen } from "../screens/SettingsScreen";
 import { useAppStore, type RouteName } from "../store/use-app-store";
 import { spacing, typography, useThemeColors, useThemedStyles, type ColorTokens } from "../theme";
+import { useI18n } from "../i18n";
+import type { Key } from "../i18n";
 import { roleTone } from "../utils/format";
 
 interface TabItem {
   route: Exclude<RouteName, "incident">;
-  label: string;
+  label: Key;
   icon: React.ComponentType<{ size?: number; color?: string; strokeWidth?: number }>;
 }
 
 const TABS: TabItem[] = [
-  { route: "dashboard", label: "Dashboard", icon: LayoutDashboard },
-  { route: "links", label: "Links", icon: Link2 },
-  { route: "settings", label: "Settings", icon: SettingsIcon }
+  { route: "dashboard", label: "nav.dashboard", icon: LayoutDashboard },
+  { route: "links", label: "nav.links", icon: Link2 },
+  { route: "settings", label: "nav.settings", icon: SettingsIcon }
 ];
 
 export function AppNavigator() {
@@ -35,6 +37,8 @@ export function AppNavigator() {
   const role = useAppStore((state) => state.role);
   const navigate = useAppStore((state) => state.navigate);
   const goBack = useAppStore((state) => state.goBack);
+  const { t, te, lang } = useI18n();
+  const setLang = useAppStore((state) => state.setLang);
   const insets = useSafeAreaInsets();
   const colors = useThemeColors();
   const styles = useThemedStyles(createStyles);
@@ -46,7 +50,7 @@ export function AppNavigator() {
         {showIncident ? (
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel="Back to dashboard"
+            accessibilityLabel={t("nav.back")}
             onPress={goBack}
             style={({ pressed }) => [styles.backButton, pressed && styles.pressed]}
           >
@@ -58,10 +62,18 @@ export function AppNavigator() {
           </View>
         )}
         <View style={styles.brandText}>
-          <Text style={styles.brandTitle}>{showIncident ? "Incident detail" : "CHA-BAGAN OPS"}</Text>
-          <Text style={styles.brandSubtitle}>{showIncident ? "live · polling every 3s" : "on-call operator console"}</Text>
+          <Text style={styles.brandTitle}>{showIncident ? t("nav.incident") : t("app.title")}</Text>
+          <Text style={styles.brandSubtitle}>{showIncident ? t("nav.live") : t("app.subtitle")}</Text>
         </View>
-        <Badge tone={roleTone(role)}>{role}</Badge>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={t("lang.toggleLabel")}
+          onPress={() => void setLang(lang === "en" ? "bn" : "en")}
+          style={({ pressed }) => [styles.langButton, pressed && styles.pressed]}
+        >
+          <Text style={styles.langText}>{lang === "en" ? "বাংলা" : "EN"}</Text>
+        </Pressable>
+        <Badge tone={roleTone(role)}>{te("role", role)}</Badge>
       </View>
 
       <View style={styles.screen}>
@@ -91,7 +103,7 @@ export function AppNavigator() {
               >
                 <View style={[styles.tabIndicator, active && styles.tabIndicatorActive]} />
                 <Icon size={20} color={active ? colors.accent : colors.textMuted} strokeWidth={active ? 2.4 : 2} />
-                <Text style={[styles.tabLabel, active && styles.tabLabelActive]}>{tab.label}</Text>
+                <Text style={[styles.tabLabel, active && styles.tabLabelActive]}>{t(tab.label)}</Text>
               </Pressable>
             );
           })}
@@ -133,6 +145,14 @@ const createStyles = (colors: ColorTokens) =>
       alignItems: "center",
       justifyContent: "center"
     },
+    langButton: {
+      borderWidth: 1,
+      borderColor: colors.borderStrong,
+      borderRadius: spacing.borderRadiusFull,
+      paddingHorizontal: spacing.sm,
+      paddingVertical: 4
+    },
+    langText: { color: colors.textPrimary, fontSize: typography.fontSize.xs, fontWeight: "700" },
     brandText: { flex: 1, gap: 1 },
     brandTitle: { color: colors.textPrimary, fontSize: typography.fontSize.md, fontWeight: "800", letterSpacing: 0.3 },
     brandSubtitle: { color: colors.textMuted, fontSize: typography.fontSize.xs },

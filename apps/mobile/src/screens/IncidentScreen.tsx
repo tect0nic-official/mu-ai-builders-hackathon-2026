@@ -16,12 +16,14 @@ import {
   Mono,
   ScreenScroll
 } from "../components/ui";
+import { useI18n } from "../i18n";
 import { useAppStore } from "../store/use-app-store";
 import { spacing, typography, useThemedStyles, type ColorTokens } from "../theme";
 import { fmtTime, hostLabel, sevTone, statusTone } from "../utils/format";
 import { POLL_INTERVAL_MS } from "../utils/config";
 
 export function IncidentScreen({ id }: { id: string }) {
+  const { t } = useI18n();
   const styles = useThemedStyles(createStyles);
   const apiBaseUrl = useAppStore((state) => state.apiBaseUrl);
   const incident = usePoll(() => api.incident(id), POLL_INTERVAL_MS);
@@ -42,13 +44,13 @@ export function IncidentScreen({ id }: { id: string }) {
   return (
     <ScreenScroll refreshing={refreshing} onRefresh={() => void refreshAll()}>
       {incident.error ? (
-        <Banner tone="amber" title="DEGRADED MODE">
+        <Banner tone="amber" title={t("tpl.degraded")}>
           {`${incident.error.body.message} at ${hostLabel(apiBaseUrl)}. ${data ? "Showing last known data." : "No cached incident yet."}`}
         </Banner>
       ) : null}
 
       {!data ? (
-        <Card title="Incident">
+        <Card title={t("sec.incidents")}>
           {incident.loaded ? <ErrorNotice error={incident.error} /> : <EmptyState text="Loading incident…" />}
           {incident.loaded && !incident.error ? <EmptyState text="Incident not found." /> : null}
         </Card>
