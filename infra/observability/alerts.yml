@@ -1,0 +1,23 @@
+# R13: observe the observer (platform self-monitoring).
+groups:
+  - name: platform-self
+    rules:
+      - alert: PlatformApiDown
+        expr: up{job="platform-api"} == 0
+        for: 1m
+        labels: { severity: critical }
+        annotations: { summary: "Platform API {{ $labels.instance_id }} is down" }
+      - alert: PipelineStalled
+        expr: absent(cha_pipeline_heartbeat_timestamp) or (time() - max(cha_pipeline_heartbeat_timestamp)) > 120
+        labels: { severity: critical }
+        annotations: { summary: "Dead-man's switch: analysis pipeline heartbeat missing or older than 120s" }
+      - alert: CollectorDown
+        expr: up{job="otel-collector"} == 0
+        for: 1m
+        labels: { severity: critical }
+        annotations: { summary: "OTel Collector is down; telemetry ingestion blind" }
+      - alert: LLMDegraded
+        expr: max(cha_reasoning_degraded) == 1
+        for: 1m
+        labels: { severity: warning }
+        annotations: { summary: "LLM reasoning degraded; rules fallback active" }

@@ -1,0 +1,5 @@
+apiVersion: 1
+providers:
+  - name: cha-bagan
+    type: file
+    options: { path: /var/lib/grafana/dashboards }
