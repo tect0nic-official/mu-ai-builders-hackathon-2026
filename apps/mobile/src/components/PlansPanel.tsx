@@ -3,7 +3,7 @@ import { StyleSheet, Text, View } from "react-native";
 import { api, paths } from "../api/client";
 import { useMutation } from "../api/hooks";
 import type { Action, Incident, Plan, Replayable } from "../types";
-import { colors, spacing, typography, type Tone } from "../theme";
+import { spacing, typography, useThemedStyles, type ColorTokens, type Tone } from "../theme";
 import { actionStateTone, blastTone } from "../utils/format";
 import { Badge, Button, Card, EmptyState, ErrorNotice, Field, Mono } from "./ui";
 
@@ -29,6 +29,7 @@ function ActionCard({
   action: Action;
   onChange: () => void;
 }) {
+  const styles = useThemedStyles(createStyles);
   const [reason, setReason] = useState("");
   const [edits, setEdits] = useState("");
   const [editsError, setEditsError] = useState<string | null>(null);
@@ -144,6 +145,7 @@ function ActionCard({
 }
 
 export function PlansPanel({ id, plans, onChange }: { id: string; plans: Plan[]; onChange: () => void }) {
+  const styles = useThemedStyles(createStyles);
   const build = useMutation<null, Replayable<Incident>>(
     (_arg, key) => api.post<Incident>(paths.plans(id), {}, key),
     () => onChange()
@@ -177,7 +179,8 @@ export function PlansPanel({ id, plans, onChange }: { id: string; plans: Plan[];
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (colors: ColorTokens) =>
+  StyleSheet.create({
   plan: { gap: spacing.sm, marginTop: spacing.xs },
   planHead: { flexDirection: "row", alignItems: "flex-start", justifyContent: "space-between", gap: spacing.sm },
   planTitleBlock: { flex: 1, gap: 1 },

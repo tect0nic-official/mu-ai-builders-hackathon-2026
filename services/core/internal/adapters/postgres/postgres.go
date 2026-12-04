@@ -426,6 +426,26 @@ func (s *Store) Control(ctx context.Context) (ports.Control, error) {
 	return c, err
 }
 
+// Corrections returns recorded operator corrections, oldest first (bounded).
+func (s *Store) Corrections(ctx context.Context) ([]ports.Correction, error) {
+	ctx, cancel := context.WithTimeout(ctx, queryTimeout)
+	defer cancel()
+	rows, err := s.pool.Query(ctx, `SELECT incident_id, field, "from", "to", actor, coalesce(reason,''), at FROM corrections ORDER BY at, id LIMIT 5000`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []ports.Correction{}
+	for rows.Next() {
+		var c ports.Correction
+		if err := rows.Scan(&c.IncidentID, &c.Field, &c.From, &c.To, &c.Actor, &c.Reason, &c.At); err != nil {
+			return nil, err
+		}
+		out = append(out, c)
+	}
+	return out, rows.Err()
+}
+
 // OutboxStats reports pending depth and the oldest pending message's age.
 func (s *Store) OutboxStats(ctx context.Context) (int, time.Duration, error) {
 	ctx, cancel := context.WithTimeout(ctx, queryTimeout)

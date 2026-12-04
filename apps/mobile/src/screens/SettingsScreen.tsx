@@ -1,11 +1,11 @@
 import React, { useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
-import { Check, RotateCcw, ShieldCheck } from "lucide-react-native";
+import { Check, Moon, RotateCcw, ShieldCheck, Sun } from "lucide-react-native";
 import { api, asApiError, type ApiError } from "../api/client";
 import { Badge, Button, Card, ErrorNotice, Field, Mono, ScreenScroll, ScreenTitle } from "../components/ui";
 import { useAppStore } from "../store/use-app-store";
 import type { Readyz, Role } from "../types";
-import { colors, spacing, typography, type Tone } from "../theme";
+import { spacing, typography, useThemeColors, useThemedStyles, type ColorTokens, type Tone } from "../theme";
 import {
   DEFAULT_ACTOR,
   DEFAULT_BASE_URL,
@@ -30,9 +30,13 @@ const ROLE_HINT: Record<Role, string> = {
 };
 
 export function SettingsScreen() {
+  const colors = useThemeColors();
+  const styles = useThemedStyles(createStyles);
   const storedBaseUrl = useAppStore((state) => state.apiBaseUrl);
   const storedActor = useAppStore((state) => state.actor);
   const storedRole = useAppStore((state) => state.role);
+  const theme = useAppStore((state) => state.theme);
+  const setTheme = useAppStore((state) => state.setTheme);
   const saveSettings = useAppStore((state) => state.saveSettings);
 
   const [baseUrl, setBaseUrl] = useState(storedBaseUrl);
@@ -87,6 +91,39 @@ export function SettingsScreen() {
   return (
     <ScreenScroll>
       <ScreenTitle title="Settings" subtitle="Identity and API endpoint" right={<Badge tone={ROLE_TONE[role]}>{role}</Badge>} />
+
+      <Card title="Appearance">
+        <Text style={styles.note}>
+          Light is the default for projector demos. The choice is stored on this device with AsyncStorage.
+        </Text>
+        <View style={styles.themeRow}>
+          {(
+            [
+              { value: "light", label: "Light", icon: Sun },
+              { value: "dark", label: "Dark", icon: Moon }
+            ] as const
+          ).map((option) => {
+            const selected = theme === option.value;
+            const Icon = option.icon;
+            return (
+              <Pressable
+                key={option.value}
+                accessibilityRole="radio"
+                accessibilityState={{ selected }}
+                onPress={() => void setTheme(option.value)}
+                style={({ pressed }) => [
+                  styles.themeChip,
+                  selected && styles.themeChipSelected,
+                  pressed && styles.roleChipPressed
+                ]}
+              >
+                <Icon size={14} color={selected ? colors.accent : colors.textMuted} />
+                <Text style={[styles.themeLabel, selected && styles.themeLabelSelected]}>{option.label}</Text>
+              </Pressable>
+            );
+          })}
+        </View>
+      </Card>
 
       <Card title="API base URL">
         <Field
@@ -222,7 +259,7 @@ export function SettingsScreen() {
         <View style={styles.aboutRow}>
           <RotateCcw size={14} color={colors.textMuted} />
           <Text style={styles.aboutText}>
-            CHA-BAGAN OPS AI operator console · Expo {`SDK 58`} · dark theme for 2 a.m. on-call use.
+            CHA-BAGAN OPS AI operator console · Expo {`SDK 58`} · light theme by default, dark for 2 a.m. on-call use.
           </Text>
         </View>
         {saved ? (
@@ -236,8 +273,24 @@ export function SettingsScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (colors: ColorTokens) =>
+  StyleSheet.create({
   quickRow: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
+  themeRow: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
+  themeChip: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    borderWidth: 1,
+    borderColor: colors.borderStrong,
+    backgroundColor: colors.backgroundElevated,
+    borderRadius: spacing.borderRadiusFull,
+    paddingHorizontal: spacing.md,
+    paddingVertical: 7
+  },
+  themeChipSelected: { borderColor: colors.accent, backgroundColor: colors.accentSoft },
+  themeLabel: { color: colors.textSecondary, fontSize: typography.fontSize.sm, fontWeight: "700" },
+  themeLabelSelected: { color: colors.textPrimary },
   note: { color: colors.textMuted, fontSize: typography.fontSize.xs, lineHeight: typography.lineHeight.normal },
   sectionLabel: {
     color: colors.textSecondary,

@@ -37,7 +37,7 @@ interface Attribution {
   object_kind: string; object_name: string; field: string; previous_value: string; current_value: string;
   change_event: string; change_source: "git"|"gitops"|"k8s_audit"|"feature_flag"|"none"; author: string; changed_at: string;
   confidence: "high"|"medium"|"low"|"insufficient_evidence"; evidence: Evidence[];
-  ruled_out: { candidate: string; reason: string }[]; narrative: string; reasoning_adapter: "llm"|"rules"|"fault";
+  ruled_out: { candidate: string; reason: string }[]; narrative: string; reasoning_adapter: "llm"|"rules"|"fault"|"replay";
   injection_flags: { source: string; excerpt: string }[];
   status: "proposed"|"confirmed"|"declined";
   // R10, additive and optional:
@@ -61,7 +61,7 @@ interface HistoryEvent { id: string; entity_id: string; type: string; at: string
 interface Incident {
   id: string; scenario: string; service: string; summary: string; status: Status; processing_state: "idle"|"processing"|"failed";
   severity: Severity; autonomy: Autonomy; indicator: Indicator; attribution: Attribution|null; blast_radius: BlastRadius|null;
-  plans: Plan[]; verification: { cause_removed: boolean; symptom_resolved: boolean; at: string }|null;
+  plans: Plan[]; verification: Verification|null;
   slo_eval?: SLOEval;   // Part II scenarios I-Q only (72h of 1-minute counters, R8)
   budget_consumed_fraction: number; created_at: string; updated_at: string;
   severity_reason?: string;   // SEV-1 cites the firing ladder tier
@@ -83,6 +83,10 @@ interface SLOEval {
 }
 ```
 
+## R14 correction reuse (additive)
+`Attribution.applied_correction?: {source_incident, link, signature, decision:"declined"|"corrected", effect:"lowered"|"raised", from_confidence, to_confidence, corrected_to?, actor, reason?, at}`.
+A later proposal whose mechanism signature (object_kind + field + failure_mode, not ids/names) matches the original of a stored correction has its confidence moved one step. Raising requires evidence and no injection flags; evidence, plans and safety checks are never changed.
+
 ## Endpoints
 | Method | Path | Notes |
 |---|---|---|
@@ -95,11 +99,13 @@ interface SLOEval {
 | GET | `/incidents?status=&severity=&service=` | `Incident[]` (summary fields) |
 | GET | `/incidents/{id}` | full `Incident` |
 | POST | `/incidents/{id}/attribution` | `{decision:"confirm"|"decline"|"correct", correction?: Partial<Attribution>, reason}` |
+| GET | `/calibration` | R14 `{count, brier_score|null, buckets:[{confidence,count,confirmed,declined,corrected,accuracy,stated_probability}], note}`; reviewed attributions only (confirmed=1, declined/corrected=0); also gauge `cha_attribution_calibration{bucket}` |
+| GET | `/incidents/{id}/review[?format=markdown]` | R14 post-incident review `{complete,label,timezone:"+06:00",timeline,detection,attribution,ruled_out,actions,verification,budget,agent_errors,follow_ups,markdown,narrative?}`; deterministic; unresolved incidents are labelled `PARTIAL` |
 | PATCH | `/incidents/{id}` | `{severity?, reason, status?:"NEEDS_REVIEW"}` |
 | POST | `/incidents/{id}/plans` | builds plan from recovery ladder |
 | POST | `/incidents/{id}/approvals` | `{plan_id, action_id?, decision:"approve"|"reject"|"escalate"|"edit", edits?, reason}` |
 | POST | `/incidents/{id}/actions` | `{plan_id, action_id, idempotency_key}` |
-| POST | `/incidents/{id}/verification` | `{cause_removed, symptom_resolved, notes}` |
+| POST | `/incidents/{id}/verification` | `{notes?, cause_removed?, symptom_resolved?}`: the platform MEASURES both flags (post-action telemetry, R8 evaluator over `verification.window`); body flags are optional overrides, recorded with `source:"override"`. 409 unless VERIFYING. Cause removed + symptom persists (scenario M): stays VERIFYING, proposes a held `shed_load` plan (`hold:true`, approval required, reversible); closure stays 409 until `symptom_resolved` is measured true |
 | POST | `/incidents/{id}/closure` | `{summary}` → 409 VERIFICATION_MISSING if none |
 | POST | `/incidents/{id}/reopen` | `{reason}` (required), role operator+; only from RESOLVED/ESCALATED else 409 INVALID_TRANSITION; idempotent (same key replays); returns to ATTRIBUTING, original closure preserved, history `incident_reopened` |
 | POST | `/incidents/{id}/takeover` | human takes over; autonomy → L0 for this incident |
@@ -115,3 +121,21 @@ interface SLOEval {
 - Severity: SEV-1 only when a `page` tier fires on both windows (`severity_reason` names it). Subset (canary/pod/route) with no page tier is SEV-2.
 - Budget: `budget_total_minutes = period x (1 - objective)` (99.9%/30d = 43.2). `budget_remaining_*` assume the rest of the period was clean. Closure records consumption by incident duration (`max(window, onset to close)` x burn / period) in `closure` and the `incident_resolved` event.
 - Recurrence: when attribution names the same object kind/name/field as a RESOLVED incident closed within `incidents.recurrence_window` (default 24h), the new incident gets `recurrence_of` and a `recurrence_linked` event. Reopens of the same incident are never recurrences.
+
+## Measured verification (R12, additive)
+
+```ts
+interface Verification {
+  cause_removed: boolean; symptom_resolved: boolean; at: string;
+  source?: "measured" | "override"; overrides?: ("cause_removed"|"symptom_resolved")[];
+  measured?: { evaluator: "observations"|"counters"; window_start: string; window_end: string; window: string;
+    requests: number; errors: number; user_visible_error_rate: number; objective: number; allowed_error_rate: number;
+    burn_rate: number; no_data: boolean; upstream_errors: number; breached_slis?: string[];
+    cause_evidence: string; symptom_evidence: string };
+  metastable?: boolean; held_plan_id?: string;
+}
+```
+`Plan.hold?: boolean` and `Action.hold_minutes?: number` mark the held load-shedding step; `Action.kind` gains `shed_load`.
+Approvals and actions on a hold plan work while the incident stays VERIFYING. An empty verification window leaves the
+incident VERIFYING with `measured.no_data:true` and no plan. Window, hold, tolerated upstream errors and the simulator
+baseline come from `config/slo.yaml` `verification:`.

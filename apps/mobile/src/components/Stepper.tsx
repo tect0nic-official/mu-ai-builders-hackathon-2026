@@ -1,7 +1,7 @@
 import React from "react";
 import { ScrollView, StyleSheet, Text, View } from "react-native";
 import type { Status } from "../types";
-import { colors, spacing, typography } from "../theme";
+import { spacing, typography, useThemedStyles, type ColorTokens } from "../theme";
 
 const STEPS: Status[] = [
   "DETECTED",
@@ -15,6 +15,7 @@ const STEPS: Status[] = [
 ];
 
 export function Stepper({ status }: { status: Status }) {
+  const styles = useThemedStyles(createStyles);
   const currentIndex = STEPS.indexOf(status);
   const offPath = status === "NEEDS_REVIEW" || status === "ESCALATED";
   return (
@@ -59,7 +60,8 @@ export function Stepper({ status }: { status: Status }) {
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (colors: ColorTokens) =>
+  StyleSheet.create({
   wrapper: { gap: spacing.xs },
   row: { gap: 0, paddingVertical: 2, paddingRight: spacing.sm },
   step: { flexDirection: "row", alignItems: "center", gap: 5 },

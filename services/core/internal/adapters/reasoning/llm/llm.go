@@ -59,7 +59,9 @@ type Config struct {
 	BreakerOpenFor   time.Duration // default 30s
 	KeyCooldown      time.Duration // default 60s when no Retry-After
 	Client           *http.Client
-	Now              func() time.Time
+	// Record, when set, receives each guard-accepted raw model output (used by cmd/record-llm).
+	Record func(req ports.AttributionRequest, res domain.AttributionResult, raw string)
+	Now    func() time.Time
 }
 
 type keyState struct {
@@ -238,20 +240,10 @@ func (a *Adapter) attribute(ctx context.Context, req ports.AttributionRequest) (
 		if rej != nil {
 			return degrade("guardrail " + rej.Guardrail + ": " + rej.Detail)
 		}
-		// Deterministic ranking always decides the cause; the model only adds narrative.
-		at := res.Attribution
-		at.ReasoningAdapter = "llm"
-		at.Narrative = compose(out, at.Narrative)
-		disagree := ""
-		if idx := *out.ChosenCandidateIndex; idx != 0 {
-			at.Confidence = lowerConfidence(at.Confidence)
-			disagree = "model chose candidate " + strconv.Itoa(idx)
-			if alt, ok := res.Select(idx); ok {
-				disagree += " (" + clean(alt.ObjectKind+"/"+alt.ObjectName+"."+alt.Field, 120) + ")"
-			}
-			disagree += ", deterministic top candidate kept; model reason (unverified): " + clean(out.Narrative, 200)
-			at.Narrative += " model_disagreement: " + disagree + "."
+		if a.cfg.Record != nil {
+			a.cfg.Record(req, res, content)
 		}
+		at, disagree := Finish(res, out, "llm")
 		a.mu.Lock()
 		if len(a.cache) >= maxCache {
 			a.cache = map[string]domain.Attribution{}
@@ -267,6 +259,33 @@ func (a *Adapter) attribute(ctx context.Context, req ports.AttributionRequest) (
 		return at, nil
 	}
 	return degrade("all llm providers unavailable (" + strings.Join(why, "; ") + ")")
+}
+
+// Finish applies a guard-accepted model output to the deterministic result. The
+// deterministic ranking always decides the cause; the model only adds narrative.
+// The second return value is a non-empty disagreement note when the model picked
+// a non-top candidate.
+func Finish(res domain.AttributionResult, out *guard.Output, adapter string) (domain.Attribution, string) {
+	at := res.Attribution
+	at.ReasoningAdapter = adapter
+	at.Narrative = compose(out, at.Narrative)
+	disagree := ""
+	if idx := *out.ChosenCandidateIndex; idx != 0 {
+		at.Confidence = lowerConfidence(at.Confidence)
+		disagree = "model chose candidate " + strconv.Itoa(idx)
+		if alt, ok := res.Select(idx); ok {
+			disagree += " (" + clean(alt.ObjectKind+"/"+alt.ObjectName+"."+alt.Field, 120) + ")"
+		}
+		disagree += ", deterministic top candidate kept; model reason (unverified): " + clean(out.Narrative, 200)
+		at.Narrative += " model_disagreement: " + disagree + "."
+	}
+	return at, disagree
+}
+
+// KnownEvidence returns the evidence ids the model may cite for res.
+func KnownEvidence(res domain.AttributionResult) map[string]bool {
+	_, known := buildRequest(Config{}, res)
+	return known
 }
 
 func lowerConfidence(c string) string {

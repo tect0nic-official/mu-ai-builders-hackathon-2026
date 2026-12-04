@@ -5,6 +5,9 @@ Freeze: **Sat 2026-12-05 08:00 BST**. Build R1-R17 on scenarios A-R (Part II ove
 Rule: depth before breadth. One scenario through the whole chain beats eight half-chains.
 
 ## In progress
+- [ ] VPS deployment (#39)
+- [ ] R7 live Collector + Prometheus/Loki/Tempo adapters, degraded mode; R13 platform self-telemetry, own SLO, dead-man's switch, alerts fire + clear (#31)
+- [ ] R10 all four change sources, candidate ranking + discriminator (I, J, K, L), authorship roles (#32)
 
 ## Next (open an issue before starting)
 - [ ] R12 scenario M: cause removed vs symptom persists, held load-shedding
@@ -33,6 +36,11 @@ Rule: depth before breadth. One scenario through the whole chain beats eight hal
 
 ## Done
 - [x] Ladder tiers, budget remaining, blast radius detail, reopen/recurrence (#50)
+- [x] Measured verification + scenario M hold (#49)
+- [x] README team + all diagrams + diagram explainer (#54)
+- [x] R14 correction reuse, calibration, post-incident review (#52)
+- [x] Light theme for web + mobile (#46); prod host for ops links + mobile default (#55)
+- [x] Offline mock-AI replay + fallback chain llm → replay → rules (#47)
 - [x] Mobile operator app, Expo/React Native (#35)
 - [x] Ops links panel on home page (#36)
 - [x] R7 live Prometheus/Loki/Tempo adapters + degraded mode; R13 self-telemetry, alerts (CollectorDown verified fire+clear) (#31)

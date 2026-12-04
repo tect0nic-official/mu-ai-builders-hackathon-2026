@@ -20,6 +20,7 @@ var traits = map[ActionKind]Traits{
 	ActRollBack:     {false, true, BlastHigh},
 	ActQuarantine:   {false, true, BlastHigh},
 	ActEscalate:     {true, true, BlastLow},
+	ActShedLoad:     {true, true, BlastMedium},
 }
 
 // ClassifyAction returns the classification for kind.

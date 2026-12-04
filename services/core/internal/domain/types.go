@@ -164,6 +164,8 @@ type Attribution struct {
 	UpstreamDependency string            `json:"upstream_dependency,omitempty"`
 	MeshExonerated     bool              `json:"mesh_exonerated,omitempty"`
 	Exonerated         []RuledOut        `json:"exonerated,omitempty"`
+	// R14: a prior operator correction applied to this proposal (confidence only; never evidence or safety).
+	AppliedCorrection *AppliedCorrection `json:"applied_correction,omitempty"`
 }
 
 // RankedCandidate is one scored (or explicitly ruled-out) cause.
@@ -235,6 +237,8 @@ const (
 	ActRollBack     ActionKind = "roll_back"
 	ActQuarantine   ActionKind = "quarantine"
 	ActEscalate     ActionKind = "escalate"
+	// ActShedLoad is the held load-shedding step proposed when the cause is removed but the symptom persists (R12).
+	ActShedLoad ActionKind = "shed_load"
 )
 
 type BlastLevel string
@@ -282,6 +286,7 @@ type Action struct {
 	Reversible       bool        `json:"reversible"`
 	BlastRadius      BlastLevel  `json:"blast_radius"`
 	RequiresApproval bool        `json:"requires_approval"`
+	HoldMinutes      int         `json:"hold_minutes,omitempty"`
 	State            ActionState `json:"state"`
 	Refusal          *Refusal    `json:"refusal,omitempty"`
 }
@@ -303,6 +308,8 @@ type Plan struct {
 	Actions    []Action   `json:"actions"`
 	Status     PlanStatus `json:"status"`
 	CreatedBy  string     `json:"created_by"`
+	// Hold marks a plan proposed during VERIFYING (held load-shedding); the incident stays VERIFYING while it runs.
+	Hold bool `json:"hold,omitempty"`
 }
 
 type HistoryEvent struct {
@@ -315,10 +322,43 @@ type HistoryEvent struct {
 	Payload    map[string]any `json:"payload"`
 }
 
+// VerificationMeasure is what the platform measured over the verification window (R12).
+type VerificationMeasure struct {
+	Evaluator       string    `json:"evaluator"` // observations | counters
+	WindowStart     time.Time `json:"window_start"`
+	WindowEnd       time.Time `json:"window_end"`
+	Window          string    `json:"window"`
+	Requests        int64     `json:"requests"`
+	Errors          int64     `json:"errors"`
+	ErrorRate       float64   `json:"user_visible_error_rate"`
+	Objective       float64   `json:"objective"`
+	AllowedRate     float64   `json:"allowed_error_rate"`
+	BurnRate        float64   `json:"burn_rate"`
+	NoData          bool      `json:"no_data"`
+	UpstreamErrors  int64     `json:"upstream_errors"`
+	BreachedSLIs    []string  `json:"breached_slis,omitempty"`
+	CauseEvidence   string    `json:"cause_evidence"`
+	SymptomEvidence string    `json:"symptom_evidence"`
+}
+
 type Verification struct {
 	CauseRemoved    bool      `json:"cause_removed"`
 	SymptomResolved bool      `json:"symptom_resolved"`
 	At              time.Time `json:"at"`
+	// Additive (R12): where the values came from. source=measured unless an operator overrode a field.
+	Source     string               `json:"source,omitempty"`
+	Overrides  []string             `json:"overrides,omitempty"`
+	Measured   *VerificationMeasure `json:"measured,omitempty"`
+	Metastable bool                 `json:"metastable,omitempty"`
+	HeldPlanID string               `json:"held_plan_id,omitempty"`
+}
+
+// VerificationPolicy is the verification configuration (slo.yaml verification:).
+type VerificationPolicy struct {
+	Window            time.Duration // post-action window the edge indicator is re-measured over
+	Hold              time.Duration // how long the held load-shedding step is held
+	UpstreamErrorMax  int64         // dependency 5xx tolerated in the window before the symptom counts as persisting
+	BaselineErrorRate float64       // simulator: background error rate restored when the cause is removed
 }
 
 type Incident struct {

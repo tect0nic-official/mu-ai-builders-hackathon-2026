@@ -64,6 +64,12 @@ safety:
   self_heal_controllers:
     - { name: argocd, path: infra/mesh, self_heal: true }
 
+verification:                 # R12: recovery is measured, not assumed
+  window: 10m                 # the edge indicator is re-measured over this post-action window
+  hold_minutes: 30            # how long the held load-shedding step is held (cause removed, symptom persists)
+  upstream_error_max_events: 50 # dependency 5xx tolerated in the window; more means the retry storm still sustains the overload
+  sim_baseline_error_rate: 0.0005   # simulator only: background error rate restored once the cause is removed
+
 timezone:
   store: UTC
   display: "+06:00"           # Bangladesh Standard Time

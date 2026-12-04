@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strings"
 	"sync"
 	"testing"
@@ -54,6 +55,9 @@ func (noCause) Attribute(context.Context, ports.AttributionRequest) (domain.Attr
 	return domain.Attribution{Confidence: "insufficient_evidence", ReasoningAdapter: "rules"}, nil
 }
 
+// wrapRemediation lets a test decorate the simulator (e.g. to serve an empty window).
+var wrapRemediation func(*sim.Sim) ports.Remediation
+
 func newEnv(t *testing.T, r ports.Reasoning) *env {
 	t.Helper()
 	return newEnvFx(t, r, "../../../../fixtures/corrected")
@@ -61,7 +65,11 @@ func newEnv(t *testing.T, r ports.Reasoning) *env {
 
 func newEnvFx(t *testing.T, r ports.Reasoning, fxDir string) *env {
 	t.Helper()
-	t.Setenv("REASONING_ADAPTER", "rules")
+	adapter := os.Getenv("REASONING_ADAPTER")
+	if adapter == "" {
+		adapter = "rules"
+		t.Setenv("REASONING_ADAPTER", adapter)
+	}
 	slo, err := config.LoadSLO("../../config/slo.yaml")
 	if err != nil {
 		t.Fatal(err)
@@ -72,19 +80,23 @@ func newEnvFx(t *testing.T, r ports.Reasoning, fxDir string) *env {
 	}
 	rules, _ := slo.ExclusionRules()
 	pol := app.Policy{Services: map[string]domain.ServiceSLO{}, Rules: rules, Tiers: slo.Tiers(), Safety: slo.SafetyPolicy(), Recovery: agent.RecoveryPolicy(),
-		LadderAssume: slo.LadderAssumption(), RecurrenceWindow: slo.RecurrenceWindow(), ApprovalTimeout: agent.ApprovalTimeout(), DefaultAutonomy: domain.Autonomy(agent.Autonomy.Default)}
+		LadderAssume: slo.LadderAssumption(), RecurrenceWindow: slo.RecurrenceWindow(), ApprovalTimeout: agent.ApprovalTimeout(), ConfidenceProb: agent.Learning.ConfidenceProbability, DefaultAutonomy: domain.Autonomy(agent.Autonomy.Default)}
 	for n := range slo.Services {
 		pol.Services[n], _ = slo.Service(n)
 	}
 	pol.Counters, _ = slo.CounterSLO("payments-api")
+	pol.Verification = slo.VerificationPolicy()
 	clk := &fakeClock{t: time.Date(2026, 12, 4, 10, 0, 0, 0, time.UTC)}
 	store := memstore.New(clk)
 	m := telemetry.NewMetrics("api-t")
 	src := fixture.NewSource(fxDir)
-	sm := sim.New(src)
+	var sm ports.Remediation = sim.New(src)
+	if wrapRemediation != nil {
+		sm = wrapRemediation(sm.(*sim.Sim))
+	}
 	var rstat func() app.ReasoningStatus
 	if r == nil {
-		ra, err := bootstrap.NewReasoning(config.Env{ConfigDir: "../../config", FixturesDir: fxDir}, "rules", src, slo.SafetyPolicy())
+		ra, err := bootstrap.NewReasoning(config.Env{ConfigDir: "../../config", FixturesDir: fxDir}, adapter, src, slo.SafetyPolicy())
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -97,7 +109,11 @@ func newEnvFx(t *testing.T, r ports.Reasoning, fxDir string) *env {
 	h := httpapi.NewRouter(httpapi.Options{Service: svc, SLO: slo, Metrics: m, Instance: "api-t", CORSOrigins: []string{"http://localhost:3000"}})
 	srv := httptest.NewServer(h)
 	t.Cleanup(srv.Close)
-	return &env{t: t, srv: srv, svc: svc, sim: sm, store: store, clock: clk}
+	realSim, _ := sm.(*sim.Sim)
+	if w, ok := sm.(interface{ Real() *sim.Sim }); ok {
+		realSim = w.Real()
+	}
+	return &env{t: t, srv: srv, svc: svc, sim: realSim, store: store, clock: clk}
 }
 
 type resp struct {
@@ -234,7 +250,7 @@ func TestVerificationFailureReplansWithoutLoop(t *testing.T) {
 	planID, actID := rollback(pl.M)
 	e.expect(e.do("POST", "/incidents/"+id+"/approvals", "approver", e.key(), map[string]any{"plan_id": planID, "action_id": actID, "decision": "approve", "reason": "ok"}), 200, "")
 	e.expect(e.do("POST", "/incidents/"+id+"/actions", "operator", e.key(), map[string]any{"plan_id": planID, "action_id": actID}), 200, "")
-	v := e.expect(e.do("POST", "/incidents/"+id+"/verification", "operator", e.key(), map[string]any{"cause_removed": true, "symptom_resolved": false}), 200, "")
+	v := e.expect(e.do("POST", "/incidents/"+id+"/verification", "operator", e.key(), map[string]any{"cause_removed": false}), 200, "")
 	if v.M["status"] != "PLANNING" {
 		t.Fatalf("status %v", v.M["status"])
 	}
@@ -261,7 +277,7 @@ func TestStubReasoningNeedsReviewThenCorrection(t *testing.T) {
 	if r.M["status"] != "ATTRIBUTED" {
 		t.Fatalf("status %v", r.M["status"])
 	}
-	if len(e.store.Corrections()) != 1 {
+	if len(corrList(e.store)) != 1 {
 		t.Fatal("correction not stored for R14")
 	}
 	e.expect(e.do("POST", "/incidents/"+id+"/plans", "operator", e.key(), nil), 201, "")
@@ -562,4 +578,9 @@ func TestDeclineMovesAttributedToNeedsReview(t *testing.T) {
 	if r.M["status"] != "NEEDS_REVIEW" || r.M["attribution"].(map[string]any)["status"] != "declined" {
 		t.Fatalf("%s", r.Raw)
 	}
+}
+
+func corrList(st *memstore.Store) []ports.Correction {
+	c, _ := st.Corrections(context.Background())
+	return c
 }
