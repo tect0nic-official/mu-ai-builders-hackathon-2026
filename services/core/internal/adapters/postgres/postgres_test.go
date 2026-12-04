@@ -3,6 +3,7 @@ package postgres_test
 import (
 	"context"
 	"fmt"
+	neturl "net/url"
 	"os"
 	"sync"
 	"testing"
@@ -221,7 +222,13 @@ func TestOptimisticLockConflict(t *testing.T) {
 
 func TestHistoryIsAppendOnlyForAppRole(t *testing.T) {
 	_, url := open(t)
-	c, err := pgx.Connect(context.Background(), url)
+	// always connect as the non-owner app role (migration 0001), whichever role TEST_DATABASE_URL uses
+	u, err := neturl.Parse(url)
+	if err != nil {
+		t.Fatal(err)
+	}
+	u.User = neturl.UserPassword("app_user", "change_me")
+	c, err := pgx.Connect(context.Background(), u.String())
 	if err != nil {
 		t.Fatal(err)
 	}

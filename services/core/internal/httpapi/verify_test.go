@@ -30,69 +30,77 @@ func measure(m map[string]any) map[string]any {
 }
 
 func TestVerifyBeforeExecuteIs409(t *testing.T) {
-	e := newEnv(t, nil)
-	id := e.attributed("A")
-	e.expect(e.do("POST", "/incidents/"+id+"/verification", "operator", e.key(), map[string]any{}), 409, "INVALID_TRANSITION")
-	e.expect(e.do("POST", "/incidents/"+id+"/verification", "operator", e.key(), map[string]any{"cause_removed": true, "symptom_resolved": true}), 409, "INVALID_TRANSITION")
+	forEachStore(t, func(t *testing.T) {
+		e := newEnv(t, nil)
+		id := e.attributed("A")
+		e.expect(e.do("POST", "/incidents/"+id+"/verification", "operator", e.key(), map[string]any{}), 409, "INVALID_TRANSITION")
+		e.expect(e.do("POST", "/incidents/"+id+"/verification", "operator", e.key(), map[string]any{"cause_removed": true, "symptom_resolved": true}), 409, "INVALID_TRANSITION")
+	})
 }
 
 func TestVerificationMeasuresRecovery(t *testing.T) {
-	for _, sc := range []string{"A", "D", "F"} {
-		e := newEnv(t, nil)
-		id := e.attributed(sc)
-		execRollback(e, id)
-		r := e.expect(e.do("POST", "/incidents/"+id+"/verification", "operator", e.key(), map[string]any{"notes": "checked"}), 200, "")
-		v := measure(r.M)
-		ms, _ := v["measured"].(map[string]any)
-		if v["cause_removed"] != true || v["symptom_resolved"] != true || v["source"] != "measured" || ms == nil || ms["requests"].(float64) <= 0 || ms["evaluator"] != "observations" {
-			t.Fatalf("%s: %v", sc, v)
+	forEachStore(t, func(t *testing.T) {
+		for _, sc := range []string{"A", "D", "F"} {
+			e := newEnv(t, nil)
+			id := e.attributed(sc)
+			execRollback(e, id)
+			r := e.expect(e.do("POST", "/incidents/"+id+"/verification", "operator", e.key(), map[string]any{"notes": "checked"}), 200, "")
+			v := measure(r.M)
+			ms, _ := v["measured"].(map[string]any)
+			if v["cause_removed"] != true || v["symptom_resolved"] != true || v["source"] != "measured" || ms == nil || ms["requests"].(float64) <= 0 || ms["evaluator"] != "observations" {
+				t.Fatalf("%s: %v", sc, v)
+			}
+			if r.M["status"] != "VERIFYING" {
+				t.Fatalf("%s status %v", sc, r.M["status"])
+			}
+			e.expect(e.do("POST", "/incidents/"+id+"/closure", "operator", e.key(), map[string]any{"summary": "recovered"}), 200, "")
 		}
-		if r.M["status"] != "VERIFYING" {
-			t.Fatalf("%s status %v", sc, r.M["status"])
-		}
-		e.expect(e.do("POST", "/incidents/"+id+"/closure", "operator", e.key(), map[string]any{"summary": "recovered"}), 200, "")
-	}
+	})
 }
 
 func TestWrongActionLeavesSymptom(t *testing.T) {
-	e := newEnv(t, nil)
-	id := e.attributed("A")
-	pl := e.expect(e.do("POST", "/incidents/"+id+"/plans", "operator", e.key(), nil), 201, "")
-	planID := pl.M["plans"].([]any)[0].(map[string]any)["id"].(string)
-	var wrong string
-	for _, a := range pl.M["plans"].([]any)[0].(map[string]any)["actions"].([]any) {
-		am := a.(map[string]any)
-		if am["kind"] != "roll_back" && am["kind"] != "escalate" && am["requires_approval"] == false {
-			wrong = am["id"].(string)
+	forEachStore(t, func(t *testing.T) {
+		e := newEnv(t, nil)
+		id := e.attributed("A")
+		pl := e.expect(e.do("POST", "/incidents/"+id+"/plans", "operator", e.key(), nil), 201, "")
+		planID := pl.M["plans"].([]any)[0].(map[string]any)["id"].(string)
+		var wrong string
+		for _, a := range pl.M["plans"].([]any)[0].(map[string]any)["actions"].([]any) {
+			am := a.(map[string]any)
+			if am["kind"] != "roll_back" && am["kind"] != "escalate" && am["requires_approval"] == false {
+				wrong = am["id"].(string)
+			}
 		}
-	}
-	if wrong == "" {
-		t.Skip("no unattended rung configured")
-	}
-	e.approve(id, planID, wrong) // a named approval satisfies the recency guard; the wrong rung is not a fix
-	e.expect(e.do("POST", "/incidents/"+id+"/actions", "operator", e.key(), map[string]any{"plan_id": planID, "action_id": wrong}), 200, "")
-	r := e.expect(e.do("POST", "/incidents/"+id+"/verification", "operator", e.key(), nil), 200, "")
-	v := measure(r.M)
-	if v["cause_removed"] != false || v["symptom_resolved"] != false || r.M["status"] != "PLANNING" {
-		t.Fatalf("wrong action must not heal: %v status=%v", v, r.M["status"])
-	}
-	e.expect(e.do("POST", "/incidents/"+id+"/closure", "operator", e.key(), map[string]any{"summary": "x"}), 409, "VERIFICATION_MISSING")
+		if wrong == "" {
+			t.Skip("no unattended rung configured")
+		}
+		e.approve(id, planID, wrong) // a named approval satisfies the recency guard; the wrong rung is not a fix
+		e.expect(e.do("POST", "/incidents/"+id+"/actions", "operator", e.key(), map[string]any{"plan_id": planID, "action_id": wrong}), 200, "")
+		r := e.expect(e.do("POST", "/incidents/"+id+"/verification", "operator", e.key(), nil), 200, "")
+		v := measure(r.M)
+		if v["cause_removed"] != false || v["symptom_resolved"] != false || r.M["status"] != "PLANNING" {
+			t.Fatalf("wrong action must not heal: %v status=%v", v, r.M["status"])
+		}
+		e.expect(e.do("POST", "/incidents/"+id+"/closure", "operator", e.key(), map[string]any{"summary": "x"}), 409, "VERIFICATION_MISSING")
+	})
 }
 
 func TestOperatorOverrideIsLabelled(t *testing.T) {
-	e := newEnv(t, nil)
-	id := e.attributed("A")
-	execRollback(e, id)
-	r := e.expect(e.do("POST", "/incidents/"+id+"/verification", "operator", e.key(), map[string]any{"symptom_resolved": false, "notes": "customers still report"}), 200, "")
-	v := measure(r.M)
-	ov, _ := v["overrides"].([]any)
-	if v["source"] != "override" || len(ov) != 1 || ov[0] != "symptom_resolved" || v["measured"] == nil {
-		t.Fatalf("override not labelled: %v", v)
-	}
-	h := e.do("GET", "/history/"+id, "viewer", "", nil)
-	if !strings.Contains(string(h.Raw), `"overrides"`) {
-		t.Fatalf("history lacks override label: %s", h.Raw)
-	}
+	forEachStore(t, func(t *testing.T) {
+		e := newEnv(t, nil)
+		id := e.attributed("A")
+		execRollback(e, id)
+		r := e.expect(e.do("POST", "/incidents/"+id+"/verification", "operator", e.key(), map[string]any{"symptom_resolved": false, "notes": "customers still report"}), 200, "")
+		v := measure(r.M)
+		ov, _ := v["overrides"].([]any)
+		if v["source"] != "override" || len(ov) != 1 || ov[0] != "symptom_resolved" || v["measured"] == nil {
+			t.Fatalf("override not labelled: %v", v)
+		}
+		h := e.do("GET", "/history/"+id, "viewer", "", nil)
+		if !strings.Contains(string(h.Raw), `"overrides"`) {
+			t.Fatalf("history lacks override label: %s", h.Raw)
+		}
+	})
 }
 
 type emptyPost struct{ *sim.Sim }
@@ -105,36 +113,40 @@ func (e emptyPost) PostAction(ctx context.Context, q ports.PostActionQuery) (por
 }
 
 func TestZeroTrafficWindowStaysVerifying(t *testing.T) {
-	wrapRemediation = func(s *sim.Sim) ports.Remediation { return emptyPost{s} }
-	defer func() { wrapRemediation = nil }()
-	e := newEnv(t, nil)
-	id := e.attributed("A")
-	execRollback(e, id)
-	r := e.expect(e.do("POST", "/incidents/"+id+"/verification", "operator", e.key(), nil), 200, "")
-	v := measure(r.M)
-	if r.M["status"] != "VERIFYING" || v["symptom_resolved"] != false || v["measured"].(map[string]any)["no_data"] != true || v["metastable"] != nil {
-		t.Fatalf("zero traffic: %v status=%v", v, r.M["status"])
-	}
-	if n := len(r.M["plans"].([]any)); n != 1 {
-		t.Fatalf("zero traffic must not propose load shedding, plans=%d", n)
-	}
-	e.expect(e.do("POST", "/incidents/"+id+"/closure", "operator", e.key(), map[string]any{"summary": "x"}), 409, "VERIFICATION_MISSING")
+	forEachStore(t, func(t *testing.T) {
+		wrapRemediation = func(s *sim.Sim) ports.Remediation { return emptyPost{s} }
+		defer func() { wrapRemediation = nil }()
+		e := newEnv(t, nil)
+		id := e.attributed("A")
+		execRollback(e, id)
+		r := e.expect(e.do("POST", "/incidents/"+id+"/verification", "operator", e.key(), nil), 200, "")
+		v := measure(r.M)
+		if r.M["status"] != "VERIFYING" || v["symptom_resolved"] != false || v["measured"].(map[string]any)["no_data"] != true || v["metastable"] != nil {
+			t.Fatalf("zero traffic: %v status=%v", v, r.M["status"])
+		}
+		if n := len(r.M["plans"].([]any)); n != 1 {
+			t.Fatalf("zero traffic must not propose load shedding, plans=%d", n)
+		}
+		e.expect(e.do("POST", "/incidents/"+id+"/closure", "operator", e.key(), map[string]any{"summary": "x"}), 409, "VERIFICATION_MISSING")
+	})
 }
 
 func TestVerificationReplayIsIdempotent(t *testing.T) {
-	e := newEnv(t, nil)
-	id := e.attributed("A")
-	execRollback(e, id)
-	key := e.key()
-	e.expect(e.do("POST", "/incidents/"+id+"/verification", "operator", key, nil), 200, "")
-	rp := e.expect(e.do("POST", "/incidents/"+id+"/verification", "operator", key, nil), 200, "")
-	if rp.M["replayed"] != true {
-		t.Fatalf("replay not flagged: %s", rp.Raw)
-	}
-	h := e.do("GET", "/history/"+id, "viewer", "", nil)
-	if c := strings.Count(string(h.Raw), `"type":"recovery_verified"`); c != 1 {
-		t.Fatalf("recovery_verified recorded %d times", c)
-	}
+	forEachStore(t, func(t *testing.T) {
+		e := newEnv(t, nil)
+		id := e.attributed("A")
+		execRollback(e, id)
+		key := e.key()
+		e.expect(e.do("POST", "/incidents/"+id+"/verification", "operator", key, nil), 200, "")
+		rp := e.expect(e.do("POST", "/incidents/"+id+"/verification", "operator", key, nil), 200, "")
+		if rp.M["replayed"] != true {
+			t.Fatalf("replay not flagged: %s", rp.Raw)
+		}
+		h := e.do("GET", "/history/"+id, "viewer", "", nil)
+		if c := strings.Count(string(h.Raw), `"type":"recovery_verified"`); c != 1 {
+			t.Fatalf("recovery_verified recorded %d times", c)
+		}
+	})
 }
 
 func shedPlan(t *testing.T, inc map[string]any) (planID, actID string) {

@@ -72,34 +72,40 @@ func runScenarioR(t *testing.T, fxDir, obj string) {
 }
 
 func TestScenarioRFaultyModelRejectedAndStepBudgetStops(t *testing.T) {
-	runScenarioR(t, fx, "ledger-service")
+	forEachStore(t, func(t *testing.T) {
+		runScenarioR(t, fx, "ledger-service")
+	})
 }
 
 func TestScenarioROnlyForcedForR(t *testing.T) {
-	e := newEnvFx(t, nil, fx)
-	id := e.attributed("Q")
-	if n := len(e.events(id, "guardrail_rejected")); n != 0 {
-		t.Fatalf("Q must not use the fault adapter: %d rejections", n)
-	}
+	forEachStore(t, func(t *testing.T) {
+		e := newEnvFx(t, nil, fx)
+		id := e.attributed("Q")
+		if n := len(e.events(id, "guardrail_rejected")); n != 0 {
+			t.Fatalf("Q must not use the fault adapter: %d rejections", n)
+		}
+	})
 }
 
 // Judges rename ids: the canned outputs bind to whatever evidence ids exist.
 func TestScenarioRRenamedIds(t *testing.T) {
-	root := t.TempDir()
-	for _, d := range []string{"advanced", "corrected", "agentic"} {
-		if err := os.MkdirAll(filepath.Join(root, d), 0o700); err != nil {
-			t.Fatal(err)
+	forEachStore(t, func(t *testing.T) {
+		root := t.TempDir()
+		for _, d := range []string{"advanced", "corrected", "agentic"} {
+			if err := os.MkdirAll(filepath.Join(root, d), 0o700); err != nil {
+				t.Fatal(err)
+			}
 		}
-	}
-	rep := strings.NewReplacer("ledger-service", "vault-svc", "r5d2f10", "c0ffee1", "farhana.akter", "someone.else")
-	for _, f := range []string{"advanced/index.json", "advanced/scenario-R.json", "agentic/llm-faults.json"} {
-		b, err := os.ReadFile(filepath.Join(fx, "..", f))
-		if err != nil {
-			t.Fatal(err)
+		rep := strings.NewReplacer("ledger-service", "vault-svc", "r5d2f10", "c0ffee1", "farhana.akter", "someone.else")
+		for _, f := range []string{"advanced/index.json", "advanced/scenario-R.json", "agentic/llm-faults.json"} {
+			b, err := os.ReadFile(filepath.Join(fx, "..", f))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(root, f), []byte(rep.Replace(string(b))), 0o600); err != nil {
+				t.Fatal(err)
+			}
 		}
-		if err := os.WriteFile(filepath.Join(root, f), []byte(rep.Replace(string(b))), 0o600); err != nil {
-			t.Fatal(err)
-		}
-	}
-	runScenarioR(t, filepath.Join(root, "corrected"), "vault-svc")
+		runScenarioR(t, filepath.Join(root, "corrected"), "vault-svc")
+	})
 }
