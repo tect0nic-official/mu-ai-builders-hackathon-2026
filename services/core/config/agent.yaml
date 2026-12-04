@@ -36,3 +36,9 @@ budgets:                    # per incident unless stated
 approvals:
   timeout_minutes: 10
   on_timeout: escalate      # never auto-approve
+
+learning:                   # R14: nominal probability per confidence label, used only for the Brier score
+  confidence_probability:
+    high: 0.9
+    medium: 0.6
+    low: 0.3

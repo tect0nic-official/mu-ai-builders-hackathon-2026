@@ -118,6 +118,8 @@ type Store interface {
 	ListIncidents(ctx context.Context, status, severity, service string) ([]domain.Incident, error)
 	History(ctx context.Context, entityID string) ([]domain.HistoryEvent, error)
 	Control(ctx context.Context) (Control, error)
+	// Corrections returns every recorded operator correction, oldest first.
+	Corrections(ctx context.Context) ([]Correction, error)
 	Ping(ctx context.Context) error
 	// Outbox relay (worker). Claim uses SKIP LOCKED + a lease; Fail schedules a retry.
 	ClaimOutbox(ctx context.Context, limit int, lease time.Duration, maxAttempts int) ([]OutboxMessage, error)

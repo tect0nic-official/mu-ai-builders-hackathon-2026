@@ -119,6 +119,10 @@ type Agent struct {
 		MaxIdenticalPlans   int `yaml:"max_identical_plans"`
 		MaxActionsPerHour   int `yaml:"max_actions_per_hour"`
 	} `yaml:"budgets"`
+	Learning struct {
+		// ConfidenceProbability is the nominal probability behind each confidence label (Brier scoring only).
+		ConfidenceProbability map[string]float64 `yaml:"confidence_probability"`
+	} `yaml:"learning"`
 	Approvals struct {
 		TimeoutMinutes int    `yaml:"timeout_minutes"`
 		OnTimeout      string `yaml:"on_timeout"`
