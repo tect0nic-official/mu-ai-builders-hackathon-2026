@@ -332,7 +332,10 @@ func normalize(i domain.Incident) domain.Incident {
 
 func (s *Service) Incident(ctx context.Context, id string) (domain.Incident, error) {
 	i, err := s.d.Store.Incident(ctx, id)
-	return normalize(i), err
+	if err != nil {
+		return normalize(i), err
+	}
+	return normalize(s.withDedup(ctx, i)), nil
 }
 
 func (s *Service) ListIncidents(ctx context.Context, status, severity, service string) ([]domain.Incident, error) {

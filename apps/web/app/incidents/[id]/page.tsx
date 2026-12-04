@@ -9,7 +9,7 @@ import { AttributionCard } from "@/components/AttributionCard";
 import { IndicatorPanel } from "@/components/IndicatorPanel";
 import { BlastCard, HistoryCard, VerificationCard } from "@/components/LifecyclePanels";
 import { AgentPanel } from "@/components/AgentPanel";
-import { BlastExtras, BudgetCard, CandidatesCard, MeasuredCard, ReopenCard, SloEvalCard } from "@/components/InsightPanels";
+import { BlastExtras, BudgetCard, CandidatesCard, DedupCard, MeasuredCard, ReopenCard, SloEvalCard } from "@/components/InsightPanels";
 import { LangToggle } from "@/components/LangToggle";
 import { PlansPanel } from "@/components/PlansPanel";
 import { RoleSwitcher } from "@/components/RoleSwitcher";
@@ -48,7 +48,7 @@ export default function IncidentPage({ params }: { params: Promise<{ id: string 
           </header>
           <Section title={t("sec.sloBudgetLadder")}><IndicatorPanel ind={i.indicator} /><BudgetCard ind={i.indicator} inc={i} /><SloEvalCard e={i.slo_eval} /></Section>
           <Section title={t("sec.blast")}><BlastCard b={i.blast_radius} /><BlastExtras b={i.blast_radius} /></Section>
-          <Section title={t("sec.attribution")}><AttributionCard id={id} a={i.attribution} onChange={refresh} /><CandidatesCard a={i.attribution} /></Section>
+          <Section title={t("sec.attribution")}><AttributionCard id={id} a={i.attribution} onChange={refresh} /><CandidatesCard a={i.attribution} /><DedupCard inc={i} /></Section>
           <Section title={t("sec.plansActions")}><PlansPanel id={id} plans={i.plans} onChange={refresh} /></Section>
           <Section title={t("sec.verificationShort")}><VerificationCard id={id} inc={i} onChange={refresh} /><MeasuredCard v={i.verification} inc={i} /><ReopenCard id={id} inc={i} onChange={refresh} /></Section>
           <Section title={t("sec.agentTrajectory")}><AgentPanel id={id} inc={i} onChange={refresh} /></Section>

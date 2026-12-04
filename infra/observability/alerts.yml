@@ -47,3 +47,13 @@ groups:
     rules:
       - record: cha:api_request_success_ratio:rate5m
         expr: 1 - (sum(rate(http_server_requests_total{code=~"5.."}[5m])) / clamp_min(sum(rate(http_server_requests_total[5m])), 1e-9))
+      # R13: platform's own SLO (availability + p99 latency) from http_server_* metrics
+      - record: cha:api_request_duration_seconds:p99_5m
+        expr: histogram_quantile(0.99, sum by (le) (rate(http_server_request_duration_seconds_bucket[5m])))
+      - record: cha:api_availability:ratio_1h
+        expr: 1 - (sum(rate(http_server_requests_total{code=~"5.."}[1h])) / clamp_min(sum(rate(http_server_requests_total[1h])), 1e-9))
+      - alert: PlatformSLOLatency
+        expr: cha:api_request_duration_seconds:p99_5m > 1
+        for: 5m
+        labels: { severity: warning }
+        annotations: { summary: "Platform API p99 latency above 1s" }

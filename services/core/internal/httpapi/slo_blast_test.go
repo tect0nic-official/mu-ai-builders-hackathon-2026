@@ -178,3 +178,52 @@ func TestScenarioUnknownAndNoTrafficStillRefused(t *testing.T) {
 	e := newEnv(t, nil)
 	e.expect(e.do("POST", "/scenarios/ZZZ/run", "operator", e.key(), nil), 404, "")
 }
+
+func TestPerServiceSLIsOffPathNeverCharged(t *testing.T) {
+	e := newEnv(t, nil)
+	m := e.expect(e.do("GET", "/slo/services?scenario=A", "viewer", "", nil), 200, "").M
+	by := map[string]map[string]any{}
+	for _, x := range m["services"].([]any) {
+		r := x.(map[string]any)
+		by[r["service"].(string)] = r
+	}
+	pay := by["payments-api"]
+	if pay["user_path"] != true || pay["status"] != "page" || pay["burn_rate"] == nil {
+		t.Fatalf("payments %v", pay)
+	}
+	for _, off := range []string{"settlement-service", "fx-rates-cache", "notification-service"} {
+		r := by[off]
+		if r["user_path"] != false || r["status"] != "internal_only" || r["burn_rate"] != nil || r["budget_remaining_fraction"] != nil {
+			t.Fatalf("%s charged to user budget: %v", off, r)
+		}
+	}
+	if by["kyc-service"]["status"] != "no_data" {
+		t.Fatalf("no edge data must be no_data, got %v", by["kyc-service"])
+	}
+	e.expect(e.do("GET", "/slo/services?scenario=ZZZ", "viewer", "", nil), 404, "")
+	e.expect(e.do("GET", "/slo/services", "viewer", "", nil), 400, "")
+}
+
+// R6: the monitored service is fully down (or silent); the platform stays up and says so.
+func TestR6MonitoredServiceDown(t *testing.T) {
+	e := newEnv(t, nil)
+	inc := e.expect(e.do("POST", "/scenarios/A-down/run", "operator", e.key(), nil), 201, "").M
+	if inc["severity"] != "SEV-1" {
+		t.Fatalf("severity %v", inc["severity"])
+	}
+	if fnum(t, inc["indicator"].(map[string]any), "raw_error_rate") != 1 {
+		t.Fatalf("want 100%% errors: %v", inc["indicator"])
+	}
+	rz := e.expect(e.do("GET", "/readyz", "viewer", "", nil), 200, "").M
+	if rz["status"] == "not_ready" || rz["dependencies"].(map[string]any)["postgres"] != "up" {
+		t.Fatalf("readyz %v", rz)
+	}
+	dark := e.expect(e.do("GET", "/slo/services?scenario=A-dark", "viewer", "", nil), 200, "").M
+	for _, x := range dark["services"].([]any) {
+		r := x.(map[string]any)
+		if r["user_path"] == true && r["status"] != "no_data" {
+			t.Fatalf("silent service reported %v: no data must not read as healthy", r)
+		}
+	}
+	e.expect(e.do("GET", "/healthz", "viewer", "", nil), 200, "")
+}

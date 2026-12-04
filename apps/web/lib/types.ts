@@ -18,7 +18,9 @@ export interface Indicator {
   budget_remaining_fraction?: number; budget_remaining_minutes?: number;
 }
 export interface Evidence { id: string; kind: "metric" | "log" | "trace" | "change"; ref: string; summary: string; label: EvidenceLabel }
+export interface EvidenceGap { kind: string; detail: string; blocks_attribution: boolean }
 export interface Attribution {
+  history_rewritten?: boolean; missing_evidence?: EvidenceGap[];
   object_kind: string; object_name: string; field: string; previous_value: string; current_value: string;
   change_event: string; change_source: "git" | "gitops" | "k8s_audit" | "feature_flag" | "none"; author: string; changed_at: string;
   confidence: "high" | "medium" | "low" | "insufficient_evidence"; evidence: Evidence[];
@@ -80,7 +82,9 @@ export interface Incident {
   budget_consumed_fraction: number; created_at: string; updated_at: string;
   severity_reason?: string; recurrence_of?: string;
   closure?: Closure; reopens?: Reopening[];
+  observations_total?: number; deduplicated?: number; symptoms?: Symptom[];
 }
+export interface Symptom { service: string; kind: string; count: number; ids: string[]; primary: boolean }
 export interface Closure { summary: string; closed_by: string; closed_at: string; duration_minutes: number; budget_consumed_fraction: number; budget_consumed_minutes: number; budget_remaining_fraction: number; budget_remaining_minutes: number }
 export interface Reopening { at: string; by: string; reason: string; from: "RESOLVED" | "ESCALATED" }
 export interface RetryCounters { attempts: number; retries: number; requests: number; amplification: number; failed_attempt_rate?: number }
@@ -137,3 +141,9 @@ export interface Saga {
   incident_status?: Status; created_at: string; updated_at: string;
 }
 export interface SagaReq { op: "open" | "approve" | "reject" | "advance" | "abort"; reason?: string }
+export interface ServiceSLI {
+  service: string; user_path: boolean; status: "ok" | "burning" | "page" | "no_data" | "internal_only";
+  objective?: number; requests: number; errors: number; sli: number | null; error_rate: number | null;
+  burn_rate: number | null; budget_remaining_fraction: number | null; note: string;
+}
+export interface ServiceSLIs { scenario: string; services: ServiceSLI[]; note: string }

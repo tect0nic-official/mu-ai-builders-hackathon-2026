@@ -12,5 +12,8 @@ scrape_configs:
       - {source_labels: [__meta_kubernetes_pod_label_app, __meta_kubernetes_pod_ip], regex: "worker;(.+)", replacement: "$1:8003", target_label: __address__}
   - job_name: otel-collector
     static_configs: [{ targets: ["otel-collector:8889"] }]
+    # R7 double-count guard: platform series come from the direct platform-api scrape only.
+    metric_relabel_configs:
+      - {source_labels: [__name__], regex: "cha_.*|http_server_.*|go_.*|process_.*|promhttp_.*", action: drop}
   - job_name: prometheus
     static_configs: [{ targets: ["localhost:9090"] }]

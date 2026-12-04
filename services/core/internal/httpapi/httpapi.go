@@ -91,6 +91,7 @@ func NewRouter(o Options) http.Handler {
 	mux.HandleFunc("GET /incidents/{id}/rebuild", s.rebuild)
 	mux.HandleFunc("POST /scenarios/{id}/run", s.runScenario)
 	mux.HandleFunc("GET /slo/export", s.sloExport)
+	mux.HandleFunc("GET /slo/services", s.serviceSLIs)
 	return s.middleware(mux)
 }
 

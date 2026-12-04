@@ -36,6 +36,8 @@ Rule: depth before breadth. One scenario through the whole chain beats eight hal
 
 ## Done
 - [x] R11 Git revert-PR Saga + gitpr remediation adapter (#62)
+- [x] Per-service SLIs at the edge + R6 monitored-service-down demo (#85)
+- [x] Alerts fire/clear (PageBurnRate, ActionQueueStalled, ControllerReverted), collector prometheus receiver, LLM spans, platform SLO (#86)
 - [x] §19 patterns explicit + tested (#81)
 - [x] EN/বাংলা toggle in web and mobile (#100)
 - [x] Rules of evidence doc + errata map + README requirement map refresh (#88)
@@ -68,3 +70,4 @@ Rule: depth before breadth. One scenario through the whole chain beats eight hal
 - [x] LLM cannot override deterministic attribution (#26)
 - [x] R&D pack `rnd/`: understanding, numbers, scenarios, 13 diagrams, judge Q&A (#29)
 - [x] v1 demo verified live: scenario A end-to-end, api-1 killed mid-incident, replay applied once, data survives restart
+- [x] Observation dedup (§8), scenario O one-incident, P history-rewrite → evidence insufficient, R10 variants tested (#87)
