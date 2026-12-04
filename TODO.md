@@ -35,6 +35,7 @@ Rule: depth before breadth. One scenario through the whole chain beats eight hal
 - Fixtures + OTel + LLM/agent + README → @owner-4
 
 ## Done
+- [x] Rules of evidence doc + errata map + README requirement map refresh (#88)
 - [x] Live telemetry adapters in the pipeline, per-port swap + fallback (#63)
 - [x] Chaos test: worker/collector/LLM killed mid-incident, no lost or duplicated action (#61)
 - [x] Mobile: saved localhost URLs reset to production API, prod preset in Settings (#96)

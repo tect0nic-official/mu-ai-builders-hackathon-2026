@@ -92,26 +92,31 @@ Incidents, history and budgets persist in Postgres across refresh and restart.
 
 ## Requirement map
 
-Evidence labels: implemented (code + tests), simulated (against simulated cluster/fixtures), measured (run and observed), proposed (design only).
+Full evidence (environment, workload, proof, limitations, measured numbers, errata readings): [docs/RULES-OF-EVIDENCE.md](docs/RULES-OF-EVIDENCE.md).
+
+Evidence labels: implemented (code + tests), simulated (against simulated cluster/fixtures), measured (run and observed), proposed (design only; open PR/issue shown as `proposed (#N)`).
 
 | Req | Where | Label |
 |---|---|---|
 | R1 honest SLI, exclusions, burn ladder | `domain/sli.go`, `domain/ladder.go`, `config/slo.yaml` | implemented |
-| R2 attribution + evidence + ruled-out | `domain/attribution.go`, `adapters/reasoning/*` | implemented |
+| R2 attribution + evidence + ruled-out | `domain/attribution.go`, `domain/attribution_r10.go`, `adapters/reasoning/*` | implemented |
 | R3 blast radius, severity | `domain/blast.go` | implemented |
 | R4 recovery ladder / plan | `domain/recovery.go`, `POST /incidents/{id}/plans` | implemented |
-| R5 safe remediation, approval, idempotent execute | `domain/safety.go`, `adapters/remediation/sim` | implemented (simulated cluster) |
+| R5 safe remediation, approval, idempotent execute | `domain/safety.go`, `adapters/remediation/sim` | implemented (simulated cluster; outbox dispatch proposed (#83)) |
 | R6 verification and human closure | `domain/lifecycle.go`, `app/lifecycle.go` | implemented |
-| R7 OTel collection | `infra/observability`, `tools/replay_otlp.py`, `adapters/telemetrylive` (Prometheus/Loki/Tempo, `TELEMETRY_ADAPTER=live`), fixture adapters by default | implemented (live adapters with degraded mode; fixtures remain the default) |
-| R8 multi-method budgeting | `budgeting_method` (`occurrences` or `timeslices`) in config, `domain/slo_counters.go` | implemented (calculation; occurrences is the default) |
-| R9 evidence queries | fixture-backed ports | partial |
-| R10 correlation | via attribution | implemented (fixtures) |
-| R11 Git PR remediation | not present (simulated cluster only) | proposed |
-| R12 cause vs symptom verification | verification body has both flags | partial |
-| R13 platform self-telemetry | `internal/telemetry` spans per stage | partial |
-| R14 learning/calibration | not present | proposed |
-| R15/R16 bounded agent, guardrails | `app/agent.go` bounded loop with 7 typed tools, enforced budgets, per-step trajectory (`GET /incidents/{id}/trajectory`), takeover/kill switch, `PATCH /incidents/{id}/autonomy`; `adapters/reasoning/guard`, `domain/injection.go`, `domain/safety.go` (kill switch, autonomy clamp) | implemented (loop starts on `POST /incidents/{id}/agent/run`, not automatically; the tool-choosing LLM is a port, the shipped chooser is the deterministic policy) |
-| R17 two instances + LB, failover | `infra/nginx`, shared Postgres, idempotency | implemented + measured (kill api-1, LB fails over, replay applied once) |
+| R7 OTel collection | `infra/observability/otel-collector.yaml`, `adapters/telemetrylive`, `make collector-outage` | implemented (prometheus receiver and fault detection proposed (#86)) |
+| R8 multi-method budgeting, 72 h counters | `domain/slo_counters.go`, `domain/slo_export.go` | implemented |
+| R9 evidence queries and joins | `adapters/telemetrylive/` (Prometheus/Loki/Tempo, `TELEMETRY_ADAPTER=live`) | implemented (exemplar join missing) |
+| R10 change sources, ranking, discriminator | `domain/attribution_r10.go`, `adapters/reasoning/rules/r10_test.go` | implemented (variants proposed (#87)) |
+| R11 Git revert-PR remediation | not present (simulated cluster only) | proposed (#62) |
+| R12 cause vs symptom verification, hold | `app/verify.go`, `httpapi/verify_test.go` | implemented |
+| R13 platform self-telemetry, alerts | `internal/telemetry`, `infra/observability/alerts.yml` | implemented (CollectorDown fire+clear measured; own SLO proposed (#86)) |
+| R14 learning, calibration, review | `domain/learn.go`, `app/learn.go`, `GET /calibration`, `GET /incidents/{id}/review` | implemented |
+| R15/R16 bounded agent, guardrails | `app/agent.go`, `app/autonomy.go`, `adapters/reasoning/guard`, `domain/injection.go` | implemented (deterministic tool-chooser; live-LLM chooser not shipped) |
+| R17 two instances + LB, failover | `infra/nginx`, shared Postgres, idempotency | implemented + measured (kill api-1 demo) |
+| Chaos: worker/Collector/LLM killed mid-incident (#61) | `internal/chaos/chaos_test.go`, `docs/CHAOS.md` | measured (1 execution / 19 replays of 20, 2026-12-04) |
+| Web judge UI (#64) | `apps/web` | implemented |
+| Bangla toggle (#100) | `apps/web`, `apps/mobile` | proposed (#100) |
 
 ## AI approach
 
