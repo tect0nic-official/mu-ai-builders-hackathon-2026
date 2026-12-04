@@ -20,23 +20,26 @@ type Bundle struct {
 	Health func(ctx context.Context) error
 }
 
-// NewLive builds the live bundle from three base URLs.
-func NewLive(prom, loki, tempo string, base Options) *Bundle {
-	with := func(u string) Options { o := base; o.BaseURL = u; return o }
-	p, l, t := NewPrometheus(with(prom)), NewLoki(with(loki)), NewTempo(with(tempo))
-	return &Bundle{Metrics: p, Logs: l, Traces: t, Mode: "live", Health: func(ctx context.Context) error {
+// HealthOf combines named readiness probes into one health check naming every failing backend.
+func HealthOf(names []string, probes []func(context.Context) error) func(context.Context) error {
+	return func(ctx context.Context) error {
 		var bad []string
-		for _, c := range []struct {
-			n string
-			f func(context.Context) error
-		}{{"prometheus", p.Ready}, {"loki", l.Ready}, {"tempo", t.Ready}} {
-			if err := c.f(ctx); err != nil {
-				bad = append(bad, fmt.Sprintf("%s: %v", c.n, err))
+		for i, f := range probes {
+			if err := f(ctx); err != nil {
+				bad = append(bad, fmt.Sprintf("%s: %v", names[i], err))
 			}
 		}
 		if len(bad) > 0 {
 			return errors.New(strings.Join(bad, "; "))
 		}
 		return nil
-	}}
+	}
+}
+
+// NewLive builds the all-live bundle from three base URLs.
+func NewLive(prom, loki, tempo string, base Options) *Bundle {
+	with := func(u string) Options { o := base; o.BaseURL = u; return o }
+	p, l, t := NewPrometheus(with(prom)), NewLoki(with(loki)), NewTempo(with(tempo))
+	return &Bundle{Metrics: p, Logs: l, Traces: t, Mode: "live",
+		Health: HealthOf([]string{"prometheus", "loki", "tempo"}, []func(context.Context) error{p.Ready, l.Ready, t.Ready})}
 }

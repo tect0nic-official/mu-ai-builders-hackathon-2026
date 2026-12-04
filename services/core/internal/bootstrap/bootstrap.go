@@ -32,6 +32,9 @@ type Runtime struct {
 	Metrics *telemetry.Metrics
 	// Telemetry is the query path chosen by TELEMETRY_ADAPTER (fixture|live); Health probes it plus the collector.
 	Telemetry *telemetrylive.Bundle
+	// Fallbacks lists live ports currently served from fixtures (readyz degraded while non-empty).
+	Fallbacks *telemetrylive.Fallbacks
+	scenarios ports.ScenarioSource
 	Log       *slog.Logger
 	Close     func()
 }
@@ -110,27 +113,22 @@ func Build(ctx context.Context, env config.Env, service string, log *slog.Logger
 	}
 	src := fixture.NewSource(env.FixturesDir)
 	m := telemetry.NewMetrics(env.InstanceID)
+	tw := newTelemetryWiring(env, src)
 	ra, err := NewReasoning(env, agent.Reasoning.Adapter, src, pol.Safety)
 	if err != nil {
 		closeFn()
 		return nil, err
 	}
-	svc, err := app.New(app.Deps{ReasoningStatus: ReasoningStatus(ra), Store: store, Scenarios: src, Reasoning: ra, Remediation: sim.New(src), Clock: clock{}, Policy: pol,
+	svc, err := app.New(app.Deps{ReasoningStatus: ReasoningStatus(ra), Store: store, Scenarios: tw.Scenarios, Reasoning: ra, Remediation: sim.New(src), Clock: clock{}, Policy: pol,
 		InstanceID: env.InstanceID, Instrument: telemetry.NewInstr(m), Log: log})
 	if err != nil {
 		closeFn()
 		return nil, err
 	}
-	return &Runtime{Env: env, Svc: svc, Store: store, SLO: slo, Metrics: m, Log: log, Close: closeFn, Telemetry: NewTelemetry(env, src)}, nil
-}
-
-// NewTelemetry builds the query ports for the configured adapter. Swapping fixture and live is config only.
-func NewTelemetry(env config.Env, src *fixture.Source) *telemetrylive.Bundle {
-	if env.TelemetryAdapter == "live" {
-		return telemetrylive.NewLive(env.PrometheusURL, env.LokiURL, env.TempoURL, telemetrylive.Options{})
+	tw.Fallbacks.OnFallback = func(port, reason string) { // history event telemetry_fallback {port, reason}
+		_ = svc.RecordTelemetryFallback(context.WithoutCancel(ctx), port, reason)
 	}
-	q := fixture.Queries{Src: src}
-	return &telemetrylive.Bundle{Metrics: q, Logs: q, Traces: q, Mode: "fixture", Health: func(context.Context) error { return nil }}
+	return &Runtime{Env: env, Svc: svc, Fallbacks: tw.Fallbacks, scenarios: tw.Scenarios, Store: store, SLO: slo, Metrics: m, Log: log, Close: closeFn, Telemetry: tw.Bundle}, nil
 }
 
 // TelemetryProbe checks the whole telemetry path: live backends (live mode) and the
@@ -161,3 +159,6 @@ func counterService(slo *config.SLO) string {
 	}
 	return best
 }
+
+// Scenarios is the scenario source as wired (fixture, or fixture with live telemetry swapped in per port).
+func (rt *Runtime) Scenarios() ports.ScenarioSource { return rt.scenarios }
