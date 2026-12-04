@@ -1,0 +1,7 @@
+flowchart LR
+  c[1 Collect<br/>R7] --> o[2 Observe<br/>R1 R8] --> co[3 Correlate<br/>R3 R9] --> at[4 Attribute<br/>R2 R10] --> d[5 Decide<br/>R4 R15 R16] --> r[6 Remediate<br/>R5 R11 R17] --> v[7 Verify<br/>R6 R12] --> l[8 Learn<br/>R14]
+  m[[Meta R13: platform emits its own traces, metrics, logs, SLO, dead-man switch]] -.-> c
+  m -.-> l
+  c -. can end chain with recorded reason .-> stop([Stop / NEEDS_REVIEW / ESCALATED])
+  at -.-> stop
+  d -.-> stop

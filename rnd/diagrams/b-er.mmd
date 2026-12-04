@@ -1,0 +1,114 @@
+erDiagram
+  users ||--o{ refresh_tokens : has
+  users ||--o{ idempotency_keys : owns
+  incidents ||--o{ plans : has
+  incidents ||--o{ action_executions : has
+  incidents ||--o{ corrections : has
+  incidents ||--o{ history_events : logs
+  users {
+    uuid id PK
+    citext email UK
+    text password_hash
+    timestamptz created_at
+  }
+  refresh_tokens {
+    uuid id PK
+    uuid user_id FK
+    uuid family_id
+    text token_hash UK
+    timestamptz revoked_at
+    timestamptz expires_at
+  }
+  idempotency_keys {
+    text key PK
+    uuid user_id PK
+    text request_hash
+    int response_status
+    jsonb response_body
+  }
+  request_idempotency {
+    text scope PK
+    text key PK
+    text request_hash
+    int response_status
+    jsonb response_body
+    timestamptz created_at
+  }
+  incidents {
+    text id PK
+    text scenario
+    text service
+    text status
+    text processing_state
+    text severity
+    text autonomy
+    text summary
+    jsonb indicator
+    jsonb attribution
+    jsonb blast_radius
+    jsonb verification
+    numeric budget_consumed_fraction
+    int version
+    timestamptz created_at
+    timestamptz updated_at
+  }
+  plans {
+    text id PK
+    text incident_id FK
+    text status
+    text created_by
+    jsonb actions
+  }
+  history_events {
+    bigserial id PK
+    text entity_id
+    text incident_id
+    text type
+    text actor
+    text instance_id
+    jsonb payload
+    timestamptz at
+  }
+  action_executions {
+    text idempotency_key PK
+    text incident_id PK
+    text action_id
+    text request_hash
+    text status
+    jsonb response
+  }
+  corrections {
+    bigserial id PK
+    text incident_id FK
+    text field
+    jsonb from
+    jsonb to
+    text actor
+    text reason
+    timestamptz at
+  }
+  outbox {
+    uuid id PK
+    text aggregate
+    text event_type
+    jsonb payload
+    timestamptz published_at
+    int attempts
+    timestamptz locked_until
+    text last_error
+  }
+  control {
+    boolean singleton PK
+    boolean kill_switch
+    text default_autonomy
+    text updated_by
+  }
+  leases {
+    text name PK
+    text holder
+    timestamptz expires_at
+  }
+  id_counters {
+    text prefix PK
+    bigint n
+  }

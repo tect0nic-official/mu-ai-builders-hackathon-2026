@@ -1,0 +1,15 @@
+flowchart LR
+  raw[Raw edge requests<br/>ts, route, outcome, attempt, is_canary, mesh_rejected] --> total[Raw total + errors<br/>e.g. A: 30000 / 4260]
+  raw --> e1{canary-route<br/>is_canary}
+  e1 -->|removed N1| e2{mesh-local-rate-limit<br/>mesh_rejected}
+  e2 -->|removed N2| e3{retried-attempt<br/>attempt gt 1}
+  e3 -->|removed N3| uv[User-visible requests + errors]
+  e1 -.-> cf1[Rate without canary rule]
+  e2 -.-> cf2[Rate without rate-limit rule]
+  e3 -.-> cf3[Rate without retry rule]
+  uv --> sli[SLI = ok / total user-visible]
+  cfg[(slo.yaml: objective, window, exclusions, ladder)] --> sli
+  sli --> burn[burn = error rate / 1 - objective]
+  burn --> lad{Ladder: long AND short window >= factor<br/>14.4 / 6 / 3 / 1}
+  lad --> sev[Severity + page / ticket]
+  uv --> bud[30-day budget consumed]

@@ -2,5 +2,3 @@ apiVersion: v1
 kind: Namespace
 metadata:
   name: mu
-  labels:
-    pod-security.kubernetes.io/enforce: restricted

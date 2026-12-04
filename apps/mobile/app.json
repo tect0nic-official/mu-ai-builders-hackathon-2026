@@ -1,0 +1,44 @@
+{
+  "expo": {
+    "name": "CHA-BAGAN OPS",
+    "slug": "cha-bagan-ops",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "scheme": "chabaganops",
+    "userInterfaceStyle": "dark",
+    "backgroundColor": "#070B10",
+    "newArchEnabled": true,
+    "splash": {
+      "resizeMode": "contain",
+      "backgroundColor": "#070B10"
+    },
+    "androidStatusBar": {
+      "translucent": true,
+      "backgroundColor": "#070B10",
+      "barStyle": "light-content"
+    },
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "ai.mu.chabaganops"
+    },
+    "android": {
+      "package": "ai.mu.chabaganops",
+      "usesCleartextTraffic": true
+    },
+    "web": {
+      "bundler": "metro",
+      "output": "single",
+      "backgroundColor": "#070B10"
+    },
+    "plugins": [
+      [
+        "expo-build-properties",
+        {
+          "android": {
+            "usesCleartextTraffic": true
+          }
+        }
+      ]
+    ]
+  }
+}
