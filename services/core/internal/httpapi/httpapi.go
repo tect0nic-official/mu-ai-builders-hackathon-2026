@@ -30,8 +30,9 @@ type Options struct {
 	Metrics         *telemetry.Metrics
 	Instance        string
 	CORSOrigins     []string
-	CollectorURL    string        // OTEL_EXPORTER_OTLP_ENDPOINT; empty = collector reported down
-	ReasoningHealth func() string // up|down|degraded; nil = up
+	CollectorURL    string                      // OTEL_EXPORTER_OTLP_ENDPOINT; empty = collector reported down
+	ReasoningHealth func() string               // up|down|degraded; nil = up
+	TelemetryHealth func(context.Context) error // live backends probe; nil = not checked
 	Log             *slog.Logger
 }
 
@@ -41,6 +42,8 @@ type server struct {
 	mu      sync.Mutex
 	colAt   time.Time
 	colVal  string
+	telAt   time.Time
+	telVal  string
 }
 
 func NewRouter(o Options) http.Handler {
@@ -280,6 +283,22 @@ func (s *server) collector() string {
 	return v
 }
 
+func (s *server) telemetryDep(ctx context.Context) string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if time.Since(s.telAt) < 5*time.Second {
+		return s.telVal
+	}
+	pctx, cancel := context.WithTimeout(ctx, 4*time.Second)
+	defer cancel()
+	v := "up"
+	if err := s.o.TelemetryHealth(pctx); err != nil {
+		v = "down"
+	}
+	s.telAt, s.telVal = time.Now(), v
+	return v
+}
+
 func (s *server) readyz(w http.ResponseWriter, r *http.Request) {
 	deps := map[string]string{"postgres": "up", "llm": "up", "collector": s.collector()}
 	if err := s.o.Service.Ping(r.Context()); err != nil {
@@ -290,10 +309,13 @@ func (s *server) readyz(w http.ResponseWriter, r *http.Request) {
 	} else {
 		deps["llm"] = s.o.Service.ReasoningHealth()
 	}
+	if s.o.TelemetryHealth != nil {
+		deps["telemetry"] = s.telemetryDep(r.Context())
+	}
 	status, code := "ready", 200
 	if deps["postgres"] != "up" {
 		status, code = "not_ready", 503
-	} else if deps["llm"] != "up" || deps["collector"] != "up" {
+	} else if deps["llm"] != "up" || deps["collector"] != "up" || (deps["telemetry"] != "" && deps["telemetry"] != "up") {
 		status = "degraded"
 	}
 	writeJSON(w, code, map[string]any{"status": status, "instance_id": s.o.Instance, "dependencies": deps})

@@ -96,6 +96,9 @@ func marshalJSON(v any) []byte { b, _ := json.Marshal(v); return b }
 // refuse records a refusal in history (and on the action) and returns a persisted error.
 func (s *Service) refuse(tx ports.Tx, inc *domain.Incident, pi, ai int, guard, reason string, escalate bool, actor string, err error) error {
 	p := map[string]any{"guard": guard, "reason": reason}
+	if guard == domain.GuardSelfHeal {
+		s.d.Instrument.Revert(guard)
+	}
 	if pi >= 0 {
 		act := &inc.Plans[pi].Actions[ai]
 		act.Refusal = &domain.Refusal{Guard: guard, Reason: reason, Escalate: escalate}
@@ -743,6 +746,7 @@ func (s *Service) Execute(ctx context.Context, a Actor, key, id string, req Acti
 			act.State = domain.ActionFailed
 			if cerr := s.d.Remediation.Compensate(rctx, act, key); cerr == nil && act.Reversible {
 				act.State = domain.ActionCompensated
+				s.d.Instrument.Revert("compensated")
 			}
 			payload["error"], payload["state"] = aerr.Error(), string(act.State)
 			if err := s.hist(tx, id, "action_failed", a.Name, payload); err != nil {
@@ -884,6 +888,7 @@ func (s *Service) Close(ctx context.Context, a Actor, key, id string, req Closur
 			return 0, nil, wrap(inc, err)
 		}
 		inc.Status = domain.StatusResolved
+		s.d.Instrument.Burn(id, inc.Service, 0)
 		if err := s.hist(tx, id, domain.EvIncidentResolved, a.Name, map[string]any{"summary": req.Summary}); err != nil {
 			return 0, nil, err
 		}

@@ -28,3 +28,14 @@ Setup before: stack up (README quickstart), role = operator, DB reset, `REASONIN
 - **Two instances?** nginx, shared Postgres; idempotency + outbox in one transaction (ADR 0005).
 - **What is not built?** Live Prometheus/Loki/Tempo query adapters, Git PR adapter, calibration (README limitations).
 - **Evidence labels?** README requirement map: implemented / simulated / measured / proposed.
+
+## R13 alerts
+
+Rules live in `infra/observability/alerts.yml`. Alerts: `PageBurnRate` (burn > 14.4 for 2m; clears when burn drops or the incident resolves), `PipelineStalled` / `ActionQueueStalled` (heartbeat older than 120s, or oldest queued work older than 120s; clear when the worker is back and the queue drains), `ControllerReverted` (`cha_controller_reverts_total` increased in 5m; self-heal refusal or compensation; clears 5m later), `CollectorDown`, `TelemetryDegraded`, `LLMDegraded`. Recording rule: `cha:api_request_success_ratio:rate5m`.
+
+1. `make up && make obs-up`, then `make api1` and `make worker` (STORE=postgres, `TELEMETRY_ADAPTER=live` optional) in two terminals.
+2. Open Prometheus http://localhost:9090/alerts and Grafana http://localhost:3001.
+3. Dead-man's switch: Ctrl-C the worker. After about 2 minutes `PipelineStalled` fires. Restart `make worker`; it clears on the next scrape.
+4. Collector: `make collector-outage` (stops it 90s). `CollectorDown` fires after 1m; `/readyz` shows `collector: down`, UI banner appears, history gains `telemetry_degraded`; on restart `telemetry_recovered` is recorded and the alert clears.
+5. Burn: `make obs-demo`, run scenario A in the UI; `PageBurnRate` fires after 2m; Close the incident (burn gauge reset to 0) to clear.
+6. Revert: run scenario G (self-heal owner) and execute; `ControllerReverted` fires, clears after 5m.

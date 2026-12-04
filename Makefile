@@ -28,6 +28,7 @@ install: ## Install Node + Go deps
 	cd $(CORE) && go mod download
 
 ## ---------- infra ----------
+.PHONY: obs-demo collector-outage
 .PHONY: up down reset obs-up obs-down lb-up kill-api1 migrate ps logs
 up: ## Start Postgres/Redis/etc (official images only)
 	$(COMPOSE) up -d
@@ -39,6 +40,11 @@ obs-up: ## Start OTel Collector, Prometheus, Loki, Tempo, Grafana
 	$(COMPOSE) --profile obs up -d otel-collector prometheus loki tempo grafana
 obs-down: ## Stop observability stack
 	$(COMPOSE) --profile obs stop otel-collector prometheus loki tempo grafana
+obs-demo: obs-up ## Obs stack + replay scenario I shifted to now (R7/R13 demo)
+	@sleep 5
+	python3 -I tools/replay_otlp.py I --shift-to-now
+collector-outage: ## R7 fault 3: stop the Collector 90s, then restart
+	bash infra/observability/faults/collector_outage.sh 90
 lb-up: ## nginx LB :8080 -> API :8001/:8002 (infra/nginx/nginx.conf)
 	$(COMPOSE) up -d lb
 kill-api1: ## R17 demo: kill API instance 1 (:8001)
