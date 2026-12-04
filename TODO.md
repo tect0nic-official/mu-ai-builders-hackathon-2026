@@ -48,4 +48,5 @@ Rule: depth before breadth. One scenario through the whole chain beats eight hal
 - Fixtures + OTel + LLM/agent + README → @owner-4
 
 ## Done
+- [x] R10 all four change sources, candidate ranking + discriminator (I, J, K, L), authorship roles (#32)
 - [x] Bootstrap scaffold (#1)
