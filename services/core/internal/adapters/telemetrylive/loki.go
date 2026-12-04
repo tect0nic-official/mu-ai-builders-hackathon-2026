@@ -16,7 +16,12 @@ import (
 // Loki implements ports.LogQuery over /loki/api/v1/query_range (LogQL).
 type Loki struct{ c *client }
 
-func NewLoki(o Options) *Loki { return &Loki{c: newClient(o)} }
+func NewLoki(o Options) *Loki {
+	if o.Name == "" {
+		o.Name = "loki"
+	}
+	return &Loki{c: newClient(o)}
+}
 
 // Logs returns up to limit lines (capped at MaxItems), oldest first. Log text is
 // untrusted data; trace_id is taken from the structured stream labels or, failing

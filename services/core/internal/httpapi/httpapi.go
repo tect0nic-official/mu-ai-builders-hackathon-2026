@@ -88,6 +88,7 @@ func NewRouter(o Options) http.Handler {
 	mux.HandleFunc("GET /control", s.control)
 	mux.HandleFunc("GET /revisions", s.revisions)
 	mux.HandleFunc("GET /history/{entity_id}", s.history)
+	mux.HandleFunc("GET /incidents/{id}/rebuild", s.rebuild)
 	mux.HandleFunc("POST /scenarios/{id}/run", s.runScenario)
 	mux.HandleFunc("GET /slo/export", s.sloExport)
 	return s.middleware(mux)
@@ -431,6 +432,16 @@ func (s *server) history(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, 200, l)
+}
+
+// rebuild is the read-only CQRS/event-sourcing check: state reconstructed from history vs stored state.
+func (s *server) rebuild(w http.ResponseWriter, r *http.Request) {
+	rb, err := s.o.Service.Rebuild(r.Context(), r.PathValue("id"))
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	writeJSON(w, 200, map[string]any{"incident_id": rb.EntityID, "rebuilt": rb.Rebuilt, "stored": rb.Stored, "consistent": rb.Consistent, "diff": rb.Diff, "events_replayed": rb.Events})
 }
 
 func (s *server) sloExport(w http.ResponseWriter, r *http.Request) {

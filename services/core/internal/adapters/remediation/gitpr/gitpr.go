@@ -22,6 +22,7 @@ import (
 	"time"
 
 	"github.com/tect0nic-official/mu-ai-builders-hackathon-2026/services/core/internal/adapters/remediation/sim"
+	"github.com/tect0nic-official/mu-ai-builders-hackathon-2026/services/core/internal/adapters/resilience"
 	"github.com/tect0nic-official/mu-ai-builders-hackathon-2026/services/core/internal/domain"
 	"github.com/tect0nic-official/mu-ai-builders-hackathon-2026/services/core/internal/ports"
 )
@@ -35,6 +36,7 @@ type Adapter struct {
 	dir    string
 	mu     sync.Mutex
 	faults map[string]error
+	bh     *resilience.Bulkhead
 }
 
 var (
@@ -75,7 +77,20 @@ func (a *Adapter) fault(op string) error {
 	return err
 }
 
+// WithBulkhead bounds concurrent git subprocesses (fails fast with resilience.ErrBulkheadFull).
+func (a *Adapter) WithBulkhead(max int) *Adapter {
+	a.bh = resilience.NewBulkhead("gitpr", max)
+	return a
+}
+
 func (a *Adapter) git(ctx context.Context, wd string, args ...string) (string, error) {
+	if a.bh != nil {
+		rel, err := a.bh.Acquire()
+		if err != nil {
+			return "", err
+		}
+		defer rel()
+	}
 	ctx, cancel := context.WithTimeout(ctx, gitTimeout)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, "git", append([]string{"-c", "commit.gpgsign=false", "-c", "core.hooksPath=/dev/null"}, args...)...) //nolint:gosec // fixed binary, args built by this package

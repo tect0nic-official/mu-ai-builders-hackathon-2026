@@ -11,7 +11,7 @@ if ! command -v k3s >/dev/null; then
   curl -sfL https://get.k3s.io | INSTALL_K3S_EXEC="server --disable traefik --disable servicelb --disable metrics-server --write-kubeconfig-mode 600" sh -
 fi
 command -v ufw >/dev/null || apt-get install -y ufw
-for p in 22 80 8080 3001; do ufw allow "$p/tcp" >/dev/null; done
+for p in 22 80 8080 3001 9090 13133; do ufw allow "$p/tcp" >/dev/null; done
 ufw --force enable
 mkdir -p /opt/mu
 k3s kubectl get nodes

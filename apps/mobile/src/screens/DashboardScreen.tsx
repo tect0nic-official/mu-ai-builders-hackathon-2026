@@ -3,6 +3,7 @@ import { ActivityIndicator, Alert, Pressable, StyleSheet, Switch, Text, View } f
 import { ChevronRight, Activity, Play, ShieldAlert, RefreshCw } from "lucide-react-native";
 import { api, paths } from "../api/client";
 import { usePoll, useMutation } from "../api/hooks";
+import { useI18n } from "../i18n";
 import { useAppStore } from "../store/use-app-store";
 import type { Control, Incident, Replayable } from "../types";
 import { spacing, typography, useThemeColors, useThemedStyles, type ColorTokens, type Tone } from "../theme";
@@ -35,6 +36,7 @@ function roleTone(role: string): Tone {
 }
 
 export function DashboardScreen() {
+  const { t } = useI18n();
   const colors = useThemeColors();
   const styles = useThemedStyles(createStyles);
   const severityColor = SEVERITY_COLOR(colors);
@@ -119,7 +121,7 @@ export function DashboardScreen() {
       />
 
       {degraded ? (
-        <Banner tone="amber" title="DEGRADED MODE">
+        <Banner tone="amber" title={t("tpl.degraded")}>
           {ready.error
             ? `API unreachable at ${apiBaseUrl}. Showing last known data${ready.lastUpdated ? ` (updated ${fmtTime(new Date(ready.lastUpdated).toISOString())})` : " — none cached yet"}.`
             : `${down.map(([name, value]) => `${name}=${value}`).join(" · ")} — showing last known data.`}
@@ -127,13 +129,13 @@ export function DashboardScreen() {
       ) : null}
 
       {engaged ? (
-        <Banner tone="red" title="KILL SWITCH ENGAGED">
+        <Banner tone="red" title={t("ks.banner")}>
           All incidents are at L0 (human only). Release the kill switch before automation can act again.
         </Banner>
       ) : null}
 
       <Card
-        title="Dependencies"
+        title={t("sec.dependencies")}
         right={
           <View style={styles.live}>
             <Activity size={12} color={ready.error ? colors.red : colors.green} />
@@ -163,7 +165,7 @@ export function DashboardScreen() {
       </Card>
 
       <Card
-        title="Kill switch"
+        title={t("sec.killSwitch")}
         right={<Badge tone={engaged ? "red" : isAdmin ? "green" : "gray"}>{engaged ? "engaged" : isAdmin ? "off" : "admin only"}</Badge>}
       >
         <View style={styles.killRow}>
@@ -191,7 +193,7 @@ export function DashboardScreen() {
       </Card>
 
       <Card
-        title="Run scenario"
+        title={t("sec.runScenario")}
         right={<Badge tone="gray">A–Q</Badge>}
       >
         <View style={styles.scenarioGrid}>
@@ -246,7 +248,7 @@ export function DashboardScreen() {
       </Card>
 
       <Card
-        title={`Incidents · ${sortedIncidents.length}`}
+        title={`${t("sec.incidents")} · ${sortedIncidents.length}`}
         right={
           <Pressable
             accessibilityRole="button"

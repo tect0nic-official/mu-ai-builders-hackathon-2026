@@ -27,5 +27,5 @@ func NewRemediation(env config.Env, src *fixture.Source) (ports.Remediation, por
 	if err != nil {
 		return nil, nil, cfg, err
 	}
-	return g, g, cfg, nil
+	return g.WithBulkhead(env.BulkheadMax), g, cfg, nil
 }

@@ -61,6 +61,9 @@ var wrapRemediation func(*sim.Sim) ports.Remediation
 // tweakDeps lets a test swap the remediation adapter or enable the Git Saga on the service deps.
 var tweakDeps func(*app.Deps, *sim.Sim)
 
+// testNotifier, when set, is wired as the Notification adapter.
+var testNotifier ports.Notification
+
 func newEnv(t *testing.T, r ports.Reasoning) *env {
 	t.Helper()
 	return newEnvFx(t, r, "../../../../fixtures/corrected")
@@ -114,7 +117,7 @@ func newEnvWith(t *testing.T, r ports.Reasoning, fxDir string, model ports.Agent
 		}
 		r, rstat = ra, bootstrap.ReasoningStatus(ra)
 	}
-	deps := app.Deps{ReasoningStatus: rstat, Instrument: telemetry.NewInstr(m), Store: store, Scenarios: src, Reasoning: r, Remediation: sm, Clock: clk, Policy: pol, InstanceID: "api-t", AgentModel: model}
+	deps := app.Deps{ReasoningStatus: rstat, Instrument: telemetry.NewInstr(m), Store: store, Scenarios: src, Reasoning: r, Remediation: sm, Clock: clk, Policy: pol, InstanceID: "api-t", AgentModel: model, Notifier: testNotifier}
 	if tweakDeps != nil {
 		s0, _ := sm.(*sim.Sim)
 		tweakDeps(&deps, s0)

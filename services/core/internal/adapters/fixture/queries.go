@@ -39,3 +39,30 @@ func (Queries) Logs(context.Context, string, ports.TimeRange, int) ([]ports.LogL
 }
 
 func (Queries) Trace(context.Context, string) ([]ports.Span, error) { return nil, ErrNoFixtureData }
+
+// Changes serves ports.ChangeEvents from the scenario's recorded changes (scenario id from
+// ports.ContextWithScenario); objectName "" returns every change in the range.
+func (q Queries) Changes(ctx context.Context, r ports.TimeRange, objectName string) ([]ports.Change, error) {
+	sc, err := q.Src.Scenario(ctx, ports.ScenarioFrom(ctx))
+	if err != nil {
+		return nil, err
+	}
+	var out []ports.Change
+	for _, c := range sc.Changes {
+		if objectName != "" && c.ObjectName != objectName {
+			continue
+		}
+		if (!r.Start.IsZero() && c.At.Before(r.Start)) || (!r.End.IsZero() && c.At.After(r.End)) {
+			continue
+		}
+		out = append(out, c)
+	}
+	return out, nil
+}
+
+var (
+	_ ports.MetricsQuery = Queries{}
+	_ ports.LogQuery     = Queries{}
+	_ ports.TraceQuery   = Queries{}
+	_ ports.ChangeEvents = Queries{}
+)
