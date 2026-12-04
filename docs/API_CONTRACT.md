@@ -157,7 +157,7 @@ baseline come from `config/slo.yaml` `verification:`.
 
 - `indicator.canary_health {requests,errors,error_rate}` and `indicator.shed {requests,rejected,rate}` are reported beside the edge SLI (errata 9); the SLI itself still applies the configured exclusions.
 - Change evidence summaries carry `committed`, `merged` and `synced` times separately (errata 10); a time absent from the fixture is shown as `not recorded`, never assumed equal to the commit time.
-- A NEEDS_REVIEW incident carries `review_question`: one question naming the latest change, e.g. `Was CFG-014's maxConnections 200 -> 20 intentional?`.
+- A NEEDS_REVIEW incident carries `review_question`: one question naming the latest change, e.g. `Was CFG-014's maxConnections 200 -> 20 intentional?`. Changes attribution ruled out are skipped; if none remain it asks e.g. `No recorded change explains no_healthy_upstream: which deploy, node or dependency incident should be checked first?`.
 
 ## Git remediation Saga (R11, #62, additive)
 `REMEDIATION_ADAPTER=sim|gitpr` (default `sim`), `GITOPS_REPO_DIR` (local bare repo, default `data/gitops.git`). Sync windows,
