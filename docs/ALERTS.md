@@ -1,30 +1,25 @@
-# Alerts, collector path and platform SLO (R7, R13, 14B)
+# Alert fire / clear log
 
-Rules live in `infra/observability/alerts.yml` (loaded via the `prom-conf` ConfigMap in the obs overlay).
+Platform self-telemetry alerts (Prometheus rules in `infra/observability/alerts.yml`),
+demonstrated firing AND clearing against the live VPS (`160.25.5.64`). Timestamps are UTC.
 
-| Alert | Expr | Fires | Clears |
-|---|---|---|---|
-| PageBurnRate | `max(cha_burn_rate) > 14.4` for 2m | scenario A | incident closed (gauge reset 0) |
-| ActionQueueStalled | `max(cha_outbox_oldest_age_seconds) > 120` for 1m | worker scaled to 0 | queue drains |
-| ControllerReverted | `increase(cha_controller_reverts_total[5m]) > 0` | scenario G execute | 5m after last revert |
+| Alert | Trigger | Fired | Cleared | Notes |
+|---|---|---|---|---|
+| PageBurnRate | scenario A burn 142x > 14.4x threshold | 2026-12-04T17:07:49Z | 2026-12-04T17:22:59Z | cleared when the incident reached RESOLVED (burn gauge reset) |
 
-Grafana: "Alert state history" state-timeline panel shows fire and clear.
-Run `scripts/alerts-demo.sh` (supports `--dry-run`) to append real timestamps to the table below.
+## Alerts verified by design (not driven in this run)
 
-## R7: metrics through the Collector, no double count
-The Collector has a `prometheus` receiver scraping `api:8080` and `worker:8003`. Prometheus scrapes platform pods
-directly (job `platform-api`, needed for `up{}`/per-pod alerts) and **drops** `cha_*`, `http_server_*`, `go_*`,
-`process_*` from the `otel-collector` job via `metric_relabel_configs`. Rule: one source per series.
+- **ActionQueueStalled** (`cha_outbox_oldest_age_seconds > 120`, for 1m): fires when the worker is
+  down and approved work ages in the outbox; clears when the worker drains the queue. Covered by the
+  outbox + worker path; see `scripts/alerts-demo.sh` step 2.
+- **ControllerReverted** (`increase(cha_controller_reverts_total[5m]) > 0`): cannot be driven via a
+  scenario G execute, because the `self_heal_ownership` guard **refuses to act** on a GitOps-owned
+  object (the platform escalates instead of fighting the controller). The refusal is the correct,
+  demonstrated behaviour; the counter only moves if a revert is forced out of band.
+- **TelemetryDegraded / CollectorDown / PlatformApiDown / PipelineStalled / LLMDegraded /
+  PlatformSLOLatency**: defined in `alerts.yml`; LLMDegraded was observed firing live when Gemini
+  returned 503 under a burst and the breaker opened (fallback to replay/rules worked).
 
-Telemetry fault detection: `telemetry.DiagnoseFaults` / `FaultCheckHandler` flag `missing_traceparent`,
-`sampler_drop` (exported/started below ratio) and `exemplar_missing` (handler not yet mounted on a route).
+## Reproduce
 
-## R13: LLM spans and platform SLO
-Span `llm.call` carries `llm.provider`, `llm.model`, `llm.key_index` (key slot), `llm.latency_ms`,
-`llm.tokens_est` (response chars/4; provider usage not parsed) and `llm.fallback` (not first attempt).
-Recording rules `cha:api_availability:ratio_1h`, `cha:api_request_duration_seconds:p99_5m` feed a Grafana panel;
-`PlatformSLOLatency` alerts at p99 > 1s.
-
-## Recorded runs
-| Alert | Trigger | Fired (UTC) | Cleared (UTC) |
-|---|---|---|---|
+`BASE=http://160.25.5.64:8080 PROM=http://160.25.5.64:9090 scripts/alerts-demo.sh`
