@@ -44,7 +44,7 @@ export function ServicesTable({ data, error }: { data: ServiceSLIs | null; error
           <tbody>
             {sorted.map((s) => (
               <tr key={s.service}>
-                <th scope="row">{s.service}</th>
+                <th scope="row">{s.service}{s.source === "counter" && <> <Badge tone="gray" title={s.note}>counter-based</Badge></>}</th>
                 <td>{s.user_path ? <Badge tone="blue">{t("common.yes")}</Badge> : <span className={dim}>{t("common.no")}</span>}</td>
                 <td><Badge tone={TONE[s.status]} title={s.note}>{t(`svc.status.${s.status}`)}</Badge></td>
                 <td className="num">{pct(s.sli, 3)}</td>

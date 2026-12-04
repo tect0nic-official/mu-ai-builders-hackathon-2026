@@ -154,5 +154,6 @@ export interface ServiceSLI {
   service: string; user_path: boolean; status: "ok" | "burning" | "page" | "no_data" | "internal_only";
   objective?: number; requests: number; errors: number; sli: number | null; error_rate: number | null;
   burn_rate: number | null; budget_remaining_fraction: number | null; note: string;
+  source?: "edge" | "counter";
 }
 export interface ServiceSLIs { scenario: string; services: ServiceSLI[]; note: string }

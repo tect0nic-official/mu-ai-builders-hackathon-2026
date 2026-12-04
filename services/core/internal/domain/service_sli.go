@@ -58,6 +58,8 @@ type ServiceSLI struct {
 	BudgetRemaining *float64   `json:"budget_remaining_fraction"`
 	Indicator       *Indicator `json:"indicator,omitempty"`
 	Note            string     `json:"note"`
+	// Source is "counter" for rows derived from mesh counters (Part II); empty/edge otherwise.
+	Source string `json:"source,omitempty"`
 }
 
 // ComputeServiceSLIs buckets edge observations by owning service in one pass (route
