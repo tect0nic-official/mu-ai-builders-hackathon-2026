@@ -13,8 +13,30 @@ func TestReviewQuestionFor(t *testing.T) {
 	cases := []struct {
 		name    string
 		changes []AttrChange
+		ruled   []string
+		syms    []string
 		want    string
 	}{
+		{
+			name:    "ruled-out only with symptoms asks symptom question",
+			changes: []AttrChange{complete("CFG-022", now)},
+			ruled:   []string{"CFG-022"},
+			syms:    []string{"no_healthy_upstream"},
+			want:    "No recorded change explains no_healthy_upstream: which deploy, node or dependency incident should be checked first?",
+		},
+		{
+			name:    "ruled-out only without symptoms keeps generic text",
+			changes: []AttrChange{complete("CFG-022", now)},
+			ruled:   []string{"CFG-022"},
+			want:    "No change event precedes this incident: which deploy, config change or dependency incident should be checked first?",
+		},
+		{
+			name:    "ruled-out newer change skipped for live older one",
+			changes: []AttrChange{complete("CFG-009", now.Add(-time.Hour)), complete("CFG-022", now)},
+			ruled:   []string{"CFG-022"},
+			syms:    []string{"no_healthy_upstream"},
+			want:    "Was CFG-009's replicas 2 -> 5 intentional?",
+		},
 		{
 			name:    "complete change gives field question",
 			changes: []AttrChange{complete("CFG-014", now)},
@@ -60,7 +82,7 @@ func TestReviewQuestionFor(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			if got := ReviewQuestionFor(tc.changes); got != tc.want {
+			if got := ReviewQuestionFor(tc.changes, tc.ruled, tc.syms); got != tc.want {
 				t.Fatalf("got %q want %q", got, tc.want)
 			}
 		})
