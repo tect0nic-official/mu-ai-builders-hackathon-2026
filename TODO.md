@@ -35,6 +35,7 @@ Rule: depth before breadth. One scenario through the whole chain beats eight hal
 - Fixtures + OTel + LLM/agent + README → @owner-4
 
 ## Done
+- [x] next_id no-truncate + versioned migrations on deploy (#75)
 - [x] README team + all diagrams + diagram explainer (#54)
 - [x] R14 correction reuse, calibration, post-incident review (#52)
 - [x] Light theme for web + mobile (#46); prod host for ops links + mobile default (#55)

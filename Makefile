@@ -49,8 +49,8 @@ lb-up: ## nginx LB :8080 -> API :8001/:8002 (infra/nginx/nginx.conf)
 	$(COMPOSE) up -d lb
 kill-api1: ## R17 demo: kill API instance 1 (:8001)
 	fuser -k 8001/tcp || true
-migrate: ## Apply db/postgres/migrations in order (needs psql)
-	@for f in $$(ls db/postgres/migrations/*.sql | sort); do echo "apply $$f"; psql "$${DATABASE_ADMIN_URL:-postgres://postgres:postgres@localhost:5432/mu}" -v ON_ERROR_STOP=1 -q -f $$f || exit 1; done
+migrate: ## Apply db/postgres/migrations via the versioned runner (owner role)
+	@cd services/core && DATABASE_MIGRATE_URL="$${DATABASE_MIGRATE_URL:-$${DATABASE_ADMIN_URL:-postgres://postgres:postgres@localhost:5432/mu}}" MIGRATIONS_DIR=../../db/postgres/migrations go run ./cmd/migrate
 ps: ## Show running containers
 	$(COMPOSE) ps
 logs: ## Tail infra logs

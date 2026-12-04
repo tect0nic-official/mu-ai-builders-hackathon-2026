@@ -8,6 +8,7 @@ x-core: &core
   networks: [internal]
   depends_on:
     postgres: {condition: service_healthy}
+    migrate: {condition: service_completed_successfully}
   deploy: {resources: {limits: {cpus: "1.0", memory: 512m}}}
 services:
   postgres:
@@ -29,6 +30,16 @@ services:
       timeout: 5s
       retries: 10
     deploy: {resources: {limits: {cpus: "1.0", memory: 1g}}}
+
+  migrate:
+    image: ghcr.io/tect0nic-official/mu-ai-builders-hackathon-2026/core:${IMAGE_TAG:-latest}
+    entrypoint: ["/migrate"]
+    environment:
+      DATABASE_MIGRATE_URL: postgres://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-mu}?sslmode=disable
+    restart: "no"
+    networks: [internal]
+    depends_on:
+      postgres: {condition: service_healthy}
 
   # Core image is distroless (no wget/shell, no -healthcheck flag): liveness via restart policy,
   # failover via nginx passive checks (max_fails/fail_timeout).
