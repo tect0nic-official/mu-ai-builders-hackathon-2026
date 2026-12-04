@@ -3,11 +3,12 @@ import { Alert, StyleSheet, Switch, Text, View } from "react-native";
 import { api, paths } from "../api/client";
 import { useMutation } from "../api/hooks";
 import type { BlastRadius, HistoryEvent, Incident, Replayable, SLOEval } from "../types";
-import { colors, spacing, typography, type Tone } from "../theme";
+import { spacing, typography, useThemeColors, useThemedStyles, type ColorTokens, type Tone } from "../theme";
 import { fmtTime, num, pct, shortJson } from "../utils/format";
 import { Badge, Button, Card, EmptyState, ErrorNotice, Field, InfoRow, Mono } from "./ui";
 
 export function BlastCard({ blast }: { blast: BlastRadius | null }) {
+  const styles = useThemedStyles(createStyles);
   return (
     <Card
       title="Blast radius"
@@ -43,6 +44,8 @@ export function BlastCard({ blast }: { blast: BlastRadius | null }) {
 type VerifyArg = { cause_removed: boolean; symptom_resolved: boolean; notes: string };
 
 export function VerificationCard({ id, incident, onChange }: { id: string; incident: Incident; onChange: () => void }) {
+  const colors = useThemeColors();
+  const styles = useThemedStyles(createStyles);
   const [causeRemoved, setCauseRemoved] = useState(false);
   const [symptomResolved, setSymptomResolved] = useState(false);
   const [notes, setNotes] = useState("");
@@ -142,6 +145,7 @@ export function VerificationCard({ id, incident, onChange }: { id: string; incid
 }
 
 export function HistoryTimeline({ events }: { events: HistoryEvent[] }) {
+  const styles = useThemedStyles(createStyles);
   return (
     <Card title="History">
       {events.length === 0 ? <EmptyState text="No history events." /> : null}
@@ -179,6 +183,7 @@ const ALERT_TONE: Record<string, Tone> = {
 };
 
 export function SLOEvalPanel({ evaluation }: { evaluation: SLOEval }) {
+  const styles = useThemedStyles(createStyles);
   const gaps = evaluation.gaps.slice(0, 5);
   const resets = evaluation.resets.slice(0, 5);
   const evidenceGaps = evaluation.evidence_gaps?.slice(0, 8) ?? [];
@@ -263,7 +268,8 @@ export function SLOEvalPanel({ evaluation }: { evaluation: SLOEval }) {
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (colors: ColorTokens) =>
+  StyleSheet.create({
   rows: { gap: 3 },
   value: { color: colors.textPrimary, fontSize: typography.fontSize.sm, lineHeight: typography.lineHeight.normal },
   note: { color: colors.textMuted, fontSize: typography.fontSize.xs, lineHeight: typography.lineHeight.tight },

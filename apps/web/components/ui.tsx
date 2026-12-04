@@ -3,12 +3,13 @@ import type { ReactNode } from "react";
 import { ApiError, remedy } from "@/lib/api";
 
 const TONES: Record<string, string> = {
-  red: "bg-red-900/60 text-red-200 border-red-700",
-  amber: "bg-amber-900/50 text-amber-200 border-amber-700",
-  green: "bg-emerald-900/50 text-emerald-200 border-emerald-700",
-  blue: "bg-sky-900/50 text-sky-200 border-sky-700",
-  gray: "bg-zinc-800 text-zinc-300 border-zinc-600",
-  purple: "bg-violet-900/50 text-violet-200 border-violet-700",
+  red: "border-red-200 bg-red-50 text-red-700 dark:border-red-800 dark:bg-red-950/60 dark:text-red-300",
+  orange: "border-orange-200 bg-orange-50 text-orange-700 dark:border-orange-800 dark:bg-orange-950/60 dark:text-orange-300",
+  amber: "border-amber-200 bg-amber-50 text-amber-700 dark:border-amber-800 dark:bg-amber-950/60 dark:text-amber-300",
+  green: "border-green-200 bg-green-50 text-green-700 dark:border-green-800 dark:bg-green-950/60 dark:text-green-300",
+  blue: "border-blue-200 bg-blue-50 text-blue-700 dark:border-blue-800 dark:bg-blue-950/60 dark:text-blue-300",
+  gray: "border-slate-300 bg-slate-100 text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300",
+  purple: "border-violet-200 bg-violet-50 text-violet-700 dark:border-violet-800 dark:bg-violet-950/60 dark:text-violet-300",
 };
 export function Badge({ tone = "gray", children, title }: { tone?: keyof typeof TONES; children: ReactNode; title?: string }) {
   return <span title={title} className={`inline-block rounded border px-1.5 py-0.5 text-xs font-medium ${TONES[tone]}`}>{children}</span>;
@@ -16,16 +17,21 @@ export function Badge({ tone = "gray", children, title }: { tone?: keyof typeof 
 
 export function Card({ title, children, right }: { title: string; children: ReactNode; right?: ReactNode }) {
   return (
-    <section className="rounded border border-zinc-800 bg-zinc-900 p-3">
-      <div className="mb-2 flex items-center justify-between"><h2 className="text-sm font-semibold uppercase tracking-wide text-zinc-400">{title}</h2>{right}</div>
+    <section className="rounded border border-slate-200 bg-white p-3 dark:border-slate-800 dark:bg-slate-900">
+      <div className="mb-2 flex items-center justify-between"><h2 className="text-sm font-semibold uppercase tracking-wide text-slate-600 dark:text-slate-400">{title}</h2>{right}</div>
       {children}
     </section>
   );
 }
 
 export function Btn({ pending, tone = "gray", ...p }: React.ButtonHTMLAttributes<HTMLButtonElement> & { pending?: boolean; tone?: "gray" | "red" | "green" | "blue" }) {
-  const c = { gray: "bg-zinc-700 hover:bg-zinc-600", red: "bg-red-700 hover:bg-red-600", green: "bg-emerald-700 hover:bg-emerald-600", blue: "bg-sky-700 hover:bg-sky-600" }[tone];
-  return <button {...p} disabled={p.disabled || pending} aria-busy={pending} className={`rounded px-2.5 py-1 text-sm text-white disabled:cursor-not-allowed disabled:opacity-50 ${c}`}>{pending ? "…" : p.children}</button>;
+  const c = {
+    gray: "bg-slate-200 text-slate-900 hover:bg-slate-300 dark:bg-slate-700 dark:text-white dark:hover:bg-slate-600",
+    red: "bg-red-700 text-white hover:bg-red-800",
+    green: "bg-green-700 text-white hover:bg-green-800",
+    blue: "bg-blue-700 text-white hover:bg-blue-800",
+  }[tone];
+  return <button {...p} disabled={p.disabled || pending} aria-busy={pending} className={`rounded px-2.5 py-1 text-sm disabled:cursor-not-allowed disabled:opacity-50 ${c}`}>{pending ? "…" : p.children}</button>;
 }
 
 const KIND_TONE: Record<string, keyof typeof TONES> = { APPROVAL_MISSING: "amber", INVALID_TRANSITION: "purple", RECENT_HUMAN_CHANGE: "blue", VERIFICATION_MISSING: "red" };
@@ -35,15 +41,15 @@ export function ErrorBox({ error }: { error: ApiError | null }) {
   return (
     <div role="alert" aria-live="assertive">
       {error && (
-        <div className="mt-2 rounded border border-red-800 bg-red-950/60 p-2 text-sm">
+        <div className="mt-2 rounded border border-red-200 bg-red-50 p-2 text-sm text-slate-900 dark:border-red-800 dark:bg-red-950/60 dark:text-slate-100">
           <Badge tone={KIND_TONE[error.code] ?? "red"}>{error.code}{error.status ? ` · ${error.status}` : ""}</Badge>{" "}
           <span className="font-medium">{error.body.message}</span>
-          {remedy(error) && <p className="mt-1 text-zinc-300"><b>Remedy:</b> {remedy(error)}</p>}
-          {error.body.current_status && <p className="text-zinc-400">current status: {error.body.current_status}</p>}
-          {error.body.required_role && <p className="text-zinc-400">required role: {error.body.required_role}</p>}
-          {error.body.human && <p className="text-zinc-400">changed by {error.body.human}{error.body.changed_at ? ` at ${fmt(error.body.changed_at)}` : ""}</p>}
-          {error.body.manual_review && <p className="text-amber-300">Manual review required.</p>}
-          {error.body.fields && <pre className="text-xs text-zinc-400">{JSON.stringify(error.body.fields)}</pre>}
+          {remedy(error) && <p className="mt-1 text-slate-600 dark:text-slate-300"><b>Remedy:</b> {remedy(error)}</p>}
+          {error.body.current_status && <p className="text-slate-600 dark:text-slate-400">current status: {error.body.current_status}</p>}
+          {error.body.required_role && <p className="text-slate-600 dark:text-slate-400">required role: {error.body.required_role}</p>}
+          {error.body.human && <p className="text-slate-600 dark:text-slate-400">changed by {error.body.human}{error.body.changed_at ? ` at ${fmt(error.body.changed_at)}` : ""}</p>}
+          {error.body.manual_review && <p className="text-amber-700 dark:text-amber-300">Manual review required.</p>}
+          {error.body.fields && <pre className="text-xs text-slate-600 dark:text-slate-400">{JSON.stringify(error.body.fields)}</pre>}
         </div>
       )}
     </div>
@@ -57,7 +63,7 @@ export function fmt(iso: string): string {
 }
 export const pct = (x: number | null | undefined, d = 2) => (x == null ? "n/a" : (x * 100).toFixed(d) + "%");
 
-export const sevTone = (s: string): keyof typeof TONES => (s === "SEV-1" ? "red" : s === "SEV-2" ? "amber" : s === "SEV-3" ? "blue" : "gray");
+export const sevTone = (s: string): keyof typeof TONES => (s === "SEV-1" ? "red" : s === "SEV-2" ? "orange" : s === "SEV-3" ? "amber" : "gray");
 export const statusTone = (s: string): keyof typeof TONES => (s === "RESOLVED" ? "green" : s === "ESCALATED" || s === "NEEDS_REVIEW" ? "red" : s === "AWAITING_APPROVAL" ? "amber" : "blue");
 
-export const inputCls = "w-full rounded border border-zinc-700 bg-zinc-950 px-2 py-1 text-sm text-zinc-100";
+export const inputCls = "w-full rounded border border-slate-300 bg-white px-2 py-1 text-sm text-slate-900 placeholder:text-slate-400 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100";

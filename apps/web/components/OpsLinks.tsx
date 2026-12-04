@@ -5,7 +5,7 @@ import { Card } from "./ui";
 type PingState = "checking" | "up" | "down";
 type OpsLink = { label: string; href: string; ping?: boolean };
 
-const DOT: Record<PingState, string> = { checking: "bg-zinc-500", up: "bg-emerald-400", down: "bg-red-400" };
+const DOT: Record<PingState, string> = { checking: "bg-slate-400 dark:bg-slate-500", up: "bg-green-600 dark:bg-emerald-400", down: "bg-red-600 dark:bg-red-400" };
 const PING_WORD: Record<PingState, string> = { checking: "checking", up: "up", down: "down" };
 
 /** Empty or missing env value falls back to the documented local default. */
@@ -80,7 +80,7 @@ function OpsLinkItem({ label, href, ping }: OpsLink) {
   const state = usePing(href, !!ping);
   return (
     <li>
-      <a href={href} target="_blank" rel="noopener noreferrer" className="text-sky-400 underline-offset-2 hover:underline">
+      <a href={href} target="_blank" rel="noopener noreferrer" className="text-blue-700 underline-offset-2 hover:underline dark:text-sky-400">
         {label}
       </a>
       {ping && (
@@ -102,7 +102,7 @@ export function OpsLinks() {
       <div className="grid gap-3 sm:grid-cols-3">
         {GROUPS.map((group) => (
           <div key={group.title}>
-            <h3 className="mb-1 text-xs font-medium uppercase tracking-wide text-zinc-500">{group.title}</h3>
+            <h3 className="mb-1 text-xs font-medium uppercase tracking-wide text-slate-500 dark:text-slate-400">{group.title}</h3>
             <ul className="space-y-1 text-sm">
               {group.links.map((link) => (
                 <OpsLinkItem key={link.label} {...link} />

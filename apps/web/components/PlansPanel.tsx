@@ -17,8 +17,8 @@ function ActionRow({ id, plan, a, onChange }: { id: string; plan: Plan; a: Actio
     } else void appr.run({ decision });
   };
   return (
-    <tr className="align-top border-t border-zinc-800">
-      <th scope="row" className="text-left font-normal"><code>{a.kind}</code><br /><span className="text-xs text-zinc-400">{a.target}</span></th>
+    <tr className="align-top border-t border-slate-200 dark:border-slate-800">
+      <th scope="row" className="text-left font-normal"><code>{a.kind}</code><br /><span className="text-xs text-slate-600 dark:text-slate-400">{a.target}</span></th>
       <td className="space-x-1">
         <Badge tone={a.idempotent ? "green" : "amber"}>{a.idempotent ? "idempotent" : "non-idempotent"}</Badge>
         <Badge tone={a.reversible ? "green" : "red"}>{a.reversible ? "reversible" : "irreversible"}</Badge>
@@ -27,7 +27,7 @@ function ActionRow({ id, plan, a, onChange }: { id: string; plan: Plan; a: Actio
       </td>
       <td>
         <Badge tone={a.state === "refused" || a.state === "failed" ? "red" : a.state === "executed" ? "green" : "blue"}>{a.state}</Badge>
-        {a.refusal && <p className="mt-1 text-xs text-red-300">Refused by <b>{a.refusal.guard}</b>: {a.refusal.reason}</p>}
+        {a.refusal && <p className="mt-1 text-xs text-red-700 dark:text-red-300">Refused by <b>{a.refusal.guard}</b>: {a.refusal.reason}</p>}
         {replayed && <p className="mt-1"><Badge tone="purple">replayed</Badge></p>}
       </td>
       <td className="space-y-1">
@@ -52,13 +52,13 @@ export function PlansPanel({ id, plans, onChange }: { id: string; plans: Plan[];
   return (
     <Card title="Plans" right={<Btn pending={mk.pending} onClick={() => void mk.run(null)}>Build plan</Btn>}>
       <ErrorBox error={mk.error} />
-      {plans.length === 0 && <p className="text-sm text-zinc-400">No plan.</p>}
+      {plans.length === 0 && <p className="text-sm text-slate-600 dark:text-slate-400">No plan.</p>}
       {plans.map((p) => (
         <div key={p.id} className="mb-3">
-          <p className="text-sm"><code>{p.id}</code> <Badge tone="blue">{p.status}</Badge> <span className="text-xs text-zinc-400">by {p.created_by}</span></p>
+          <p className="text-sm"><code>{p.id}</code> <Badge tone="blue">{p.status}</Badge> <span className="text-xs text-slate-600 dark:text-slate-400">by {p.created_by}</span></p>
           <table className="w-full text-sm">
             <caption className="sr-only">Actions of plan {p.id}</caption>
-            <thead><tr className="text-left text-zinc-400"><th scope="col">Action</th><th scope="col">Properties</th><th scope="col">State</th><th scope="col">Decide / execute</th></tr></thead>
+            <thead><tr className="text-left text-slate-600 dark:text-slate-400"><th scope="col">Action</th><th scope="col">Properties</th><th scope="col">State</th><th scope="col">Decide / execute</th></tr></thead>
             <tbody>{p.actions.map((a) => <ActionRow key={a.id} id={id} plan={p} a={a} onChange={onChange} />)}</tbody>
           </table>
         </div>
