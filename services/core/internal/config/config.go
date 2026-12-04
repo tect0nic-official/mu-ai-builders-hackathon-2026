@@ -35,6 +35,8 @@ type Env struct {
 	// GithubIssueRepo (owner/name) and PATToken back the github Notification adapter.
 	GithubIssueRepo string
 	PATToken        string
+	// GithubWebhookSecret (GITHUB_WEBHOOK_SECRET) verifies inbound POST /webhooks/github; empty disables the endpoint.
+	GithubWebhookSecret string
 	// BulkheadMax bounds concurrent calls per outbound adapter; RetryBudgetPercent caps retries as a percentage of requests.
 	BulkheadMax        int
 	RetryBudgetPercent int
@@ -59,21 +61,22 @@ func Load() (Env, error) {
 		AppEnv:       getenv("APP_ENV", "development"),
 		OTLPEndpoint: os.Getenv("OTEL_EXPORTER_OTLP_ENDPOINT"),
 
-		TelemetryAdapter:   getenv("TELEMETRY_ADAPTER", "fixture"),
-		PrometheusURL:      getenv("PROMETHEUS_URL", "http://localhost:9090"),
-		LokiURL:            getenv("LOKI_URL", "http://localhost:3100"),
-		TempoURL:           getenv("TEMPO_URL", "http://localhost:3200"),
-		GrafanaURL:         getenv("GRAFANA_URL", "http://localhost:3000"),
-		WorkerURL:          getenv("WORKER_URL", "http://worker:"+getenv("WORKER_PORT", "8003")),
-		LiveWindow:         getenv("TELEMETRY_LIVE_WINDOW", "now"),
-		NotifyAdapter:      getenv("NOTIFY_ADAPTER", "log"),
-		NotifyWebhookURL:   os.Getenv("NOTIFY_WEBHOOK_URL"),
-		GithubIssueRepo:    os.Getenv("GITHUB_ISSUE_REPO"),
-		PATToken:           os.Getenv("PAT_TOKEN"),
-		RemediationAdapter: getenv("REMEDIATION_ADAPTER", "sim"),
-		GitOpsRepoDir:      getenv("GITOPS_REPO_DIR", "data/gitops.git"),
-		BulkheadMax:        atoi(getenv("BULKHEAD_MAX", "16"), 16),
-		RetryBudgetPercent: atoi(getenv("RETRY_BUDGET_PERCENT", "10"), 10),
+		TelemetryAdapter:    getenv("TELEMETRY_ADAPTER", "fixture"),
+		PrometheusURL:       getenv("PROMETHEUS_URL", "http://localhost:9090"),
+		LokiURL:             getenv("LOKI_URL", "http://localhost:3100"),
+		TempoURL:            getenv("TEMPO_URL", "http://localhost:3200"),
+		GrafanaURL:          getenv("GRAFANA_URL", "http://localhost:3000"),
+		WorkerURL:           getenv("WORKER_URL", "http://worker:"+getenv("WORKER_PORT", "8003")),
+		LiveWindow:          getenv("TELEMETRY_LIVE_WINDOW", "now"),
+		NotifyAdapter:       getenv("NOTIFY_ADAPTER", "log"),
+		NotifyWebhookURL:    os.Getenv("NOTIFY_WEBHOOK_URL"),
+		GithubIssueRepo:     os.Getenv("GITHUB_ISSUE_REPO"),
+		PATToken:            os.Getenv("PAT_TOKEN"),
+		GithubWebhookSecret: os.Getenv("GITHUB_WEBHOOK_SECRET"),
+		RemediationAdapter:  getenv("REMEDIATION_ADAPTER", "sim"),
+		GitOpsRepoDir:       getenv("GITOPS_REPO_DIR", "data/gitops.git"),
+		BulkheadMax:         atoi(getenv("BULKHEAD_MAX", "16"), 16),
+		RetryBudgetPercent:  atoi(getenv("RETRY_BUDGET_PERCENT", "10"), 10),
 	}
 	e.MetricsAdapter = getenv("METRICS_ADAPTER", e.TelemetryAdapter)
 	e.LogsAdapter = getenv("LOGS_ADAPTER", e.TelemetryAdapter)

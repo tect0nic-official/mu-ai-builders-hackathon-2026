@@ -44,7 +44,7 @@ func main() {
 	}
 	srv := &http.Server{
 		Addr: ":" + env.Port, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 15 * time.Second, WriteTimeout: 60 * time.Second, IdleTimeout: 60 * time.Second,
-		Handler: httpapi.NewRouter(httpapi.Options{Service: rt.Svc, SLO: rt.SLO, Metrics: rt.Metrics, Instance: env.InstanceID, CORSOrigins: env.CORSOrigins,
+		Handler: httpapi.NewRouter(httpapi.Options{Service: rt.Svc, SLO: rt.SLO, Metrics: rt.Metrics, Instance: env.InstanceID, CORSOrigins: env.CORSOrigins, GithubWebhookSecret: env.GithubWebhookSecret,
 			CollectorURL:  env.OTLPEndpoint,
 			PrometheusURL: env.PrometheusURL, LokiURL: env.LokiURL, TempoURL: env.TempoURL, GrafanaURL: env.GrafanaURL, WorkerURL: env.WorkerURL, TelemetryHealth: liveHealth(rt), Log: log}),
 	}

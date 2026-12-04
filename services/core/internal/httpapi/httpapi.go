@@ -25,15 +25,16 @@ import (
 const maxBody = 1 << 20
 
 type Options struct {
-	Service         *app.Service
-	SLO             *config.SLO
-	Metrics         *telemetry.Metrics
-	Instance        string
-	CORSOrigins     []string
-	CollectorURL    string                      // OTEL_EXPORTER_OTLP_ENDPOINT; empty = collector reported down
-	ReasoningHealth func() string               // up|down|degraded; nil = up
-	TelemetryHealth func(context.Context) error // live backends probe; nil = not checked
-	Log             *slog.Logger
+	Service             *app.Service
+	SLO                 *config.SLO
+	Metrics             *telemetry.Metrics
+	Instance            string
+	CORSOrigins         []string
+	GithubWebhookSecret string                      // GITHUB_WEBHOOK_SECRET; empty = inbound webhook rejected (401)
+	CollectorURL        string                      // OTEL_EXPORTER_OTLP_ENDPOINT; empty = collector reported down
+	ReasoningHealth     func() string               // up|down|degraded; nil = up
+	TelemetryHealth     func(context.Context) error // live backends probe; nil = not checked
+	Log                 *slog.Logger
 	// Backend base URLs probed by GET /health; empty = reported "unknown" (not down).
 	PrometheusURL, LokiURL, TempoURL, GrafanaURL, WorkerURL string
 }
@@ -68,6 +69,7 @@ func NewRouter(o Options) http.Handler {
 		}
 	}
 	mux := http.NewServeMux()
+	mux.HandleFunc("POST /webhooks/github", s.githubWebhook)
 	mux.HandleFunc("GET /healthz", s.healthz)
 	mux.HandleFunc("GET /readyz", s.readyz)
 	mux.HandleFunc("GET /health", s.health)
