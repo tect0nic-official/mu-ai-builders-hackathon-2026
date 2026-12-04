@@ -46,7 +46,7 @@ export interface BlastRadius { affected_services: string[]; user_visible: boolea
 export interface Action {
   id: string; kind: "retry_backoff" | "refresh" | "circuit_break" | "fall_back" | "roll_back" | "quarantine" | "escalate" | "shed_load";
   target: string; idempotent: boolean; reversible: boolean; blast_radius: "low" | "medium" | "high"; requires_approval: boolean; hold_minutes?: number;
-  state: "proposed" | "approved" | "refused" | "executed" | "failed" | "compensated"; refusal?: { guard: string; reason: string }
+  state: "proposed" | "approved" | "queued" | "refused" | "executed" | "failed" | "compensated"; refusal?: { guard: string; reason: string }
 }
 export interface Plan { id: string; incident_id: string; actions: Action[]; status: "draft" | "awaiting_approval" | "approved" | "rejected" | "executed" | "escalated"; created_by: string; hold?: boolean }
 export interface VerificationMeasure {

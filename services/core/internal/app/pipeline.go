@@ -422,7 +422,9 @@ func (s *Service) Attribute(ctx context.Context, id string) error {
 
 // ProcessOutbox claims and handles pending outbox messages; returns how many succeeded.
 func (s *Service) ProcessOutbox(ctx context.Context, limit int) (int, error) {
-	msgs, err := s.d.Store.ClaimOutbox(ctx, limit, 2*time.Minute, 8)
+	// The claim lease outlives one remediation (ActionTimeout) so a live handler is never redelivered,
+	// yet a crashed worker's message is retried within ~30s by default.
+	msgs, err := s.d.Store.ClaimOutbox(ctx, limit, 2*s.d.Policy.ActionTimeout, 8)
 	if err != nil {
 		return 0, err
 	}
@@ -447,6 +449,9 @@ func (s *Service) ProcessOutbox(ctx context.Context, limit int) (int, error) {
 }
 
 func (s *Service) handle(ctx context.Context, m ports.OutboxMessage) error {
+	if m.Topic == TopicExecute {
+		return s.executeQueued(ctx, m.Payload)
+	}
 	var p struct {
 		IncidentID string `json:"incident_id"`
 	}

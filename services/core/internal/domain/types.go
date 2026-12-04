@@ -277,6 +277,7 @@ const (
 	ActionExecuted    ActionState = "executed"
 	ActionFailed      ActionState = "failed"
 	ActionCompensated ActionState = "compensated"
+	ActionQueued      ActionState = "queued" // accepted, waiting for the outbox worker to execute
 )
 
 type Refusal struct {

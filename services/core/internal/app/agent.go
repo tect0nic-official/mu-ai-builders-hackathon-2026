@@ -562,5 +562,9 @@ func (s *Service) agentExecute(ctx context.Context, _ domain.Incident, ls *loopS
 	}
 	var out domain.Incident
 	_ = json.Unmarshal(res.Body, &out)
-	return fmt.Sprintf("action %s executed; incident %s", a.ActionID, out.Status), "", nil
+	verb := "executed"
+	if res.Status == 202 {
+		verb = "queued"
+	}
+	return fmt.Sprintf("action %s %s; incident %s", a.ActionID, verb, out.Status), "", nil
 }
