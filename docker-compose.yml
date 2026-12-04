@@ -1,4 +1,4 @@
-# DEV: infra only. Apps run natively (pnpm / go run / cargo run). Never add `build:` here.
+# DEV: infra only. Apps run natively (pnpm / go run). Never add `build:` here.
 name: mu-dev
 services:
   postgres:

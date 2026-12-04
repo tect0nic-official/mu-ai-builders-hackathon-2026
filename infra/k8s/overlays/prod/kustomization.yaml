@@ -6,7 +6,6 @@ images:
   - {name: ghcr.io/tect0nic-official/mu-ai-builders-hackathon-2026/web, newTag: latest}
   - {name: ghcr.io/tect0nic-official/mu-ai-builders-hackathon-2026/api, newTag: latest}
   - {name: ghcr.io/tect0nic-official/mu-ai-builders-hackathon-2026/core, newTag: latest}
-  - {name: ghcr.io/tect0nic-official/mu-ai-builders-hackathon-2026/engine, newTag: latest}
 patches:
   - target: {kind: Deployment, name: web}
     patch: |-

@@ -17,7 +17,6 @@ jobs:
     outputs:
       node: ${{ steps.f.outputs.node }}
       go: ${{ steps.f.outputs.go }}
-      rust: ${{ steps.f.outputs.rust }}
       k8s: ${{ steps.f.outputs.k8s }}
     steps:
       - uses: actions/checkout@v5
@@ -36,8 +35,6 @@ jobs:
               - 'eslint.config.*'
             go:
               - 'services/core/**'
-            rust:
-              - 'services/engine/**'
             k8s:
               - 'infra/k8s/**'
   node:
@@ -72,23 +69,6 @@ jobs:
       - uses: golangci/golangci-lint-action@v8
         with:
           working-directory: services/core
-  rust:
-    needs: changes
-    if: needs.changes.outputs.rust == 'true'
-    runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: services/engine
-    steps:
-      - uses: actions/checkout@v5
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          components: clippy
-      - uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: services/engine
-      - run: cargo clippy --all-targets -- -D warnings
-      - run: cargo test
   k8s:
     needs: changes
     if: needs.changes.outputs.k8s == 'true'

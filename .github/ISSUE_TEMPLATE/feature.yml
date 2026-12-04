@@ -15,4 +15,4 @@ body:
     attributes:
       label: Area
       multiple: true
-      options: [web, api, core, engine, db, infra, ci, docs]
+      options: [web, api, core, db, infra, ci, docs]
