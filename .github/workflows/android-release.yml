@@ -78,6 +78,7 @@ jobs:
       - name: Gradle performance flags
         run: |
           grep -q '^# ci-perf' android/gradle.properties || {
+            echo ""
             echo "# ci-perf"
             echo "org.gradle.caching=true"
             echo "org.gradle.parallel=true"
