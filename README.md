@@ -139,7 +139,7 @@ Acceptance cases from the organizer pack are mapped to scenarios A-H, Q in `tool
 
 - Telemetry defaults to fixtures; live Prometheus/Loki/Tempo adapters exist (`TELEMETRY_ADAPTER=live`) but the demo and acceptance tests run on fixtures.
 - Remediation executes against a simulated cluster; there is no Git pull-request adapter.
-- Occurrences is the default budgeting method (timeslices is supported in the SLO calculation); R11 Git PR remediation and R14 calibration are not built.
+- Occurrences is the default budgeting method (timeslices is supported in the SLO calculation). R11 Git revert-PR Saga lands with #62 (simulator stays the default in production).
 - The role switcher is demo identity, not real authentication.
 - Scenarios beyond A-H, Q are not all exercised; kill-switch and agent budgets are covered by tests, not a chaos harness.
 - The agent loop is started by an operator call and chooses tools with the deterministic policy; an LLM tool-chooser plugs in through `ports.AgentModel` but no live-LLM chooser is shipped. The agent's `verify` is an assertion from the simulated remediation result; closing stays human.

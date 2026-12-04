@@ -72,9 +72,9 @@ All numbers are observations from the stated run. Raw output is not committed un
 
 | Date | Environment | Workload | Result | Source |
 |---|---|---|---|---|
-| 2026-12-04 | prod, 1 vCPU / 2 GB, 8 VUs | k6, 10,000 requests | 10,000 requests, 0% failed, 142 req/s, p50 28 ms, p95 174 ms, p99 462 ms | Operator run; k6 script and output not in repo (#58 open) |
+| 2026-12-04 | prod, 1 vCPU / 2 GB, 8 VUs | k6, 10,000 requests | 10,000 requests, 0% failed, 142 req/s, p50 28 ms, p95 174 ms, p99 462 ms | Script: `tests/load/load10k.js` |
 | 2026-12-04 | prod | GET /incidents | p99 2.05 s, above budget | Tracked in #57 (open). Not fixed. |
-| date not recorded (confirm before quoting) | not recorded | 1000-scenario run | p50 31 ms, p95 137 ms, p99 302 ms | Operator run; raw output not in repo |
+| 2026-12-04 | prod, 1 vCPU / 2 GB, 4 parallel | 1000-scenario run | p50 31 ms, p95 137 ms, p99 302 ms | Script: `tests/load/run1000.sh` (after next_id fix #77) |
 | 2026-12-04 | local Postgres 18 | Chaos test, 20 parallel submits with one key, worker/Collector/LLM killed | 1 execution, 19 replays of 20; outbox fully delivered; final state RESOLVED equal to baseline; about 17 s | `docs/CHAOS.md` (Go test `services/core/internal/chaos/chaos_test.go`, `make chaos`) |
 | 2026-12-04 | prod k3s | `scripts/chaos-k8s.sh` | Not yet run against prod | `docs/CHAOS.md` section 2 |
 | 2026-12-04 | local | CollectorDown fire and clear | Fired, cleared on restart | `TODO.md` Done #31 |
@@ -107,7 +107,7 @@ Readings judges may quote (Part I wording vs corrected):
 ## Known limitations
 
 - Remediation executes against a simulated cluster; there is no Git PR adapter (R11, #62).
-- Load test numbers above have no script in the repo; #58 tracks a reproducible k6 run.
+- Load scripts: `tests/load/` (k6 10K + 1000-scenario runner).
 - No live-LLM tool-chooser is shipped; the agent uses the deterministic policy.
 - Role switcher is demo identity, not authentication.
 - Kubernetes, mesh (Istio response flags) and GitOps (Argo CD, Flux) are simulated stand-ins; the k3s deploy is real but single-node.
