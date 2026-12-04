@@ -21,9 +21,7 @@ jobs:
       matrix:
         include:
           - { name: web, dockerfile: apps/web/Dockerfile }
-          - { name: api, dockerfile: services/api/Dockerfile }
           - { name: core, dockerfile: services/core/Dockerfile }
-          - { name: engine, dockerfile: services/engine/Dockerfile }
     steps:
       - uses: actions/checkout@v5
       - uses: docker/setup-qemu-action@v3
@@ -34,7 +32,7 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
       - id: meta
-        uses: docker/metadata-action@v5
+        uses: docker/metadata-action@v6
         with:
           images: ${{ env.IMAGE_PREFIX }}/${{ matrix.name }}
           tags: |
@@ -51,5 +49,7 @@ jobs:
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha,scope=${{ matrix.name }}
           cache-to: type=gha,mode=max,scope=${{ matrix.name }}
+          build-args: |
+            NEXT_PUBLIC_API_URL=${{ vars.PUBLIC_API_URL || 'http://localhost:8080' }}
           provenance: true
           sbom: true

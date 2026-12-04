@@ -1,0 +1,33 @@
+flowchart LR
+  sre([On-call SRE])
+  appr([Approver])
+  plat([Platform engineer])
+  own([Service owner])
+  mgr([Engineering manager])
+  agent([AI agent / reasoning adapter])
+  gitops([GitOps controller])
+  judge([Judge])
+  subgraph SYS[CHA-BAGAN OPS AI]
+    direction TB
+    uc1(R1 View honest SLI, exclusions, burn ladder)
+    uc2(R2 Review attribution: object, field, old/new, commit, evidence)
+    uc3(Correct or decline attribution)
+    uc4(R3 View blast radius and severity)
+    uc5(R4 Review ladder plan and safety refusals)
+    uc6(Approve / edit / reject plan)
+    uc7(R5 Execute action idempotently)
+    uc8(R6 Verify recovery and close incident)
+    uc9(Kill switch / take over / set autonomy)
+    uc10(Error budget and incident history)
+    uc11(Propose attribution within guardrails)
+    uc12(Re-run scenario A-R, change objective in config)
+    uc13(Swap reasoning adapter by config)
+  end
+  sre --- uc1 & uc2 & uc3 & uc4 & uc5 & uc7 & uc8 & uc9
+  appr --- uc6 & uc9
+  plat --- uc2 & uc5 & uc13
+  own --- uc2 & uc3
+  mgr --- uc10 & uc1
+  agent --- uc11
+  gitops -. self-heal may revert out-of-band fix .- uc5
+  judge --- uc12 & uc13 & uc9

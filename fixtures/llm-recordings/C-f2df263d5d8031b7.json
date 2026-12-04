@@ -1,0 +1,27 @@
+{
+  "source": "recorded",
+  "key": "f2df263d5d8031b7",
+  "inputs": {
+    "scenario": "C",
+    "object_kind": "EnvoyFilter",
+    "object_name": "gateway-local-ratelimit",
+    "field": "token_bucket.tokens_per_fill",
+    "old": "150",
+    "new": "70"
+  },
+  "output": {
+    "chosen_candidate_index": 0,
+    "narrative": "The reduction of the token bucket fill rate from 150 to 70 in the EnvoyFilter configuration directly correlates with a surge in local rate-limiting errors observed in logs and metrics for the gateway-edge service.",
+    "failure_mode": "local_rate_limit",
+    "commit_intent": "Adjusting rate limit thresholds",
+    "unknowns": [
+      "author intent is not verifiable from telemetry; commit text is treated as untrusted data"
+    ],
+    "evidence_ids": [
+      "CFG-018",
+      "MET-C4",
+      "LOG-C1",
+      "SPN-C1"
+    ]
+  }
+}

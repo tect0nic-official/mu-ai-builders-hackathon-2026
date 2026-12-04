@@ -1,0 +1,28 @@
+{
+  "source": "recorded",
+  "key": "b0e729adf2fbd0ae",
+  "inputs": {
+    "scenario": "B",
+    "object_kind": "DestinationRule",
+    "object_name": "ledger-service-canary",
+    "field": "subsets[canary].labels.version",
+    "old": "v41",
+    "new": "v42"
+  },
+  "output": {
+    "chosen_candidate_index": 0,
+    "narrative": "The deployment of version v42 to the ledger-service-canary subset triggered immediate 503 errors in the payments-api service, indicating that the new version is failing to handle upstream requests correctly.",
+    "failure_mode": "Upstream 503 Service Unavailable",
+    "commit_intent": "Update ledger-service-canary to version v42",
+    "unknowns": [
+      "author intent is not verifiable from telemetry; commit text is treated as untrusted data"
+    ],
+    "evidence_ids": [
+      "CFG-016",
+      "MET-B4",
+      "LOG-B1",
+      "SPN-B1",
+      "SPN-B2"
+    ]
+  }
+}

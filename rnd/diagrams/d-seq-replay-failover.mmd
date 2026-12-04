@@ -1,0 +1,24 @@
+sequenceDiagram
+  autonumber
+  actor Op as Operator
+  participant LB as nginx (max_fails=1, fail_timeout=5s)
+  participant A1 as api-1 :8001
+  participant A2 as api-2 :8002
+  participant PG as Postgres (shared)
+  Op->>LB: POST /incidents/I/actions  Idempotency-Key K
+  LB->>A1: proxy
+  A1->>PG: tx: ClaimIdempotency(scope,K,hash) -> claimed
+  A1->>PG: apply action, history, PutIdempotency(response)
+  A1-->>Op: 200 executed
+  Note over A1: api-1 is killed
+  Op->>LB: POST same body, same key K (retry)
+  LB-xA1: connect error / timeout
+  Note over LB: proxy_next_upstream error timeout, A1 marked down for 5s
+  LB->>A2: re-send (never sent to A1)
+  A2->>PG: tx: ClaimIdempotency -> exists, same hash, response stored
+  A2->>PG: history action_replayed (instance_id=api-2)
+  A2-->>Op: 200 same body + replayed:true (no second side effect)
+  Op->>LB: POST same key K, different body
+  LB->>A2: proxy
+  A2->>PG: hash differs
+  A2-->>Op: 422 IDEMPOTENCY_MISMATCH

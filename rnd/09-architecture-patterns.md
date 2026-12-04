@@ -1,0 +1,19 @@
+# 09 Architecture patterns (statement section 19)
+
+Pattern, code, test, and a 30-second explanation for judges. Paths relative to `services/core/internal`. Full detail and contract tests: [docs/ARCHITECTURE-PATTERNS.md](../docs/ARCHITECTURE-PATTERNS.md). Status: all rows implemented and merged on main (checked 2026-12-04).
+
+| Pattern | Code | Test | 30-second explanation |
+|---|---|---|---|
+| Hexagonal (ports and adapters) | `domain/`, `ports/`, `adapters/*`, `bootstrap` | `archtest: TestDomainAndPortsImportOnlyStdlibOrDomain` | "The core imports only the standard library. Fixtures vs live Prometheus, rules vs LLM, sim vs Git remediation, memory vs Postgres swap by config; the architecture test fails the build if the core imports an adapter." |
+| Pipes and Filters | `domain/stage.go`, `app/pipeline.go` | `domain: TestPipeRunsStagesInOrderAndTypesFlow`, `TestPipeStopHaltsChainWithReason`; `httpapi: TestSafetyGateStopRecordsStageStopped` | "Eight typed stages, each emits an event and a span; a stage can stop the chain with a recorded reason (history `stage_stopped`)." |
+| Strategy + Specification | `domain/spec.go`, `config/slo.yaml` | `domain: TestSpecificationMatchesAndExplains`; `httpapi: TestIndicatorExclusionExplanations` | "Exclusion rules and budgeting are config-chosen strategies; each rule explains itself, so the UI shows why a request was excluded." |
+| Chain of Responsibility | `domain/safety.go` | `domain: TestEveryGuardRefusesAndPasses` | "Nine independent guards; the first refusal stops and names itself. The agent cannot skip one." |
+| State | `domain/lifecycle.go` | `domain: TestEveryIllegalTransitionRefused` | "Every legal transition is whitelisted; everything else is refused, so closing without verification is a 409." |
+| Command + Saga | `app/saga.go`, `domain/saga.go`, `adapters/remediation/gitpr` | `httpapi: TestSagaHappyPath`, `TestSagaCompensationInReverse`, `TestSagaReplayIdempotent` | "R11: revert PR, approval, sync, verify. If a step fails, earlier steps are undone in reverse. Runs on a local bare repo, not real GitHub; prod default is the simulator." |
+| Transactional Outbox | `app/execute.go`, `app/pipeline.go`, `adapters/postgres` | `httpapi: TestOutboxExecutionQueuedReplayExecutedExactlyOnce`; `postgres: TestOutboxSkipLockedAndBackoff` | "POST /actions queues the action and an outbox message in one transaction and returns 202. The worker re-checks guards and executes once; at-least-once delivery, idempotent handler." |
+| Event Sourcing + CQRS | `domain/rebuild.go`, `app/events.go` | `httpapi: TestRebuildMatchesStoredStateAcrossAllScenarios` | "State changes are appended as events in the same transaction; `GET /incidents/{id}/rebuild` replays them and proves rebuilt equals stored." |
+| Anti-Corruption Layer | `adapters/telemetrylive`, `adapters/reasoning/guard` | `telemetrylive: TestMalformedResponses`; `llm: TestGuardrailFallbacks` | "Vendor JSON and raw model text are validated at the edge; malformed or invented output never enters the domain." |
+| Circuit Breaker, Bulkhead, Retry Budget | `adapters/resilience` | `resilience: TestBulkheadFailsFastWhenFull`, `TestRetryBudgetCapsRetriesAtRatio`, `TestBreakerOpensAndHalfOpens`, `TestLLMOutageDoesNotBlockOtherAdapters` | "A dead LLM or telemetry backend fails fast, retries are capped, and other adapters keep working." |
+| Observer / Domain Events | `domain/event.go`, `app/events.go`, `adapters/notify/log` | `domain: TestEventBusFanOutAndPanicContainment`; `httpapi: TestDomainEventsReachSubscribers` | "Events publish after commit to audit, notifier and metrics subscribers; a panicking subscriber cannot break the pipeline." |
+
+Honest limits: chaos proof is local Go test (`make chaos`), prod k3s chaos script not yet run; `EXECUTION_MODE=inline` is a dev fallback, not exactly-once across processes.

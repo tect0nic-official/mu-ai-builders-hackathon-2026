@@ -1,0 +1,31 @@
+sequenceDiagram
+  autonumber
+  participant Wk as worker
+  participant Ru as rules adapter (deterministic)
+  participant LL as LLM adapter
+  participant BR as per-provider breaker + key pool
+  participant G as guard.Validate (outside model)
+  participant GM as Gemini (OpenAI-compatible)
+  Wk->>Ru: Compute(request)
+  Ru->>Ru: scan logs, metrics, spans, changes, flag injection text as data
+  Ru-->>LL: candidates[] + evidence IDs + injection flags + ruled_out
+  alt no candidates
+    LL-->>Wk: abstain (insufficient_evidence), model may not invent a cause
+  else candidates exist
+    LL->>LL: step/loop tracker (max steps, identical plans)
+    LL->>BR: allow?
+    BR-->>LL: closed (else: skip provider)
+    loop each key in pool (sticky on working key, cooldown on 429)
+      LL->>GM: chat completion (untrusted text fenced as data)
+      GM-->>LL: JSON or error
+    end
+    LL->>G: Validate(raw JSON)
+    Note over G: schema, evidence ids exist, candidate index in range, injection not followed, action allowlist, autonomy not raised, repeated output
+    alt valid
+      G-->>LL: Output
+      LL-->>Wk: rules candidate selected, narrative composed, adapter=llm
+    else rejected / LLM down / breaker open / no key
+      LL-->>Wk: rules result, adapter=rules, narrative prefixed [degraded: reason]
+    end
+  end
+  Note over Wk: result is a proposal only, human confirms, state machine unchanged by model
