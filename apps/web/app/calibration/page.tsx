@@ -2,7 +2,8 @@
 import { api } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
 import { usePoll } from "@/lib/hooks";
-import { Body, Card, ConsoleHeader, ErrorBox, PageHeader, Scroll, Stats, dim, pct } from "@/components/ui";
+import { SkeletonRows } from "@/components/ServicesTable";
+import { Body, Empty, Card, ConsoleHeader, ErrorBox, PageHeader, Scroll, Stats, dim, pct } from "@/components/ui";
 
 export default function CalibrationPage() {
   const { t, te } = useI18n();
@@ -16,7 +17,8 @@ export default function CalibrationPage() {
       </ConsoleHeader>
       <Body>
       <ErrorBox error={c.error} />
-      {!d && <p className={dim}>{c.loaded ? t("cal.na") : t("common.loading")}</p>}
+      {!d && (c.loaded ? <Empty>{t("cal.na")}</Empty> : <Card title={t("cal.title")}><SkeletonRows rows={4} cols={7} /></Card>)}
+      {d && (d.buckets ?? []).length === 0 && <Empty>{t("cal.noReviews")}</Empty>}
       {d && (
         <Card title={t("cal.reviewed")} right={<span className="text-sm">n={d.count} · Brier {d.brier_score == null ? t("cal.noReviews") : d.brier_score.toFixed(3)}</span>}>
           <Scroll><table className="tbl">

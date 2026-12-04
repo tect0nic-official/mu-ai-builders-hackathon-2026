@@ -4,6 +4,7 @@ import { useState } from "react";
 import { api, getRole } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
 import { useMutation, usePoll } from "@/lib/hooks";
+import { SkeletonRows } from "@/components/ServicesTable";
 import { Badge, Body, Btn, Card, ConsoleHeader, Empty, ErrorBox, PageHeader, Scroll, Stats, dim, fmt, inputCls, linkCls, num, pct } from "@/components/ui";
 
 export default function SloPage() {
@@ -43,6 +44,7 @@ export default function SloPage() {
       </ConsoleHeader>
       <Body>
       <ErrorBox error={slo.error} />
+      {!s && !slo.error && <Card title={t("sl.title")}><SkeletonRows rows={3} cols={4} /></Card>}
       {s && (
         <Card title={`${pct(s.objective, 3)} · ${s.window_days}d`} right={<span className="text-sm">{t("sl.version", { v: s.version })} · {s.version === 0 ? t("sl.baseline") : `${t("sl.by", { who: s.updated_by ?? "" })}${s.updated_at ? " · " + fmt(s.updated_at) : ""}`}</span>}>
           <p className={`mb-2 text-sm ${dim}`}>{t("sl.help")}</p>
