@@ -53,7 +53,7 @@ api2: ## API instance 2 on :8002
 worker: ## Background worker (outbox, analysis)
 	cd $(CORE) && go run ./cmd/worker
 web: ## Next.js operator UI on :3000
-	pnpm --filter web dev
+	pnpm --filter @mu/web dev
 dev: ## Run api1, api2, worker, web together (Ctrl-C stops all)
 	@trap 'kill 0' INT TERM; $(MAKE) api1 & $(MAKE) api2 & $(MAKE) worker & $(MAKE) web & wait
 
