@@ -157,3 +157,7 @@ export interface ServiceSLI {
   source?: "edge" | "counter";
 }
 export interface ServiceSLIs { scenario: string; services: ServiceSLI[]; note: string }
+
+export type HealthStatus = "up" | "down" | "unknown";
+export interface HealthCheck { status: HealthStatus; latency_ms: number; detail: string }
+export interface Health { status: "ok" | "degraded" | "down"; time: string; checks: Record<string, HealthCheck> }

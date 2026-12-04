@@ -1,4 +1,4 @@
-import type { SloPut, SloState, AgentRun, Calibration, Control, PostIncidentReview, TrajectoryStep, ErrorBody, HistoryEvent, Incident, Readyz, Replayable, Role, ServiceSLIs } from "./types";
+import type { SloPut, SloState, AgentRun, Calibration, Control, PostIncidentReview, TrajectoryStep, ErrorBody, HistoryEvent, Health, Incident, Readyz, Replayable, Role, ServiceSLIs } from "./types";
 
 export const BASE_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8080";
 export const ROLES: Role[] = ["viewer", "operator", "approver", "admin"];
@@ -61,6 +61,7 @@ async function request<T>(method: string, path: string, body?: unknown, idemKey?
 const enc = encodeURIComponent;
 export const api = {
   readyz: () => request<Readyz>("GET", "/readyz"),
+  health: () => request<Health>("GET", "/health"),
   control: () => request<Control>("GET", "/control"),
   serviceSLIs: (scenario: string) => request<ServiceSLIs>("GET", `/slo/services?scenario=${enc(scenario)}`),
   incidents: () => request<Incident[]>("GET", "/incidents"),
