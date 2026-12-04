@@ -72,7 +72,7 @@ export const useAppStore = create<AppState>((set, get) => ({
       if (raw) {
         const parsed = JSON.parse(raw) as StoredSettings;
         set({
-          apiBaseUrl: typeof parsed.apiBaseUrl === "string" ? normalizeBaseUrl(parsed.apiBaseUrl) : DEFAULT_BASE_URL,
+          apiBaseUrl: typeof parsed.apiBaseUrl === "string" && !isLocalUrl(parsed.apiBaseUrl) ? normalizeBaseUrl(parsed.apiBaseUrl) : DEFAULT_BASE_URL,
           actor: typeof parsed.actor === "string" ? cleanActor(parsed.actor) : DEFAULT_ACTOR,
           role: isRole(parsed.role) ? parsed.role : DEFAULT_ROLE,
           theme: isTheme(parsed.theme) ? parsed.theme : DEFAULT_THEME
@@ -103,3 +103,8 @@ export const useAppStore = create<AppState>((set, get) => ({
   openIncident: (id) => set({ route: "incident", incidentId: id }),
   goBack: () => set({ route: "dashboard", incidentId: null })
 }));
+
+/** Saved dev URLs (localhost / emulator alias) never work on a phone; fall back to the production API. */
+function isLocalUrl(url: string): boolean {
+  return /^https?:\/\/(localhost|127\.0\.0\.1|10\.0\.2\.2)(:|\/|$)/i.test(url.trim());
+}
