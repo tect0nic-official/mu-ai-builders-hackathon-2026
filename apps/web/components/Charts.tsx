@@ -9,7 +9,7 @@ export function Ring({ value, size = 18, tone = "#10b981", label }: { value: num
   const v = value == null ? 0 : Math.max(0, Math.min(1, value));
   return (
     <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} role={label ? "img" : undefined} aria-label={label} aria-hidden={label ? undefined : true} className="shrink-0">
-      <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="#cbd5e1" strokeWidth="2" strokeDasharray="2 2" />
+      <circle cx={size / 2} cy={size / 2} r={r} fill="none" strokeWidth="2" strokeDasharray="2 2" className="stroke-slate-300 dark:stroke-slate-600" />
       {v > 0 && <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke={tone} strokeWidth="2" strokeDasharray={`${c * v} ${c}`} strokeLinecap="round" transform={`rotate(-90 ${size / 2} ${size / 2})`} />}
     </svg>
   );
@@ -68,7 +68,7 @@ export function StatusDonut({ incidents, labelOf }: { incidents: Incident[]; lab
     <div className="flex items-center justify-between gap-4">
       <ul className="min-w-0 flex-1 space-y-1 text-xs">
         {rows.map((r) => (
-          <li key={r.key} className="flex items-center gap-2"><span aria-hidden className="h-2 w-2 shrink-0 rounded-sm" style={{ background: r.color }} /><span className="min-w-0 flex-1 truncate">{labelOf(r.label)}</span><span className="tabular-nums text-slate-600 dark:text-slate-400">{r.n}</span></li>
+          <li key={r.key} className="flex items-center gap-2"><span aria-hidden className="h-2 w-2 shrink-0 rounded-sm" style={{ background: r.color }} /><span className={`min-w-0 flex-1 truncate ${r.n === 0 ? "text-slate-400 dark:text-slate-500" : ""}`}>{labelOf(r.label)}</span><span className={`tabular-nums ${r.n ? "font-semibold" : "text-slate-500 dark:text-slate-400"}`}>{r.n}</span></li>
         ))}
       </ul>
       <svg viewBox="0 0 100 100" className="h-[104px] w-[104px] shrink-0" role="img" aria-label={`${total} ${t("ov.incidentsWord")}: ${rows.filter((r) => r.n).map((r) => `${labelOf(r.label)} ${r.n}`).join(", ")}`}>
