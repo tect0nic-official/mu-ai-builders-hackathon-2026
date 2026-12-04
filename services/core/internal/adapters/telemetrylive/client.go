@@ -36,6 +36,7 @@ type Options struct {
 	FailureThreshold int           // consecutive failures that open the breaker, default 3
 	OpenFor          time.Duration // breaker open duration, default 15s
 	HTTP             *http.Client
+	Schema           MetricSchema // edge request counter names, used by Prometheus.Observations
 	Now              func() time.Time
 }
 
@@ -114,6 +115,9 @@ func (c *client) get(ctx context.Context, path string, q url.Values, out any) er
 	resp, err := c.o.HTTP.Do(req)
 	if err != nil {
 		c.record(false)
+		if errors.Is(err, context.DeadlineExceeded) {
+			return fmt.Errorf("%w: timeout", ErrUnavailable)
+		}
 		return fmt.Errorf("%w: request failed", ErrUnavailable) // err text may embed the URL
 	}
 	defer func() { _ = resp.Body.Close() }()

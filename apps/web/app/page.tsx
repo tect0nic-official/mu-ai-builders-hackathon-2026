@@ -1,9 +1,9 @@
 "use client";
 import Link from "next/link";
 import { useState } from "react";
-import { api, paths } from "@/lib/api";
-import { DEMO_INCIDENT } from "@/lib/fixtures-demo";
+import { ApiError, api, paths } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
+import { DEMO_INCIDENT } from "@/lib/fixtures-demo";
 import { useMutation, usePoll } from "@/lib/hooks";
 import type { Control, Incident, Readyz } from "@/lib/types";
 import { LangToggle } from "@/components/LangToggle";
@@ -12,7 +12,7 @@ import { RoleSwitcher } from "@/components/RoleSwitcher";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { Badge, Btn, Card, ErrorBox, inputCls, pct, sevTone, statusTone } from "@/components/ui";
 
-const SCENARIOS = ["A", "B", "C", "D", "E", "F", "G", "H"];
+const SCENARIO_GROUPS = [{ label: "scn.baseline", ids: "ABCDEFGH".split("") }, { label: "scn.advanced", ids: "IJKLMNOPQR".split("") }] as const;
 const DEMO_READY: Readyz = { status: "ok", instance_id: "demo", dependencies: { postgres: "up", llm: "degraded", collector: "up" } };
 const DEMO_CONTROL: Control = { kill_switch: false, default_autonomy: "L1" };
 
@@ -23,7 +23,8 @@ export default function Dashboard() {
   const ctl = usePoll(api.control, DEMO_CONTROL);
   const [reason, setReason] = useState("");
   const refresh = () => { void inc.refresh(); void ctl.refresh(); };
-  const run = useMutation((s: string, key) => api.post<Incident>(paths.scenario(s), {}, key), refresh);
+  const [missing, setMissing] = useState<string[]>([]);
+  const run = useMutation((s: string, key) => api.post<Incident>(paths.scenario(s), {}, key).catch((e: unknown) => { if (e instanceof ApiError && e.status === 404) setMissing((m) => [...m, s]); throw e; }), refresh);
   const ks = useMutation((engaged: boolean, key) => api.post(paths.killSwitch, { engaged, reason }, key), refresh);
   const down = Object.entries(ready.data?.dependencies ?? {}).filter(([, v]) => v !== "up");
   const degraded = !!ready.error || down.length > 0;
@@ -37,12 +38,13 @@ export default function Dashboard() {
         </div>
       )}
       {engaged && <div role="alert" className="rounded border border-red-300 bg-red-50 p-2 text-sm text-red-800 dark:border-red-600 dark:bg-red-950 dark:text-red-200">{t("tpl.killSwitch")}</div>}
+      <nav className="flex gap-3 text-sm"><Link className="text-blue-700 underline dark:text-sky-400" href="/calibration">{t("sec.calibration")}</Link></nav>
       <OpsLinks />
       <div className="grid gap-3 md:grid-cols-2">
         <Card title={t("sec.dependencies")}>
           <ul className="flex flex-wrap gap-2 text-sm">
             {Object.entries(ready.data?.dependencies ?? {}).map(([k, v]) => <li key={k}>{k} <Badge tone={v === "up" ? "green" : v === "down" ? "red" : "amber"}>{v}</Badge></li>)}
-            {ready.data && <li className="text-slate-500 dark:text-slate-400">instance {ready.data.instance_id}</li>}
+            {ready.data && <li className="text-slate-500 dark:text-slate-400">{t("common.instance")} {ready.data.instance_id}</li>}
           </ul>
         </Card>
         <Card title={t("sec.killSwitch")} right={<Badge tone={engaged ? "red" : "green"}>{engaged ? t("ks.engaged") : t("ks.off")}</Badge>}>
@@ -54,7 +56,10 @@ export default function Dashboard() {
         </Card>
       </div>
       <Card title={t("sec.runScenario")}>
-        <div className="flex flex-wrap gap-2">{SCENARIOS.map((s) => <Btn key={s} pending={run.pending} onClick={() => void run.run(s)}>{s}</Btn>)}</div>
+        {SCENARIO_GROUPS.map((g) => (
+          <div key={g.label} className="mb-2"><h3 className="mb-1 text-xs font-semibold text-slate-600 dark:text-slate-400">{t(g.label)}</h3>
+            <div className="grid grid-cols-[repeat(auto-fill,minmax(2.5rem,1fr))] gap-2">{g.ids.map((s) => { const off = missing.includes(s); return <Btn key={s} pending={run.pending} disabled={off} title={off ? t("scn.unavailable", { s }) : t("scn.run", { s })} onClick={() => void run.run(s)}>{s}</Btn>; })}</div></div>
+        ))}
         <ErrorBox error={run.error} />
       </Card>
       <Card title={t("sec.incidents")}>

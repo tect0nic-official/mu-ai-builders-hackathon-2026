@@ -46,6 +46,10 @@ No Docker: set `STORE=memory` in `.env` (in-process store and worker, dev only, 
 | `CORS_ORIGINS` | allowed UI origins |
 | `APP_ENV` | environment name |
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | OTLP/HTTP collector (platform self-telemetry) |
+| `TELEMETRY_ADAPTER` | `fixture` (default) or `live` for all three telemetry ports |
+| `METRICS_ADAPTER`, `LOGS_ADAPTER`, `TRACES_ADAPTER` | per-port override (`fixture`/`live`), default `TELEMETRY_ADAPTER` |
+| `PROMETHEUS_URL`, `LOKI_URL`, `TEMPO_URL`, `GRAFANA_URL` | live backends and the Grafana base for Explore links |
+| `TELEMETRY_LIVE_WINDOW` | `now` (default, replayed data lands now) or `scenario` (query the fixture's own window) |
 | `REASONING_ADAPTER` | `llm` / `rules` / `fault` |
 | `LLM_PROVIDERS` | ordered provider list (default `gemini`) |
 | `LLM_TIMEOUT` | per-call timeout |
@@ -55,6 +59,22 @@ Files in `services/core/config/`:
 
 - `slo.yaml`: per-service objective and window, budgeting method, exclusions (canary, mesh rate-limit, retries), burn ladder (long/short windows, factors), safety (human-change hold minutes, emergency pattern, self-heal controllers), timezone. Change the objective and the SLI/budget is recomputed from stored data with no code change.
 - `agent.yaml`: reasoning adapter, autonomy levels per action, kill switch, tool allowlist, loop budgets, approval timeout (escalates, never auto-approves).
+
+### Swap a port live
+
+Each telemetry port (metrics, logs, traces) has a fixture adapter and a live adapter (Prometheus, Loki, Tempo; free, local). Swapping is configuration only; the same incident runs either way.
+
+```bash
+make obs-up                                   # Collector, Prometheus, Loki, Tempo, Grafana (local)
+make replay-live SCENARIO=A                   # replay A into the Collector, then run A with TELEMETRY_ADAPTER=live
+# swap ONE port, keep the others on fixtures:
+METRICS_ADAPTER=live LOGS_ADAPTER=fixture TRACES_ADAPTER=fixture GRAFANA_URL=http://localhost:3000 make api1
+```
+
+- Metrics: PromQL `sum by (route, service, outcome, attempt_number, is_canary, mesh_rejected) (http_requests_total)`. The three exclusions stay labels, so the core applies the configured rules and still reports what each removed. Result for A matches the fixture (14.2% user-visible errors, burn 142). Scenarios with 1-minute counters (I..Q) keep their fixture counters.
+- Logs: LogQL on the scenario's services; traces: Tempo trace-by-id for trace ids found in those logs. Evidence refs from live adapters are Grafana Explore URLs.
+- Failover: live error, timeout, 5xx, malformed body, open breaker or an empty window serves that port from the fixture, appends history event `telemetry_fallback` `{port, reason}` and makes `/readyz` degraded until the live port answers again. Data is never invented.
+- Limits: `replay-live` is local-only. The Collector OTLP port is bound to 127.0.0.1 in compose and is not exposed on the VPS; to replay against the k8s obs overlay use `kubectl -n mu port-forward svc/otel-collector 4318:4318` and `SCRAPE_WAIT=35` (Prometheus scrapes every 30s there). Replay posts counters as `0` then the totals, so original per-minute offsets are not preserved (sustained windows still match). Fixture trace ids such as `tr-a01` are not valid OTLP ids, so Part I traces are not replayed and live trace evidence appears only for real ids; Part II scenarios replay traces and logs with `make replay`.
 
 ## Demo roles
 
