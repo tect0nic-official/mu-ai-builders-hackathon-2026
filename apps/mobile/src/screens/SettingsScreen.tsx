@@ -3,6 +3,7 @@ import { Pressable, StyleSheet, Text, View } from "react-native";
 import { Check, Moon, RotateCcw, ShieldCheck, Sun } from "lucide-react-native";
 import { api, asApiError, type ApiError } from "../api/client";
 import { Badge, Button, Card, ErrorNotice, Field, Mono, ScreenScroll, ScreenTitle } from "../components/ui";
+import type { Key } from "../i18n";
 import { useAppStore } from "../store/use-app-store";
 import type { Readyz, Role } from "../types";
 import { spacing, typography, useThemeColors, useThemedStyles, type ColorTokens, type Tone } from "../theme";
@@ -13,6 +14,7 @@ import {
   ROLES,
   normalizeBaseUrl
 } from "../utils/config";
+import { useI18n } from "../i18n";
 import { depTone } from "../utils/format";
 
 const ROLE_TONE: Record<Role, Tone> = {
@@ -22,14 +24,9 @@ const ROLE_TONE: Record<Role, Tone> = {
   admin: "violet"
 };
 
-const ROLE_HINT: Record<Role, string> = {
-  viewer: "Read-only: browse incidents, indicators and links.",
-  operator: "Run scenarios and execute approved actions.",
-  approver: "Approve or reject plans and actions.",
-  admin: "Everything, including the global kill switch."
-};
-
 export function SettingsScreen() {
+  const { t, te, lang } = useI18n();
+  const setLang = useAppStore((state) => state.setLang);
   const colors = useThemeColors();
   const styles = useThemedStyles(createStyles);
   const storedBaseUrl = useAppStore((state) => state.apiBaseUrl);
@@ -90,17 +87,17 @@ export function SettingsScreen() {
 
   return (
     <ScreenScroll>
-      <ScreenTitle title="Settings" subtitle="Identity and API endpoint" right={<Badge tone={ROLE_TONE[role]}>{role}</Badge>} />
+      <ScreenTitle title={t("nav.settings")} subtitle={t("set.subtitle")} right={<Badge tone={ROLE_TONE[role]}>{te("role", role)}</Badge>} />
 
-      <Card title="Appearance">
+      <Card title={t("sec.appearance")}>
         <Text style={styles.note}>
           Light is the default for projector demos. The choice is stored on this device with AsyncStorage.
         </Text>
         <View style={styles.themeRow}>
           {(
             [
-              { value: "light", label: "Light", icon: Sun },
-              { value: "dark", label: "Dark", icon: Moon }
+              { value: "light", label: t("theme.light"), icon: Sun },
+              { value: "dark", label: t("theme.dark"), icon: Moon }
             ] as const
           ).map((option) => {
             const selected = theme === option.value;
@@ -125,7 +122,36 @@ export function SettingsScreen() {
         </View>
       </Card>
 
-      <Card title="API base URL">
+      <Card title={t("lang.title")}>
+        <Text style={styles.note}>{t("lang.note")}</Text>
+        <View style={styles.themeRow}>
+          {(
+            [
+              { value: "en", label: "English" },
+              { value: "bn", label: "বাংলা" }
+            ] as const
+          ).map((option) => {
+            const selected = lang === option.value;
+            return (
+              <Pressable
+                key={option.value}
+                accessibilityRole="radio"
+                accessibilityState={{ selected }}
+                onPress={() => void setLang(option.value)}
+                style={({ pressed }) => [
+                  styles.themeChip,
+                  selected && styles.themeChipSelected,
+                  pressed && styles.roleChipPressed
+                ]}
+              >
+                <Text style={[styles.themeLabel, selected && styles.themeLabelSelected]}>{option.label}</Text>
+              </Pressable>
+            );
+          })}
+        </View>
+      </Card>
+
+      <Card title={t("sec.apiUrl")}>
         <Field
           label="Base URL"
           value={baseUrl}
@@ -140,18 +166,10 @@ export function SettingsScreen() {
         />
         <View style={styles.quickRow}>
           <Button
-            label="Android emulator"
+            label="Production (VPS)"
             compact
             onPress={() => {
-              setBaseUrl("http://10.0.2.2:8080");
-              edit();
-            }}
-          />
-          <Button
-            label="iOS simulator"
-            compact
-            onPress={() => {
-              setBaseUrl("http://localhost:8080");
+              setBaseUrl(DEFAULT_BASE_URL);
               edit();
             }}
           />
@@ -165,14 +183,13 @@ export function SettingsScreen() {
           />
         </View>
         <Text style={styles.note}>
-          Expo Go on a physical phone cannot reach localhost or 10.0.2.2. Use the host machine's LAN IP and
-          keep the phone on the same network.
+          Default is the production API on the VPS. Local URLs (localhost, 10.0.2.2) are reset to production on start because a phone cannot reach them.
         </Text>
       </Card>
 
-      <Card title="Actor and role">
+      <Card title={t("sec.actorRole")}>
         <Field
-          label="Actor name"
+          label={t("set.actorName")}
           value={actor}
           onChangeText={(value) => {
             setActor(value);
@@ -182,7 +199,7 @@ export function SettingsScreen() {
           autoCapitalize="words"
           hint="Sent as the X-Actor header on every request."
         />
-        <Text style={styles.sectionLabel}>Role</Text>
+        <Text style={styles.sectionLabel}>{t("set.role")}</Text>
         <View style={styles.roleGrid}>
           {ROLES.map((item) => {
             const selected = item === role;
@@ -202,12 +219,12 @@ export function SettingsScreen() {
                 ]}
               >
                 {selected ? <Check size={12} color={colors.textPrimary} /> : null}
-                <Text style={[styles.roleLabel, selected && styles.roleLabelSelected]}>{item}</Text>
+                <Text style={[styles.roleLabel, selected && styles.roleLabelSelected]}>{te("role", item)}</Text>
               </Pressable>
             );
           })}
         </View>
-        <Text style={styles.note}>{ROLE_HINT[role]}</Text>
+        <Text style={styles.note}>{t(`roleHint.${role}` as Key)}</Text>
         <View style={styles.headers}>
           <Text style={styles.sectionLabel}>Request headers</Text>
           <Mono style={styles.headerLine}>X-Actor: {actor.trim() || DEFAULT_ACTOR}</Mono>
@@ -215,16 +232,16 @@ export function SettingsScreen() {
         </View>
       </Card>
 
-      <Card title="Connection">
+      <Card title={t("sec.connection")}>
         <View style={styles.testRow}>
-          <Button label="Test /readyz" variant="primary" compact onPress={() => void test()} pending={testing} />
+          <Button label={t("set.testReadyz")} variant="primary" compact onPress={() => void test()} pending={testing} />
           {saved && !dirty ? (
             <View style={styles.saved}>
               <ShieldCheck size={13} color={colors.green} />
-              <Text style={styles.savedText}>Saved</Text>
+              <Text style={styles.savedText}>{t("common.saved")}</Text>
             </View>
           ) : (
-            <Text style={styles.unsaved}>{dirty ? "Unsaved changes" : "In sync"}</Text>
+            <Text style={styles.unsaved}>{dirty ? t("common.unsaved") : t("common.inSync")}</Text>
           )}
         </View>
         {testReady ? (
@@ -251,11 +268,11 @@ export function SettingsScreen() {
       </Card>
 
       <View style={styles.actions}>
-        <Button label="Save settings" variant="primary" onPress={() => void save()} disabled={!dirty && saved} />
-        <Button label="Reset defaults" variant="subtle" onPress={() => void reset()} />
+        <Button label={t("common.save")} variant="primary" onPress={() => void save()} disabled={!dirty && saved} />
+        <Button label={t("common.reset")} variant="subtle" onPress={() => void reset()} />
       </View>
 
-      <Card title="About">
+      <Card title={t("sec.about")}>
         <View style={styles.aboutRow}>
           <RotateCcw size={14} color={colors.textMuted} />
           <Text style={styles.aboutText}>

@@ -4,7 +4,7 @@ import "./globals.css";
 export const metadata: Metadata = { title: "MU AI Builders Hackathon 2026" };
 
 /** Runs before paint so a saved dark preference does not flash light first. */
-const themeScript = `(function(){try{var t=localStorage.getItem("mu.theme");if(t==="dark")document.documentElement.classList.add("dark");}catch(e){}})();`;
+const themeScript = `(function(){try{var t=localStorage.getItem("mu.theme");if(t==="dark")document.documentElement.classList.add("dark");if(localStorage.getItem("mu.lang")==="bn")document.documentElement.lang="bn";}catch(e){}})();`;
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (

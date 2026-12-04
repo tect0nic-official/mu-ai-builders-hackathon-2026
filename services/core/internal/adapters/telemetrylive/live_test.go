@@ -47,8 +47,8 @@ func TestPromRejectsBadInputAndUnsupportedObservations(t *testing.T) {
 	if _, err := p.Query(context.Background(), "", win); !errors.Is(err, ErrMalformed) {
 		t.Fatalf("empty expr: %v", err)
 	}
-	if _, err := p.Observations(context.Background(), "svc", win); !errors.Is(err, ErrUnsupported) {
-		t.Fatalf("observations must be a gap, got %v", err)
+	if _, err := p.Observations(context.Background(), "svc", win); !errors.Is(err, ErrUnavailable) {
+		t.Fatalf("unreachable backend must be unavailable, got %v", err)
 	}
 }
 

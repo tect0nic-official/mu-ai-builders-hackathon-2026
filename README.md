@@ -4,12 +4,13 @@ SLO-driven incident operations for a payments platform. It measures an honest us
 
 ## Architecture
 
-Hexagonal (ports and adapters): a stdlib-only domain core (SLI math, exclusions, attribution, safety chain, lifecycle) with adapters swapped by configuration. Details, C4 diagrams, pipeline and lifecycle: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). ADRs: [docs/adr/](docs/adr/). API: [docs/API_CONTRACT.md](docs/API_CONTRACT.md). Demo script: [docs/DEMO.md](docs/DEMO.md).
+Hexagonal (ports and adapters): a stdlib-only domain core (SLI math, exclusions, attribution, safety chain, lifecycle) with adapters swapped by configuration. Details, C4 diagrams, pipeline and lifecycle: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). Section 19 patterns with code and test pointers: [docs/ARCHITECTURE-PATTERNS.md](docs/ARCHITECTURE-PATTERNS.md). ADRs: [docs/adr/](docs/adr/). API: [docs/API_CONTRACT.md](docs/API_CONTRACT.md). Demo script: [docs/DEMO.md](docs/DEMO.md).
 
 ## Stack
 
 - Go (`services/core`): domain core, API (2 instances), background worker
 - Next.js operator UI (`apps/web`)
+- EN/বাংলা language toggle in web and mobile (English default, Bangla optional, persisted; ids, numbers and BST timestamps stay untranslated)
 - Postgres: shared store (incidents, history, idempotency, outbox)
 - nginx load balancer :8080 to api-1 :8001 / api-2 :8002
 - OTel Collector, Prometheus, Loki, Tempo, Grafana (`infra/observability`)
@@ -38,6 +39,7 @@ No Docker: set `STORE=memory` in `.env` (in-process store and worker, dev only, 
 | Variable | Purpose |
 |---|---|
 | `STORE` | `postgres` or `memory` |
+| `EXECUTION_MODE` | `outbox` (POST /actions returns 202, the worker executes exactly once) or `inline` (executes in the request, single-process dev only). Default: `outbox` for postgres, `inline` for memory |
 | `DATABASE_URL` | Postgres DSN |
 | `INSTANCE_ID` | api-1 / api-2 (set by `make api1/api2`) |
 | `PORT`, `WORKER_PORT` | listen ports |
@@ -45,6 +47,10 @@ No Docker: set `STORE=memory` in `.env` (in-process store and worker, dev only, 
 | `CORS_ORIGINS` | allowed UI origins |
 | `APP_ENV` | environment name |
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | OTLP/HTTP collector (platform self-telemetry) |
+| `TELEMETRY_ADAPTER` | `fixture` (default) or `live` for all three telemetry ports |
+| `METRICS_ADAPTER`, `LOGS_ADAPTER`, `TRACES_ADAPTER` | per-port override (`fixture`/`live`), default `TELEMETRY_ADAPTER` |
+| `PROMETHEUS_URL`, `LOKI_URL`, `TEMPO_URL`, `GRAFANA_URL` | live backends and the Grafana base for Explore links |
+| `TELEMETRY_LIVE_WINDOW` | `now` (default, replayed data lands now) or `scenario` (query the fixture's own window) |
 | `REASONING_ADAPTER` | `llm` / `rules` / `fault` |
 | `LLM_PROVIDERS` | ordered provider list (default `gemini`) |
 | `LLM_TIMEOUT` | per-call timeout |
@@ -54,6 +60,22 @@ Files in `services/core/config/`:
 
 - `slo.yaml`: per-service objective and window, budgeting method, exclusions (canary, mesh rate-limit, retries), burn ladder (long/short windows, factors), safety (human-change hold minutes, emergency pattern, self-heal controllers), timezone. Change the objective and the SLI/budget is recomputed from stored data with no code change.
 - `agent.yaml`: reasoning adapter, autonomy levels per action, kill switch, tool allowlist, loop budgets, approval timeout (escalates, never auto-approves).
+
+### Swap a port live
+
+Each telemetry port (metrics, logs, traces) has a fixture adapter and a live adapter (Prometheus, Loki, Tempo; free, local). Swapping is configuration only; the same incident runs either way.
+
+```bash
+make obs-up                                   # Collector, Prometheus, Loki, Tempo, Grafana (local)
+make replay-live SCENARIO=A                   # replay A into the Collector, then run A with TELEMETRY_ADAPTER=live
+# swap ONE port, keep the others on fixtures:
+METRICS_ADAPTER=live LOGS_ADAPTER=fixture TRACES_ADAPTER=fixture GRAFANA_URL=http://localhost:3000 make api1
+```
+
+- Metrics: PromQL `sum by (route, service, outcome, attempt_number, is_canary, mesh_rejected) (http_requests_total)`. The three exclusions stay labels, so the core applies the configured rules and still reports what each removed. Result for A matches the fixture (14.2% user-visible errors, burn 142). Scenarios with 1-minute counters (I..Q) keep their fixture counters.
+- Logs: LogQL on the scenario's services; traces: Tempo trace-by-id for trace ids found in those logs. Evidence refs from live adapters are Grafana Explore URLs.
+- Failover: live error, timeout, 5xx, malformed body, open breaker or an empty window serves that port from the fixture, appends history event `telemetry_fallback` `{port, reason}` and makes `/readyz` degraded until the live port answers again. Data is never invented.
+- Limits: `replay-live` is local-only. The Collector OTLP port is bound to 127.0.0.1 in compose and is not exposed on the VPS; to replay against the k8s obs overlay use `kubectl -n mu port-forward svc/otel-collector 4318:4318` and `SCRAPE_WAIT=35` (Prometheus scrapes every 30s there). Replay posts counters as `0` then the totals, so original per-minute offsets are not preserved (sustained windows still match). Fixture trace ids such as `tr-a01` are not valid OTLP ids, so Part I traces are not replayed and live trace evidence appears only for real ids; Part II scenarios replay traces and logs with `make replay`.
 
 ## Demo roles
 
@@ -70,28 +92,40 @@ curl -XPOST localhost:8080/scenarios/A/run -H 'X-Role: operator' -H 'X-Actor: me
 ```
 Incidents, history and budgets persist in Postgres across refresh and restart.
 
+| Scenario | What it shows |
+|---|---|
+| A-H | Part I (corrected) incidents |
+| I-Q | Part II advanced: two changes, delayed effect, non-Git change, outside-mesh cause, metastable, gray failure, alert storm, blind spot, prompt injection |
+| R | Faulty model: reasoning forced to the fault adapter. Attribution rejects malformed JSON, invented evidence ids, out-of-schema output (`guardrail_rejected` in `/history`) and falls back to rules; `POST /incidents/{id}/agent/run` repeats one plan, the repeat guard rejects it and the step budget stops the loop (`/trajectory`) |
+
 ## Requirement map
 
-Evidence labels: implemented (code + tests), simulated (against simulated cluster/fixtures), measured (run and observed), proposed (design only).
+Full evidence (environment, workload, proof, limitations, measured numbers, errata readings): [docs/RULES-OF-EVIDENCE.md](docs/RULES-OF-EVIDENCE.md).
+
+Evidence labels: implemented (code + tests), simulated (against simulated cluster/fixtures), measured (run and observed), proposed (design only; open PR/issue shown as `proposed (#N)`).
 
 | Req | Where | Label |
 |---|---|---|
-| R1 honest SLI, exclusions, burn ladder | `domain/sli.go`, `domain/ladder.go`, `config/slo.yaml` | implemented |
-| R2 attribution + evidence + ruled-out | `domain/attribution.go`, `adapters/reasoning/*` | implemented |
+| R1 honest SLI, exclusions, burn ladder (live `PUT /slo` + 5 s file hot reload, versioned in Postgres) | `domain/sli.go`, `domain/ladder.go`, `config/slo.yaml` | implemented |
+| Per-service edge SLIs + monitored-service-down demo (statement §5 R1, §6 R6) | `domain/service_sli.go`, `GET /slo/services`, scenarios `A-down` / `A-dark` | implemented |
+| R2 attribution + evidence + ruled-out | `domain/attribution.go`, `domain/attribution_r10.go`, `adapters/reasoning/*` | implemented |
 | R3 blast radius, severity | `domain/blast.go` | implemented |
 | R4 recovery ladder / plan | `domain/recovery.go`, `POST /incidents/{id}/plans` | implemented |
-| R5 safe remediation, approval, idempotent execute | `domain/safety.go`, `adapters/remediation/sim` | implemented (simulated cluster) |
+| R5 safe remediation, approval, idempotent execute | `domain/safety.go`, `adapters/remediation/sim` | implemented (simulated cluster; executed via transactional outbox + worker (#83)) |
 | R6 verification and human closure | `domain/lifecycle.go`, `app/lifecycle.go` | implemented |
-| R7 OTel collection | `infra/observability`, `tools/replay_otlp.py`, `adapters/telemetrylive` (Prometheus/Loki/Tempo, `TELEMETRY_ADAPTER=live`), fixture adapters by default | implemented (live adapters with degraded mode; fixtures remain the default) |
-| R8 multi-method budgeting | `budgeting_method` (`occurrences` or `timeslices`) in config, `domain/slo_counters.go` | implemented (calculation; occurrences is the default) |
-| R9 evidence queries | fixture-backed ports | partial |
-| R10 correlation | via attribution | implemented (fixtures) |
-| R11 Git PR remediation | not present (simulated cluster only) | proposed |
-| R12 cause vs symptom verification | verification body has both flags | partial |
-| R13 platform self-telemetry | `internal/telemetry` spans per stage | partial |
-| R14 learning/calibration | not present | proposed |
-| R15/R16 bounded agent, guardrails | `app/agent.go` bounded loop with 7 typed tools, enforced budgets, per-step trajectory (`GET /incidents/{id}/trajectory`), takeover/kill switch, `PATCH /incidents/{id}/autonomy`; `adapters/reasoning/guard`, `domain/injection.go`, `domain/safety.go` (kill switch, autonomy clamp) | implemented (loop starts on `POST /incidents/{id}/agent/run`, not automatically; the tool-choosing LLM is a port, the shipped chooser is the deterministic policy) |
-| R17 two instances + LB, failover | `infra/nginx`, shared Postgres, idempotency | implemented + measured (kill api-1, LB fails over, replay applied once) |
+| R7 OTel collection | `infra/observability/otel-collector.yaml`, `adapters/telemetrylive`, `make collector-outage` | implemented (prometheus receiver and fault detection proposed (#86)) |
+| R8 multi-method budgeting, 72 h counters | `domain/slo_counters.go`, `domain/slo_export.go` | implemented |
+| R9 evidence queries and joins | `adapters/telemetrylive/` (Prometheus/Loki/Tempo, `TELEMETRY_ADAPTER=live`) | implemented (exemplar join missing) |
+| R10 change sources, ranking, discriminator | `domain/attribution_r10.go`, `adapters/reasoning/rules/r10_test.go` | implemented (variants proposed (#87)) |
+| R11 Git revert-PR remediation | not present (simulated cluster only) | proposed (#62) |
+| R12 cause vs symptom verification, hold | `app/verify.go`, `httpapi/verify_test.go` | implemented |
+| R13 platform self-telemetry, alerts | `internal/telemetry`, `infra/observability/alerts.yml` | implemented (CollectorDown fire+clear measured; own SLO proposed (#86)) |
+| R14 learning, calibration, review | `domain/learn.go`, `app/learn.go`, `GET /calibration`, `GET /incidents/{id}/review` | implemented |
+| R15/R16 bounded agent, guardrails | `app/agent.go`, `app/autonomy.go`, `adapters/reasoning/guard`, `domain/injection.go` | implemented (deterministic tool-chooser; live-LLM chooser not shipped) |
+| R17 two instances + LB, failover | `infra/nginx`, shared Postgres, idempotency | implemented + measured (kill api-1 demo) |
+| Chaos: worker/Collector/LLM killed mid-incident (#61) | `internal/chaos/chaos_test.go`, `docs/CHAOS.md` | measured (1 execution / 19 replays of 20, 2026-12-04) |
+| Web judge UI (#64) | `apps/web` | implemented |
+| Bangla toggle (#100) | `apps/web`, `apps/mobile` | proposed (#100) |
 
 ## AI approach
 
@@ -114,7 +148,7 @@ Acceptance cases from the organizer pack are mapped to scenarios A-H, Q in `tool
 
 - Telemetry defaults to fixtures; live Prometheus/Loki/Tempo adapters exist (`TELEMETRY_ADAPTER=live`) but the demo and acceptance tests run on fixtures.
 - Remediation executes against a simulated cluster; there is no Git pull-request adapter.
-- Occurrences is the default budgeting method (timeslices is supported in the SLO calculation); R11 Git PR remediation and R14 calibration are not built.
+- Occurrences is the default budgeting method (timeslices is supported in the SLO calculation). R11 Git revert-PR Saga lands with #62 (simulator stays the default in production).
 - The role switcher is demo identity, not real authentication.
 - Scenarios beyond A-H, Q are not all exercised; kill-switch and agent budgets are covered by tests, not a chaos harness.
 - The agent loop is started by an operator call and chooses tools with the deterministic policy; an LLM tool-chooser plugs in through `ports.AgentModel` but no live-LLM chooser is shipped. The agent's `verify` is an assertion from the simulated remediation result; closing stays human.

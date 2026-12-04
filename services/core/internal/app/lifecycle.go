@@ -118,6 +118,9 @@ func (s *Service) refuse(tx ports.Tx, inc *domain.Incident, pi, ai int, guard, r
 	if herr := s.hist(tx, inc.ID, domain.EvActionRefused, actor, p); herr != nil {
 		return herr
 	}
+	if herr := s.hist(tx, inc.ID, "stage_stopped", actor, map[string]any{"stage": "safety_gate", "reason": guard + ": " + reason}); herr != nil {
+		return herr
+	}
 	if escalate && domain.CanTransition(inc.Status, domain.StatusEscalated) {
 		inc.Status = domain.StatusEscalated
 		if pi >= 0 {
@@ -260,7 +263,7 @@ func (s *Service) DecideAttribution(ctx context.Context, a Actor, key, id string
 				inc.Status = to
 			}
 		}
-		if err := s.hist(tx, id, typ, a.Name, map[string]any{"decision": req.Decision, "reason": req.Reason, "confidence": att.Confidence}); err != nil {
+		if err := s.hist(tx, id, typ, a.Name, map[string]any{"decision": req.Decision, "reason": req.Reason, "confidence": att.Confidence, "object": att.ObjectKind + "/" + att.ObjectName, "field": att.Field}); err != nil {
 			return 0, nil, err
 		}
 		inc.ProcessingState = "idle"
@@ -682,136 +685,182 @@ func (s *Service) Execute(ctx context.Context, a Actor, key, id string, req Acti
 		switch act.State {
 		case domain.ActionExecuted, domain.ActionFailed, domain.ActionCompensated:
 			return 0, nil, &Detailed{Err: &domain.InvalidTransitionError{From: inc.Status, To: domain.StatusExecuting}, Status: inc.Status, Detail: "action already " + string(act.State) + "; use a new plan"}
+		case domain.ActionQueued:
+			return 0, nil, &Detailed{Err: &domain.InvalidTransitionError{From: inc.Status, To: domain.StatusExecuting}, Status: inc.Status, Detail: "action already queued for execution; poll the incident for its result"}
 		}
-		// Safety chain FIRST. A human operator is driving this call, so the autonomy guard sees the
-		// authority the action needs; the kill switch, approval, emergency, recency and self-heal guards still bind.
-		sctx := &domain.SafetyContext{Now: sc.DecisionTime, Action: act, KillSwitch: ctl.KillSwitch, Autonomy: s.d.Policy.Recovery.RequiredAutonomy(act.Kind),
-			RequiredAutonomy: s.d.Policy.Recovery.RequiredAutonomy(act.Kind), MaxBlast: s.d.Policy.MaxBlast}
-		if isAgent(a.Name) {
-			// The agent runs under the incident's real autonomy, never the level the action asks for. These
-			// refusals change no action state, so a later human approval or execution is unaffected.
-			if err := s.agentMayExecute(inc, act, ctl.KillSwitch, hist); err != nil {
-				return 0, nil, err
-			}
-			if !s.humanApproved(inc, act, hist) {
-				sctx.Autonomy = inc.Autonomy
-			}
-		}
-		if sctx.Now.IsZero() {
-			sctx.Now = s.now()
-		}
-		ap, apReason := s.approvalFor(inc, act, hist)
-		sctx.Approval = ap
-		chg := latestChange(sc, act.Target)
-		var age int
-		holdGuard := func(r *domain.Refusal) bool {
-			return r != nil && (r.Guard == domain.GuardHumanRecency || r.Guard == domain.GuardEmergency)
-		}
-		if chg != nil {
-			if sc.SelfHeal { // a self-healing controller owns the path: refused always, approval does not help
-				sctx.TargetPath = chg.Repository + "/" + chg.Path
-			}
-			age = int(sctx.Now.Sub(chg.At).Minutes())
-			sctx.Change = &domain.ChangeInfo{Author: chg.Author, IsHuman: chg.IsHuman, ChangedAt: chg.At, Message: chg.Message}
-		}
-		r := s.chain.Evaluate(sctx)
-		if holdGuard(r) && ap != nil && ap.Approver != "" && !isAgent(ap.Approver) {
-			// A named human approver's decision on this exact action overrides recency/emergency (never self-heal).
-			if err := s.hist(tx, id, "guard_overridden", a.Name, map[string]any{"guard": r.Guard, "overridden_by": ap.Approver, "principal": chg.Author, "age_minutes": age, "reason": apReason, "action_id": act.ID}); err != nil {
-				return 0, nil, err
-			}
-			sctx.Change = nil
-			r = s.chain.Evaluate(sctx)
-		}
-		if r != nil {
-			var rerr error
-			remedy := "request approval from approver role"
-			switch {
-			case holdGuard(r) && act.RequiresApproval:
-				// approval is needed anyway: report it, naming the recent human change
-				r = &domain.Refusal{Guard: domain.GuardApproval, Reason: "named human approval of this exact action required"}
-				fallthrough
-			case r.Guard == domain.GuardApproval:
-				rerr = &domain.ApprovalMissingError{Status: inc.Status}
-				d := &Detailed{Err: rerr, Status: inc.Status, Guard: r.Guard, Detail: r.Reason + "; remedy: " + remedy}
-				if chg != nil && chg.IsHuman {
-					d.Human, d.ChangedAt = chg.Author, chg.At
-					d.Detail = fmt.Sprintf("%s; target %s was changed by %s %d minutes ago (emergency=%t); remedy: %s", r.Reason, act.Target, chg.Author, age, chg.IsEmergency, remedy)
-				}
-				rerr = d
-			case holdGuard(r):
-				rerr = &Detailed{Err: &domain.RecentHumanChangeError{Human: chg.Author, ChangedAt: chg.At}, Status: inc.Status, Guard: r.Guard, Human: chg.Author, ChangedAt: chg.At,
-					Detail: fmt.Sprintf("target %s was changed by %s %d minutes ago (hold %s, emergency=%t); the platform only proposes. Remedy: %s", act.Target, chg.Author, age, domain.FormatDuration(s.d.Policy.Safety.HumanChangeHold), chg.IsEmergency, remedy)}
-			default:
-				rerr = &Detailed{Err: &domain.InvalidTransitionError{From: inc.Status, To: domain.StatusExecuting}, Status: inc.Status, Guard: r.Guard, Detail: r.Guard + ": " + r.Reason}
-			}
-			return 0, nil, s.refuse(tx, &inc, pi, ai, r.Guard, r.Reason, r.Escalate, a.Name, rerr)
-		}
-		hold := inc.Plans[pi].Hold && inc.Status == domain.StatusVerifying
-		if !hold { // a held step runs while the incident stays VERIFYING
-			terr := domain.Transition(inc.Status, domain.StatusExecuting, domain.TransitionContext{Actor: domain.ActorHuman, PlanRequiresApproval: act.RequiresApproval, HasApproval: ap != nil && ap.Approved})
-			if terr != nil {
-				return 0, nil, s.refuse(tx, &inc, pi, ai, "state", terr.Error(), false, a.Name, terr)
-			}
-			inc.Status = domain.StatusExecuting
-		}
-		rctx, endRem := s.d.Instrument.Stage(ctx, "remediate")
-		rctx, cancel := context.WithTimeout(ports.ContextWithScenario(rctx, inc.Scenario), s.d.Policy.ActionTimeout)
-		before, after, aerr := s.d.Remediation.Apply(rctx, act, key, false)
-		endRem(aerr)
-		payload := map[string]any{"plan_id": req.PlanID, "action_id": act.ID, "kind": string(act.Kind), "target": act.Target, "before": before, "after": after, "idempotency_key": key}
-		status := "executed"
-		switch {
-		case aerr != nil:
-			status = "failed"
-			act.State = domain.ActionFailed
-			if cerr := s.d.Remediation.Compensate(rctx, act, key); cerr == nil && act.Reversible {
-				act.State = domain.ActionCompensated
-				s.d.Instrument.Revert("compensated")
-			}
-			payload["error"], payload["state"] = aerr.Error(), string(act.State)
-			if err := s.hist(tx, id, "action_failed", a.Name, payload); err != nil {
-				cancel()
-				return 0, nil, err
-			}
-			inc.Status, inc.Plans[pi].Status = domain.StatusEscalated, domain.PlanEscalated // no retry loop: a failed fix goes to a human
-			if err := s.hist(tx, id, domain.EvIncidentEscalated, "platform", map[string]any{"reason": "remediation failed: " + aerr.Error()}); err != nil {
-				cancel()
-				return 0, nil, err
-			}
-		default:
-			act.State = domain.ActionExecuted
-			act.Refusal = nil
-			inc.Plans[pi].Status = domain.PlanExecuted
-			inc.Status = domain.StatusVerifying
-			if act.Kind == domain.ActEscalate {
-				inc.Status = domain.StatusEscalated
-			}
-			if err := s.hist(tx, id, domain.EvActionExecuted, a.Name, payload); err != nil {
-				cancel()
-				return 0, nil, err
-			}
-		}
-		cancel()
-		inc.Plans[pi].Actions[ai] = act
-		inc.ProcessingState = "idle"
-		inc = normalize(inc)
-		if err := tx.SaveIncident(inc); err != nil {
+		prior, prevStatus := act.State, inc.Status
+		if act, err = s.guardAction(tx, a, &inc, pi, ai, key, ctl, hist, sc); err != nil {
 			return 0, nil, err
 		}
-		body := marshalJSON(inc)
-		if err := tx.RecordExecution(ports.ActionExecution{Key: key, IncidentID: id, ActionID: act.ID, RequestHash: m.hash, Status: status, Response: body}); err != nil {
-			return 0, nil, err
+		if s.d.Policy.ExecutionMode == ModeOutbox {
+			return s.queueAction(tx, a, inc, pi, ai, act, prior, prevStatus, key, m.hash)
 		}
-		topic := TopicExecuted
-		if inc.Status == domain.StatusEscalated {
-			topic = TopicEscalated
-		}
-		if err := tx.Enqueue(ports.OutboxMessage{Aggregate: id, Topic: topic, Payload: marshalJSON(map[string]string{"incident_id": id, "action_id": act.ID})}); err != nil {
-			return 0, nil, err
-		}
-		return 200, json.RawMessage(body), nil
+		return s.runAction(ctx, tx, a, inc, pi, ai, act, req.PlanID, key, m.hash)
 	})
+}
+
+// guardAction runs the full safety chain and the state transition into EXECUTING for one action. It is
+// shared by the request path (before queueing or running) and by the worker (re-check just before
+// executing, since the kill switch, approvals or incident state may have changed while queued). A
+// refusal is recorded in history and returned as a persisted error.
+func (s *Service) guardAction(tx ports.Tx, a Actor, incp *domain.Incident, pi, ai int, key string, ctl ports.Control, hist []domain.HistoryEvent, sc *ports.Scenario) (domain.Action, error) {
+	inc := *incp
+	act := inc.Plans[pi].Actions[ai]
+	// Safety chain FIRST. A human operator is driving this call, so the autonomy guard sees the
+	// authority the action needs; the kill switch, approval, emergency, recency and self-heal guards still bind.
+	sctx := &domain.SafetyContext{Now: sc.DecisionTime, Action: act, KillSwitch: ctl.KillSwitch, Autonomy: s.d.Policy.Recovery.RequiredAutonomy(act.Kind),
+		RequiredAutonomy: s.d.Policy.Recovery.RequiredAutonomy(act.Kind), MaxBlast: s.d.Policy.MaxBlast}
+	if isAgent(a.Name) {
+		// The agent runs under the incident's real autonomy, never the level the action asks for. These
+		// refusals change no action state, so a later human approval or execution is unaffected.
+		if err := s.agentMayExecute(inc, act, ctl.KillSwitch, hist); err != nil {
+			return act, err
+		}
+		if !s.humanApproved(inc, act, hist) {
+			sctx.Autonomy = inc.Autonomy
+		}
+	}
+	if sctx.Now.IsZero() {
+		sctx.Now = s.now()
+	}
+	ap, apReason := s.approvalFor(inc, act, hist)
+	sctx.Approval = ap
+	chg := latestChange(sc, act.Target)
+	var age int
+	holdGuard := func(r *domain.Refusal) bool {
+		return r != nil && (r.Guard == domain.GuardHumanRecency || r.Guard == domain.GuardEmergency)
+	}
+	if chg != nil {
+		if sc.SelfHeal { // a self-healing controller owns the path: refused always, approval does not help
+			sctx.TargetPath = chg.Repository + "/" + chg.Path
+		}
+		age = int(sctx.Now.Sub(chg.At).Minutes())
+		sctx.Change = &domain.ChangeInfo{Author: chg.Author, IsHuman: chg.IsHuman, ChangedAt: chg.At, Message: chg.Message}
+	}
+	r := s.chain.Evaluate(sctx)
+	if holdGuard(r) && ap != nil && ap.Approver != "" && !isAgent(ap.Approver) {
+		// A named human approver's decision on this exact action overrides recency/emergency (never self-heal).
+		if err := s.hist(tx, inc.ID, "guard_overridden", a.Name, map[string]any{"guard": r.Guard, "overridden_by": ap.Approver, "principal": chg.Author, "age_minutes": age, "reason": apReason, "action_id": act.ID}); err != nil {
+			return act, err
+		}
+		sctx.Change = nil
+		r = s.chain.Evaluate(sctx)
+	}
+	if r != nil {
+		var rerr error
+		remedy := "request approval from approver role"
+		switch {
+		case holdGuard(r) && act.RequiresApproval:
+			// approval is needed anyway: report it, naming the recent human change
+			r = &domain.Refusal{Guard: domain.GuardApproval, Reason: "named human approval of this exact action required"}
+			fallthrough
+		case r.Guard == domain.GuardApproval:
+			rerr = &domain.ApprovalMissingError{Status: inc.Status}
+			d := &Detailed{Err: rerr, Status: inc.Status, Guard: r.Guard, Detail: r.Reason + "; remedy: " + remedy}
+			if chg != nil && chg.IsHuman {
+				d.Human, d.ChangedAt = chg.Author, chg.At
+				d.Detail = fmt.Sprintf("%s; target %s was changed by %s %d minutes ago (emergency=%t); remedy: %s", r.Reason, act.Target, chg.Author, age, chg.IsEmergency, remedy)
+			}
+			rerr = d
+		case holdGuard(r):
+			rerr = &Detailed{Err: &domain.RecentHumanChangeError{Human: chg.Author, ChangedAt: chg.At}, Status: inc.Status, Guard: r.Guard, Human: chg.Author, ChangedAt: chg.At,
+				Detail: fmt.Sprintf("target %s was changed by %s %d minutes ago (hold %s, emergency=%t); the platform only proposes. Remedy: %s", act.Target, chg.Author, age, domain.FormatDuration(s.d.Policy.Safety.HumanChangeHold), chg.IsEmergency, remedy)}
+		default:
+			rerr = &Detailed{Err: &domain.InvalidTransitionError{From: inc.Status, To: domain.StatusExecuting}, Status: inc.Status, Guard: r.Guard, Detail: r.Guard + ": " + r.Reason}
+		}
+		return act, s.refuse(tx, &inc, pi, ai, r.Guard, r.Reason, r.Escalate, a.Name, rerr)
+	}
+	hold := inc.Plans[pi].Hold && inc.Status == domain.StatusVerifying
+	if !hold { // a held step runs while the incident stays VERIFYING
+		terr := domain.Transition(inc.Status, domain.StatusExecuting, domain.TransitionContext{Actor: domain.ActorHuman, PlanRequiresApproval: act.RequiresApproval, HasApproval: ap != nil && ap.Approved})
+		if terr != nil {
+			return act, s.refuse(tx, &inc, pi, ai, "state", terr.Error(), false, a.Name, terr)
+		}
+		inc.Status = domain.StatusExecuting
+	}
+	*incp = inc
+	return act, nil
+}
+
+// queueAction records the action as queued (incident EXECUTING), its history event and the
+// action.execute outbox message in the caller's transaction; the worker performs the side effect.
+func (s *Service) queueAction(tx ports.Tx, a Actor, inc domain.Incident, pi, ai int, act domain.Action, prior domain.ActionState, prevStatus domain.Status, key, hash string) (int, any, error) {
+	act.State, act.Refusal = domain.ActionQueued, nil
+	inc.Plans[pi].Actions[ai] = act
+	planID := inc.Plans[pi].ID
+	if err := s.hist(tx, inc.ID, "action_queued", a.Name, map[string]any{"plan_id": planID, "action_id": act.ID, "kind": string(act.Kind), "target": act.Target, "idempotency_key": key}); err != nil {
+		return 0, nil, err
+	}
+	inc = normalize(inc)
+	if err := tx.SaveIncident(inc); err != nil {
+		return 0, nil, err
+	}
+	payload := marshalJSON(execMsg{IncidentID: inc.ID, PlanID: planID, ActionID: act.ID, Key: key, Hash: hash, Actor: a.Name, Role: a.Role, PriorState: string(prior), PrevStatus: string(prevStatus)})
+	if err := tx.Enqueue(ports.OutboxMessage{Aggregate: inc.ID, Topic: TopicExecute, Payload: payload}); err != nil {
+		return 0, nil, err
+	}
+	return 202, json.RawMessage(marshalJSON(inc)), nil
+}
+
+// runAction performs the remediation through the Remediation port (idempotent on key) and records the
+// result, history and outbox notification. Used inline (EXECUTION_MODE=inline) and by the worker.
+func (s *Service) runAction(ctx context.Context, tx ports.Tx, a Actor, inc domain.Incident, pi, ai int, act domain.Action, planID, key, hash string) (int, any, error) {
+	rctx, endRem := s.d.Instrument.Stage(ctx, "remediate")
+	rctx, cancel := context.WithTimeout(ports.ContextWithScenario(rctx, inc.Scenario), s.d.Policy.ActionTimeout)
+	before, after, aerr := s.d.Remediation.Apply(rctx, act, key, false)
+	endRem(aerr)
+	payload := map[string]any{"plan_id": planID, "action_id": act.ID, "kind": string(act.Kind), "target": act.Target, "before": before, "after": after, "idempotency_key": key}
+	status := "executed"
+	switch {
+	case aerr != nil:
+		status = "failed"
+		act.State = domain.ActionFailed
+		if cerr := s.d.Remediation.Compensate(rctx, act, key); cerr == nil && act.Reversible {
+			act.State = domain.ActionCompensated
+			s.d.Instrument.Revert("compensated")
+		}
+		payload["error"], payload["state"] = aerr.Error(), string(act.State)
+		if err := s.hist(tx, inc.ID, "action_failed", a.Name, payload); err != nil {
+			cancel()
+			return 0, nil, err
+		}
+		inc.Status, inc.Plans[pi].Status = domain.StatusEscalated, domain.PlanEscalated // no retry loop: a failed fix goes to a human
+		if err := s.hist(tx, inc.ID, domain.EvIncidentEscalated, "platform", map[string]any{"reason": "remediation failed: " + aerr.Error()}); err != nil {
+			cancel()
+			return 0, nil, err
+		}
+	default:
+		act.State = domain.ActionExecuted
+		act.Refusal = nil
+		inc.Plans[pi].Status = domain.PlanExecuted
+		inc.Status = domain.StatusVerifying
+		if act.Kind == domain.ActEscalate {
+			inc.Status = domain.StatusEscalated
+		}
+		if err := s.hist(tx, inc.ID, domain.EvActionExecuted, a.Name, payload); err != nil {
+			cancel()
+			return 0, nil, err
+		}
+	}
+	cancel()
+	inc.Plans[pi].Actions[ai] = act
+	inc.ProcessingState = "idle"
+	inc = normalize(inc)
+	if err := tx.SaveIncident(inc); err != nil {
+		return 0, nil, err
+	}
+	body := marshalJSON(inc)
+	if err := tx.RecordExecution(ports.ActionExecution{Key: key, IncidentID: inc.ID, ActionID: act.ID, RequestHash: hash, Status: status, Response: body}); err != nil {
+		return 0, nil, err
+	}
+	topic := TopicExecuted
+	if inc.Status == domain.StatusEscalated {
+		topic = TopicEscalated
+	}
+	if err := tx.Enqueue(ports.OutboxMessage{Aggregate: inc.ID, Topic: topic, Payload: marshalJSON(map[string]string{"incident_id": inc.ID, "action_id": act.ID})}); err != nil {
+		return 0, nil, err
+	}
+	return 200, json.RawMessage(body), nil
 }
 
 // ---- verification, closure, takeover, kill switch ----

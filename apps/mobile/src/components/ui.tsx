@@ -1,3 +1,5 @@
+import type { Key } from "../i18n";
+import { useI18n } from "../i18n";
 import React, { type ReactNode } from "react";
 import {
   ActivityIndicator,
@@ -209,24 +211,26 @@ export function InfoRow({ label, children }: { label: string; children: ReactNod
   );
 }
 
-const ERROR_KIND: Record<string, { tone: Tone; label: string }> = {
-  APPROVAL_MISSING: { tone: "amber", label: "Approval required" },
-  INVALID_TRANSITION: { tone: "violet", label: "Invalid transition" },
-  RECENT_HUMAN_CHANGE: { tone: "blue", label: "Recent human change" },
-  VERIFICATION_MISSING: { tone: "red", label: "Verification missing" },
-  IDEMPOTENCY_MISMATCH: { tone: "amber", label: "Idempotency mismatch" },
-  FORBIDDEN: { tone: "violet", label: "Role not allowed" },
-  DEPENDENCY_UNAVAILABLE: { tone: "red", label: "Dependency unavailable" },
-  VALIDATION_FAILED: { tone: "amber", label: "Validation failed" },
-  NOT_FOUND: { tone: "gray", label: "Not found" },
-  UNREACHABLE: { tone: "red", label: "API unreachable" }
+const ERROR_KIND: Record<string, Tone> = {
+  APPROVAL_MISSING: "amber",
+  INVALID_TRANSITION: "violet",
+  RECENT_HUMAN_CHANGE: "blue",
+  VERIFICATION_MISSING: "red",
+  IDEMPOTENCY_MISMATCH: "amber",
+  FORBIDDEN: "violet",
+  DEPENDENCY_UNAVAILABLE: "red",
+  VALIDATION_FAILED: "amber",
+  NOT_FOUND: "gray",
+  UNREACHABLE: "red"
 };
 
 export function ErrorNotice({ error }: { error: ApiError | null }) {
+  const { t } = useI18n();
   const colors = useThemeColors();
   const styles = useThemedStyles(createStyles);
   if (!error) return null;
-  const kind = ERROR_KIND[error.code] ?? { tone: "red" as Tone, label: "Request failed" };
+  const known = ERROR_KIND[error.code];
+  const kind = { tone: known ?? ("red" as Tone), label: known ? t(`err.${error.code}` as Key) : t("err.default") };
   const palette = toneStyles(colors)[kind.tone];
   const detail = remedy(error);
   return (
@@ -242,23 +246,23 @@ export function ErrorNotice({ error }: { error: ApiError | null }) {
       <Text style={styles.errorMessage}>{error.body.message}</Text>
       {detail ? (
         <Text style={styles.errorRemedy}>
-          <Text style={styles.errorRemedyLabel}>Remedy: </Text>
+          <Text style={styles.errorRemedyLabel}>{t("common.remedy")}: </Text>
           {detail}
         </Text>
       ) : null}
       {error.body.current_status ? (
-        <Text style={styles.errorMeta}>current status: {error.body.current_status}</Text>
+        <Text style={styles.errorMeta}>{t("common.currentStatus")}: {error.body.current_status}</Text>
       ) : null}
       {error.body.required_role ? (
-        <Text style={styles.errorMeta}>required role: {error.body.required_role}</Text>
+        <Text style={styles.errorMeta}>{t("common.requiredRole")}: {error.body.required_role}</Text>
       ) : null}
       {error.body.human ? (
         <Text style={styles.errorMeta}>
-          changed by {error.body.human}
-          {error.body.changed_at ? ` at ${fmtTime(error.body.changed_at)}` : ""}
+          {t("common.changedBy")} {error.body.human}
+          {error.body.changed_at ? ` ${t("common.at")} ${fmtTime(error.body.changed_at)}` : ""}
         </Text>
       ) : null}
-      {error.body.manual_review ? <Text style={styles.errorMeta}>Manual review required.</Text> : null}
+      {error.body.manual_review ? <Text style={styles.errorMeta}>{t("common.manualReview")}</Text> : null}
       {error.body.fields ? (
         <Text style={styles.errorMeta}>{JSON.stringify(error.body.fields)}</Text>
       ) : null}

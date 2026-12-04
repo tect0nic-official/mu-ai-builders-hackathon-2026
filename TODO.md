@@ -36,9 +36,23 @@ Rule: depth before breadth. One scenario through the whole chain beats eight hal
 
 ## Done
 - [x] Android APK built on merge to main + GitHub Release (#79)
+- [x] Scenario R runnable: faulty model outputs rejected, step budget stops loop (#99)
+
+- [x] Live SLO change (PUT /slo + hot reload), errata 9/10, single NEEDS_REVIEW question (#84)
+- [x] Remediation dispatched via transactional outbox + worker, exactly-once (#83)
+- [x] R11 Git revert-PR Saga + gitpr remediation adapter (#62)
+- [x] Per-service SLIs at the edge + R6 monitored-service-down demo (#85)
+- [x] Alerts fire/clear (PageBurnRate, ActionQueueStalled, ControllerReverted), collector prometheus receiver, LLM spans, platform SLO (#86)
+- [x] §19 patterns explicit + tested (#81)
+- [x] EN/বাংলা toggle in web and mobile (#100)
+- [x] Rules of evidence doc + errata map + README requirement map refresh (#88)
+- [x] Live telemetry adapters in the pipeline, per-port swap + fallback (#63)
+- [x] Chaos test: worker/collector/LLM killed mid-incident, no lost or duplicated action (#61)
+- [x] Mobile: saved localhost URLs reset to production API, prod preset in Settings (#96)
 - [x] next_id no-truncate + versioned migrations on deploy (#75)
 - [x] Bounded agent loop, typed tools, trajectory, budgets, autonomy (#51)
 - [x] Ladder tiers, budget remaining, blast radius detail, reopen/recurrence (#50)
+- [x] Web UI shows budget, ladder, candidates, trajectory, autonomy, PIR, calibration, scenarios A-R (#64)
 - [x] Measured verification + scenario M hold (#49)
 - [x] README team + all diagrams + diagram explainer (#54)
 - [x] R14 correction reuse, calibration, post-incident review (#52)
@@ -61,3 +75,4 @@ Rule: depth before breadth. One scenario through the whole chain beats eight hal
 - [x] LLM cannot override deterministic attribution (#26)
 - [x] R&D pack `rnd/`: understanding, numbers, scenarios, 13 diagrams, judge Q&A (#29)
 - [x] v1 demo verified live: scenario A end-to-end, api-1 killed mid-incident, replay applied once, data survives restart
+- [x] Observation dedup (§8), scenario O one-incident, P history-rewrite → evidence insufficient, R10 variants tested (#87)

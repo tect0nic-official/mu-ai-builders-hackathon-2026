@@ -68,6 +68,7 @@ type ExclusionResult struct {
 	Enabled              bool    `json:"enabled"`
 	Removed              int64   `json:"removed"`
 	ErrorRateWithoutRule float64 `json:"error_rate_without_rule"`
+	Explanation          string  `json:"explanation,omitempty"`
 }
 
 type UserVisible struct {
@@ -115,6 +116,9 @@ type Indicator struct {
 	BudgetRemainingFraction float64 `json:"budget_remaining_fraction"`
 	BudgetRemainingMinutes  float64 `json:"budget_remaining_minutes"`
 	NoData                  bool    `json:"no_data,omitempty"`
+	// Errata 9: user-affecting signals the exclusions remove from the edge SLI, reported separately.
+	CanaryHealth *CanaryHealth `json:"canary_health,omitempty"`
+	Shed         *ShedRate     `json:"shed,omitempty"`
 }
 
 type Evidence struct {
@@ -166,6 +170,9 @@ type Attribution struct {
 	Exonerated         []RuledOut        `json:"exonerated,omitempty"`
 	// R14: a prior operator correction applied to this proposal (confidence only; never evidence or safety).
 	AppliedCorrection *AppliedCorrection `json:"applied_correction,omitempty"`
+	// Scenario P: history rewritten / missing evidence; never a confident attribution.
+	HistoryRewritten bool          `json:"history_rewritten,omitempty"`
+	MissingEvidence  []EvidenceGap `json:"missing_evidence,omitempty"`
 }
 
 // RankedCandidate is one scored (or explicitly ruled-out) cause.
@@ -270,6 +277,7 @@ const (
 	ActionExecuted    ActionState = "executed"
 	ActionFailed      ActionState = "failed"
 	ActionCompensated ActionState = "compensated"
+	ActionQueued      ActionState = "queued" // accepted, waiting for the outbox worker to execute
 )
 
 type Refusal struct {
@@ -381,8 +389,14 @@ type Incident struct {
 	Closure         *Closure      `json:"closure,omitempty"`
 	Reopens         []Reopening   `json:"reopens,omitempty"`
 	RecurrenceOf    string        `json:"recurrence_of,omitempty"`
-	CreatedAt       time.Time     `json:"created_at"`
-	UpdatedAt       time.Time     `json:"updated_at"`
+	// Observation dedup (§8), computed on read; never persisted.
+	ObservationsTotal int       `json:"observations_total"`
+	Deduplicated      int       `json:"deduplicated"`
+	Symptoms          []Symptom `json:"symptoms"`
+	// ReviewQuestion is the one specific question a NEEDS_REVIEW incident asks the operator.
+	ReviewQuestion string    `json:"review_question,omitempty"`
+	CreatedAt      time.Time `json:"created_at"`
+	UpdatedAt      time.Time `json:"updated_at"`
 }
 
 // Closure is recorded when an incident is closed and preserved across reopens.
@@ -484,5 +498,6 @@ type SafetyPolicy struct {
 	HumanChangeHold  time.Duration
 	EmergencyPattern string
 	Controllers      []Controller
+	ObsBucket        time.Duration // observation dedup time bucket (§8)
 	ContenderWindow  time.Duration // changes this close to onset are ranked or explicitly ruled out
 }

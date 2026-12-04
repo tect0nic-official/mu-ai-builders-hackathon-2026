@@ -46,7 +46,7 @@ export interface BlastRadius { affected_services: string[]; user_visible: boolea
 export interface Action {
   id: string; kind: "retry_backoff" | "refresh" | "circuit_break" | "fall_back" | "roll_back" | "quarantine" | "escalate" | "shed_load";
   target: string; idempotent: boolean; reversible: boolean; blast_radius: "low" | "medium" | "high"; requires_approval: boolean; hold_minutes?: number;
-  state: "proposed" | "approved" | "refused" | "executed" | "failed" | "compensated"; refusal?: { guard: string; reason: string }
+  state: "proposed" | "approved" | "queued" | "refused" | "executed" | "failed" | "compensated"; refusal?: { guard: string; reason: string }
 }
 export interface Plan { id: string; incident_id: string; actions: Action[]; status: "draft" | "awaiting_approval" | "approved" | "rejected" | "executed" | "escalated"; created_by: string; hold?: boolean }
 export interface VerificationMeasure {
@@ -107,3 +107,21 @@ export interface ErrorBody {
   error: ErrorCode | string; message: string; detail?: string; current_status?: string;
   fields?: Record<string, string> | string[]; required_role?: string; human?: string; changed_at?: string; manual_review?: boolean;
 }
+
+export type SagaStepName = "safety_chain" | "open_pr" | "approval" | "merge_pr" | "sync" | "verify";
+export type SagaStepStatus = "pending" | "done" | "failed" | "held" | "compensated" | "compensation_failed";
+export interface SagaStep { step: SagaStepName; status: SagaStepStatus; detail?: string; at: string }
+export interface PullRequest {
+  id: string; branch: string; path: string; field: string; from: string; to: string; diff: string;
+  status: "open" | "merged" | "closed" | "noop"; base_sha?: string; merged_sha?: string;
+}
+export interface Saga {
+  id: string; incident_id: string; status: "awaiting_approval" | "running" | "held" | "completed" | "compensated";
+  outcome?: "completed" | "noop" | "conflict" | "regression" | "failed" | "rejected" | "aborted" | "refused";
+  autonomy: Autonomy; object_kind: string; object_name: string; field: string; attributed_value: string; revert_to: string;
+  steps: SagaStep[]; pr?: PullRequest; approval?: { approver: string; reason: string; at: string };
+  conflict?: { field: string; base: string; ours: string; theirs: string };
+  hold?: { guard: string; reason: string }; prediction?: string; regression?: string; notes?: string[];
+  incident_status?: Status; created_at: string; updated_at: string;
+}
+export interface SagaReq { op: "open" | "approve" | "reject" | "advance" | "abort"; reason?: string }

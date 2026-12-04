@@ -41,7 +41,8 @@ func ParseDuration(s string) (time.Duration, error) {
 }
 
 type SLO struct {
-	Services map[string]struct {
+	ServiceSLIs ServiceSLIs `yaml:"service_slis"`
+	Services    map[string]struct {
 		EdgePath        bool    `yaml:"edge_path"`
 		MeasuredAt      string  `yaml:"measured_at"`
 		Objective       float64 `yaml:"objective"`
@@ -93,6 +94,7 @@ type SLO struct {
 	Safety struct {
 		HumanChangeHoldMinutes int    `yaml:"human_change_hold_minutes"`
 		ContenderWindowMinutes int    `yaml:"contender_window_minutes"`
+		ObsBucketSeconds       int    `yaml:"observation_bucket_seconds"`
 		EmergencyPattern       string `yaml:"emergency_pattern"`
 		SelfHealControllers    []struct {
 			Name     string `yaml:"name"`
@@ -276,7 +278,7 @@ func (s *SLO) VerificationPolicy() domain.VerificationPolicy {
 }
 
 func (s *SLO) SafetyPolicy() domain.SafetyPolicy {
-	p := domain.SafetyPolicy{HumanChangeHold: time.Duration(s.Safety.HumanChangeHoldMinutes) * time.Minute, EmergencyPattern: s.Safety.EmergencyPattern, ContenderWindow: time.Duration(s.Safety.ContenderWindowMinutes) * time.Minute}
+	p := domain.SafetyPolicy{HumanChangeHold: time.Duration(s.Safety.HumanChangeHoldMinutes) * time.Minute, EmergencyPattern: s.Safety.EmergencyPattern, ContenderWindow: time.Duration(s.Safety.ContenderWindowMinutes) * time.Minute, ObsBucket: time.Duration(s.Safety.ObsBucketSeconds) * time.Second}
 	for _, c := range s.Safety.SelfHealControllers {
 		p.Controllers = append(p.Controllers, domain.Controller{Name: c.Name, Path: c.Path, SelfHeal: c.SelfHeal})
 	}
@@ -315,7 +317,7 @@ func (a *Agent) MaxAutonomy() domain.Autonomy {
 func (a *Agent) AgentBudgets() domain.AgentBudgets {
 	b := a.Budgets
 	return domain.AgentBudgets{MaxSteps: b.MaxAgentSteps, MaxToolCalls: b.MaxToolCalls, MaxTokens: b.MaxTokens,
-		MaxWallClock: time.Duration(b.MaxWallClockSeconds) * time.Second, MaxActionsPerHour: b.MaxActionsPerHour}
+		MaxWallClock: time.Duration(b.MaxWallClockSeconds) * time.Second, MaxActionsPerHour: b.MaxActionsPerHour, MaxIdentical: b.MaxIdenticalPlans}
 }
 
 func (a *Agent) ApprovalTimeout() time.Duration {

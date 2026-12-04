@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useState } from "react";
+import { useI18n } from "@/lib/i18n";
 import { Card } from "./ui";
 
 type PingState = "checking" | "up" | "down";
@@ -29,9 +30,8 @@ const GROUPS: { title: string; links: OpsLink[] }[] = [
     title: "Platform",
     links: [
       { label: "API via nginx (/readyz)", href: url(process.env.NEXT_PUBLIC_OPS_API_READYZ_URL, "http://__HOST__:8080/readyz"), ping: true },
-      { label: "api-1 metrics", href: url(process.env.NEXT_PUBLIC_OPS_API1_METRICS_URL, "http://__HOST__:8001/metrics"), ping: true },
-      { label: "api-2 metrics", href: url(process.env.NEXT_PUBLIC_OPS_API2_METRICS_URL, "http://__HOST__:8002/metrics"), ping: true },
-      { label: "worker metrics", href: url(process.env.NEXT_PUBLIC_OPS_WORKER_METRICS_URL, "http://__HOST__:8003/metrics"), ping: true },
+      { label: "API metrics (via nginx LB)", href: url(process.env.NEXT_PUBLIC_OPS_API_METRICS_URL, "http://__HOST__:8080/metrics"), ping: true },
+      { label: "Prometheus targets (each api pod + worker)", href: url(process.env.NEXT_PUBLIC_OPS_PROM_TARGETS_URL, "http://__HOST__:9090/targets") },
       { label: "nginx status", href: url(process.env.NEXT_PUBLIC_OPS_NGINX_STATUS_URL, "http://__HOST__:8080/nginx_status") },
     ],
   },
@@ -106,8 +106,9 @@ function OpsLinkItem({ label, href: rawHref, ping }: OpsLink) {
 
 /** Quick links to the observability stack, running services and project docs. */
 export function OpsLinks() {
+  const { t } = useI18n();
   return (
-    <Card title="Ops links">
+    <Card title={t("sec.opsLinks")}>
       <div className="grid gap-3 sm:grid-cols-3">
         {GROUPS.map((group) => (
           <div key={group.title}>

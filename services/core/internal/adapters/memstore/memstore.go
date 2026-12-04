@@ -34,6 +34,7 @@ type state struct {
 	seq         int
 	leases      map[string]lease
 	traj        []domain.TrajectoryStep
+	slo         []domain.SLOSettings
 }
 
 type lease struct {
@@ -98,6 +99,7 @@ type tx struct {
 	counters    map[string]int
 	seq         int
 	traj        []domain.TrajectoryStep
+	slo         []domain.SLOSettings
 }
 
 func (t *tx) commit() {
@@ -126,6 +128,7 @@ func (t *tx) commit() {
 		b.counters[k] = v
 	}
 	b.traj = append(b.traj, t.traj...)
+	b.slo = append(b.slo, t.slo...)
 	b.seq += t.seq
 }
 

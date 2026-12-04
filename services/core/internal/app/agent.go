@@ -128,6 +128,10 @@ func (s *Service) loop(ctx context.Context, id, loopID string) (AgentRun, error)
 		if ai, ok := s.d.Instrument.(AgentInstrument); ok {
 			ai.AgentExhausted(kind)
 		}
+		if err := s.saveStep(ctx, ls, domain.TrajectoryStep{Tool: "loop", Guard: domain.GuardBudget, Status: domain.StepRejected,
+			ResultSummary: fmt.Sprintf("%s exhausted (limit %d, used %d); agent stopped and escalated", kind, limit, used)}); err != nil {
+			return AgentRun{}, err
+		}
 		err := s.withRetry(ctx, id, func() error {
 			return s.d.Store.InTx(ctx, func(tx ports.Tx) error {
 				inc, err := tx.Incident(id)
@@ -207,6 +211,15 @@ func (s *Service) loop(ctx context.Context, id, loopID string) (AgentRun, error)
 		if ls.toks > b.MaxTokens {
 			return exhaust(domain.BudgetTokens, int64(b.MaxTokens), int64(ls.toks))
 		}
+		if n := b.MaxIdentical; n > 0 && ls.repeats(tool, args) >= n {
+			// repeat guard: the same call again is a loop, not progress. Refused without running; steps still count.
+			if err := s.saveStep(ctx, ls, domain.TrajectoryStep{Tool: tool, ArgsHash: argsHash(args), Tokens: tokens, Guard: domain.GuardRepeated, Status: domain.StepRejected,
+				ResultSummary: fmt.Sprintf("identical call repeated %d times (max %d)", ls.repeats(tool, args)+1, n)}); err != nil {
+				return AgentRun{}, err
+			}
+			s.agentStep(tool, domain.StepRejected)
+			continue
+		}
 		ls.calls++
 		step := s.runTool(lctx, inc, ls, tool, args)
 		step.Tokens = tokens
@@ -241,8 +254,14 @@ func (s *Service) saveStep(ctx context.Context, ls *loopState, st domain.Traject
 // decide asks the model (when configured) or the deterministic policy for the next tool.
 // A non-empty outcome ends the loop without a tool call.
 func (s *Service) decide(ctx context.Context, inc domain.Incident, ls *loopState) (tool string, args json.RawMessage, tokens int, note, outcome, why string) {
-	if s.d.AgentModel != nil {
-		d, err := s.d.AgentModel.Next(ctx, ports.AgentTurn{Incident: inc, Steps: ls.steps, Tools: domain.AgentTools})
+	model := s.d.AgentModel
+	if s.d.FaultAgent != nil && inc.Scenario != "" {
+		if sc, err := s.d.Scenarios.Scenario(ctx, inc.Scenario); err == nil && sc.ReasoningAdapter == "fault" {
+			model = s.d.FaultAgent
+		}
+	}
+	if model != nil {
+		d, err := model.Next(ctx, ports.AgentTurn{Incident: inc, Steps: ls.steps, Tools: domain.AgentTools})
 		if err == nil {
 			return d.Tool, d.Args, d.Tokens, "", "", ""
 		}
@@ -250,6 +269,16 @@ func (s *Service) decide(ctx context.Context, inc domain.Incident, ls *loopState
 	}
 	tool, args, outcome, why = s.fallback(inc, ls)
 	return tool, args, 0, note, outcome, why
+}
+
+func (ls *loopState) repeats(tool string, args []byte) int {
+	n, h := 0, argsHash(args)
+	for _, st := range ls.steps {
+		if st.Tool == tool && st.ArgsHash == h {
+			n++
+		}
+	}
+	return n
 }
 
 func (ls *loopState) called(tool string) bool {
@@ -562,5 +591,9 @@ func (s *Service) agentExecute(ctx context.Context, _ domain.Incident, ls *loopS
 	}
 	var out domain.Incident
 	_ = json.Unmarshal(res.Body, &out)
-	return fmt.Sprintf("action %s executed; incident %s", a.ActionID, out.Status), "", nil
+	verb := "executed"
+	if res.Status == 202 {
+		verb = "queued"
+	}
+	return fmt.Sprintf("action %s %s; incident %s", a.ActionID, verb, out.Status), "", nil
 }

@@ -7,14 +7,18 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/tect0nic-official/mu-ai-builders-hackathon-2026/services/core/internal/domain"
 	"github.com/tect0nic-official/mu-ai-builders-hackathon-2026/services/core/internal/ports"
 )
 
 // Prometheus implements ports.MetricsQuery over /api/v1/query_range (PromQL).
 type Prometheus struct{ c *client }
 
-func NewPrometheus(o Options) *Prometheus { return &Prometheus{c: newClient(o)} }
+func NewPrometheus(o Options) *Prometheus {
+	if o.Name == "" {
+		o.Name = "prometheus"
+	}
+	return &Prometheus{c: newClient(o)}
+}
 
 // Query runs a PromQL range query. Results are capped at MaxItems samples.
 func (p *Prometheus) Query(ctx context.Context, expr string, r ports.TimeRange) ([]ports.Sample, error) {
@@ -55,13 +59,6 @@ func (p *Prometheus) Query(ctx context.Context, expr string, r ports.TimeRange) 
 		}
 	}
 	return out, nil
-}
-
-// Observations: Prometheus holds aggregates, not per-request rows. Inventing rows
-// from counters would fabricate evidence, so this path reports ErrUnsupported and the
-// caller records an evidence gap (per-request rows come from the trace path or fixtures).
-func (p *Prometheus) Observations(context.Context, string, ports.TimeRange) ([]domain.Observation, error) {
-	return nil, fmt.Errorf("%w: prometheus has aggregates only", ErrUnsupported)
 }
 
 // Ready probes /-/ready.

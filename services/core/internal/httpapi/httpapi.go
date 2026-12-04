@@ -65,6 +65,7 @@ func NewRouter(o Options) http.Handler {
 	mux.Handle("GET /metrics", promhttp.HandlerFor(o.Metrics.Registry, promhttp.HandlerOpts{}))
 	mux.HandleFunc("GET /services", s.services)
 	mux.HandleFunc("GET /slo", s.slo)
+	mux.HandleFunc("PUT /slo", post(s, o.Service.SetSLO))
 	mux.HandleFunc("GET /observations", s.observations)
 	mux.HandleFunc("GET /incidents", s.listIncidents)
 	mux.HandleFunc("GET /incidents/{id}", s.getIncident)
@@ -75,6 +76,8 @@ func NewRouter(o Options) http.Handler {
 	mux.HandleFunc("POST /incidents/{id}/plans", post(s, o.Service.CreatePlan))
 	mux.HandleFunc("POST /incidents/{id}/approvals", post(s, o.Service.Approvals))
 	mux.HandleFunc("POST /incidents/{id}/actions", post(s, o.Service.Execute))
+	mux.HandleFunc("POST /incidents/{id}/remediation/git", post(s, o.Service.RemediateGit))
+	mux.HandleFunc("GET /incidents/{id}/saga", s.saga)
 	mux.HandleFunc("POST /incidents/{id}/verification", post(s, o.Service.Verify))
 	mux.HandleFunc("POST /incidents/{id}/closure", post(s, o.Service.Close))
 	mux.HandleFunc("PATCH /incidents/{id}/autonomy", post(s, o.Service.SetAutonomy))
@@ -86,8 +89,10 @@ func NewRouter(o Options) http.Handler {
 	mux.HandleFunc("GET /control", s.control)
 	mux.HandleFunc("GET /revisions", s.revisions)
 	mux.HandleFunc("GET /history/{entity_id}", s.history)
+	mux.HandleFunc("GET /incidents/{id}/rebuild", s.rebuild)
 	mux.HandleFunc("POST /scenarios/{id}/run", s.runScenario)
 	mux.HandleFunc("GET /slo/export", s.sloExport)
+	mux.HandleFunc("GET /slo/services", s.serviceSLIs)
 	return s.middleware(mux)
 }
 
@@ -343,18 +348,23 @@ func (s *server) services(w http.ResponseWriter, r *http.Request) {
 func (s *server) slo(w http.ResponseWriter, r *http.Request) {
 	slo := s.o.SLO
 	svcs := map[string]any{}
+	live := s.o.Service.ActiveSLO(r.Context())
 	for n, v := range slo.Services {
 		svcs[n] = map[string]any{"edge_path": v.EdgePath, "measured_at": v.MeasuredAt, "objective": v.Objective, "window_days": v.WindowDays, "budgeting_method": v.BudgetingMethod}
+		if v.EdgePath { // the live objective/window apply to every edge-path service
+			svcs[n].(map[string]any)["objective"], svcs[n].(map[string]any)["window_days"] = live.Objective, live.WindowDays
+		}
 	}
 	ex := []map[string]any{}
 	for _, e := range slo.Exclusions {
 		ex = append(ex, map[string]any{"id": e.ID, "enabled": e.Enabled, "match": e.Match})
 	}
-	lad := []map[string]any{}
-	for _, t := range slo.Tiers() {
-		lad = append(lad, map[string]any{"tier": t.Tier, "long": domain.FormatDuration(t.Long), "short": domain.FormatDuration(t.Short), "factor": t.Factor, "action": t.Action})
+	out := map[string]any{"services": svcs, "exclusions": ex, "burn_rate_ladder": domain.LadderView(live.Ladder),
+		"version": live.Version, "objective": live.Objective, "window_days": live.WindowDays, "updated_by": live.UpdatedBy}
+	if !live.UpdatedAt.IsZero() {
+		out["updated_at"] = live.UpdatedAt
 	}
-	writeJSON(w, 200, map[string]any{"services": svcs, "exclusions": ex, "burn_rate_ladder": lad})
+	writeJSON(w, 200, out)
 }
 
 func (s *server) observations(w http.ResponseWriter, r *http.Request) {
@@ -429,6 +439,16 @@ func (s *server) history(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, 200, l)
+}
+
+// rebuild is the read-only CQRS/event-sourcing check: state reconstructed from history vs stored state.
+func (s *server) rebuild(w http.ResponseWriter, r *http.Request) {
+	rb, err := s.o.Service.Rebuild(r.Context(), r.PathValue("id"))
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	writeJSON(w, 200, map[string]any{"incident_id": rb.EntityID, "rebuilt": rb.Rebuilt, "stored": rb.Stored, "consistent": rb.Consistent, "diff": rb.Diff, "events_replayed": rb.Events})
 }
 
 func (s *server) sloExport(w http.ResponseWriter, r *http.Request) {

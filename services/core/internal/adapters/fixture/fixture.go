@@ -66,6 +66,8 @@ type Scenario struct {
 	Logs         []LogRecord            `json:"log_lines"`
 	Spans        []SpanRecord           `json:"trace_spans"`
 	Counters     []domain.CounterSeries `json:"-"` // Part II 1-minute counters
+	// ReasoningAdapter forces the reasoning adapter for this fixture scenario only (scenario R: "fault").
+	ReasoningAdapter string `json:"-"`
 }
 
 // MetricValue returns the first metric called name whose labels contain all of want.

@@ -12,10 +12,10 @@ import (
 
 	"github.com/tect0nic-official/mu-ai-builders-hackathon-2026/services/core/internal/adapters/fixture"
 	"github.com/tect0nic-official/mu-ai-builders-hackathon-2026/services/core/internal/adapters/memstore"
+	notifylog "github.com/tect0nic-official/mu-ai-builders-hackathon-2026/services/core/internal/adapters/notify/log"
 	"github.com/tect0nic-official/mu-ai-builders-hackathon-2026/services/core/internal/adapters/postgres"
 	"github.com/tect0nic-official/mu-ai-builders-hackathon-2026/services/core/internal/adapters/reasoning"
 	"github.com/tect0nic-official/mu-ai-builders-hackathon-2026/services/core/internal/adapters/reasoning/rules"
-	"github.com/tect0nic-official/mu-ai-builders-hackathon-2026/services/core/internal/adapters/remediation/sim"
 	"github.com/tect0nic-official/mu-ai-builders-hackathon-2026/services/core/internal/adapters/telemetrylive"
 	"github.com/tect0nic-official/mu-ai-builders-hackathon-2026/services/core/internal/app"
 	"github.com/tect0nic-official/mu-ai-builders-hackathon-2026/services/core/internal/config"
@@ -32,6 +32,9 @@ type Runtime struct {
 	Metrics *telemetry.Metrics
 	// Telemetry is the query path chosen by TELEMETRY_ADAPTER (fixture|live); Health probes it plus the collector.
 	Telemetry *telemetrylive.Bundle
+	// Fallbacks lists live ports currently served from fixtures (readyz degraded while non-empty).
+	Fallbacks *telemetrylive.Fallbacks
+	scenarios ports.ScenarioSource
 	Log       *slog.Logger
 	Close     func()
 }
@@ -87,6 +90,7 @@ func Build(ctx context.Context, env config.Env, service string, log *slog.Logger
 	pol := app.Policy{Services: map[string]domain.ServiceSLO{}, Rules: rules, Tiers: slo.Tiers(), Safety: slo.SafetyPolicy(), Recovery: agent.RecoveryPolicy(),
 		LadderAssume: slo.LadderAssumption(), RecurrenceWindow: slo.RecurrenceWindow(), ApprovalTimeout: agent.ApprovalTimeout(), ConfidenceProb: agent.Learning.ConfidenceProbability, DefaultAutonomy: autonomy(agent.Autonomy.Default), MaxAutonomy: agent.MaxAutonomy(), Budgets: agent.AgentBudgets()}
 	pol.Verification = slo.VerificationPolicy()
+	pol.ExecutionMode = env.ExecutionMode
 	if agent.Reasoning.LLM.TimeoutSeconds > 0 {
 		pol.ReasoningTimout = time.Duration(agent.Reasoning.LLM.TimeoutSeconds) * time.Second
 	}
@@ -110,27 +114,40 @@ func Build(ctx context.Context, env config.Env, service string, log *slog.Logger
 	}
 	src := fixture.NewSource(env.FixturesDir)
 	m := telemetry.NewMetrics(env.InstanceID)
+	tw := newTelemetryWiring(env, src)
 	ra, err := NewReasoning(env, agent.Reasoning.Adapter, src, pol.Safety)
 	if err != nil {
 		closeFn()
 		return nil, err
 	}
-	svc, err := app.New(app.Deps{ReasoningStatus: ReasoningStatus(ra), Store: store, Scenarios: src, Reasoning: ra, Remediation: sim.New(src), Clock: clock{}, Policy: pol,
-		InstanceID: env.InstanceID, Instrument: telemetry.NewInstr(m), Log: log})
+	rem, git, sagaCfg, err := NewRemediation(env, src)
 	if err != nil {
 		closeFn()
 		return nil, err
 	}
-	return &Runtime{Env: env, Svc: svc, Store: store, SLO: slo, Metrics: m, Log: log, Close: closeFn, Telemetry: NewTelemetry(env, src)}, nil
+	var notifier ports.Notification
+	if env.NotifyAdapter != "none" {
+		notifier = NewNotifier(env, log)
+	}
+	deps := app.Deps{Notifier: notifier, ReasoningStatus: ReasoningStatus(ra), Store: store, Scenarios: tw.Scenarios, Reasoning: ra, Remediation: rem, Clock: clock{}, Policy: pol,
+		InstanceID: env.InstanceID, Instrument: telemetry.NewInstr(m), Log: log, Git: git, Saga: sagaCfg}
+	if err := WithFaultScenario(&deps, env, src, pol.Safety); err != nil {
+		log.Warn("scenario R fault adapter unavailable", "err", err)
+	}
+	svc, err := app.New(deps)
+	if err != nil {
+		closeFn()
+		return nil, err
+	}
+	tw.Fallbacks.OnFallback = func(port, reason string) { // history event telemetry_fallback {port, reason}
+		_ = svc.RecordTelemetryFallback(context.WithoutCancel(ctx), port, reason)
+	}
+	return &Runtime{Env: env, Svc: svc, Fallbacks: tw.Fallbacks, scenarios: tw.Scenarios, Store: store, SLO: slo, Metrics: m, Log: log, Close: closeFn, Telemetry: tw.Bundle}, nil
 }
 
-// NewTelemetry builds the query ports for the configured adapter. Swapping fixture and live is config only.
-func NewTelemetry(env config.Env, src *fixture.Source) *telemetrylive.Bundle {
-	if env.TelemetryAdapter == "live" {
-		return telemetrylive.NewLive(env.PrometheusURL, env.LokiURL, env.TempoURL, telemetrylive.Options{})
-	}
-	q := fixture.Queries{Src: src}
-	return &telemetrylive.Bundle{Metrics: q, Logs: q, Traces: q, Mode: "fixture", Health: func(context.Context) error { return nil }}
+// NewNotifier builds the Notification adapter chosen by NOTIFY_ADAPTER / NOTIFY_WEBHOOK_URL.
+func NewNotifier(env config.Env, log *slog.Logger) ports.Notification {
+	return notifylog.New(notifylog.Options{Log: log, WebhookURL: env.NotifyWebhookURL, MaxConcurrent: env.BulkheadMax, RetryRatio: float64(env.RetryBudgetPercent) / 100})
 }
 
 // TelemetryProbe checks the whole telemetry path: live backends (live mode) and the
@@ -161,3 +178,6 @@ func counterService(slo *config.SLO) string {
 	}
 	return best
 }
+
+// Scenarios is the scenario source as wired (fixture, or fixture with live telemetry swapped in per port).
+func (rt *Runtime) Scenarios() ports.ScenarioSource { return rt.scenarios }

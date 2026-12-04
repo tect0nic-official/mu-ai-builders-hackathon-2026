@@ -1,4 +1,5 @@
-import React, { useState } from "react";
+import { useI18n } from "../i18n";
+import React, { useEffect, useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
 import { api, paths } from "../api/client";
 import { useMutation } from "../api/hooks";
@@ -29,6 +30,7 @@ function ActionCard({
   action: Action;
   onChange: () => void;
 }) {
+  const { t, te } = useI18n();
   const styles = useThemedStyles(createStyles);
   const [reason, setReason] = useState("");
   const [edits, setEdits] = useState("");
@@ -59,27 +61,27 @@ function ActionCard({
       try {
         const parsed = JSON.parse(edits) as unknown;
         if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
-          setEditsError("Edits must be a JSON object.");
+          setEditsError(t("plan.editsObj"));
           return;
         }
         setEditsError(null);
         void approval.run({ decision, reason, edits: parsed });
       } catch {
-        setEditsError("Edits must be valid JSON.");
+        setEditsError(t("plan.editsValid"));
       }
       return;
     }
     void approval.run({ decision, reason });
   };
 
-  const terminal = action.state === "executed" || action.state === "refused";
+  const terminal = action.state === "executed" || action.state === "refused" || action.state === "queued";
   const busy = approval.pending || execution.pending;
 
   return (
     <View style={styles.actionCard}>
       <View style={styles.actionHead}>
         <Mono style={styles.actionKind}>{action.kind}</Mono>
-        <Badge tone={actionStateTone(action.state)}>{action.state}</Badge>
+        <Badge tone={actionStateTone(action.state)}>{te("act", action.state)}</Badge>
       </View>
       <Text style={styles.target}>{action.target}</Text>
 
@@ -95,26 +97,26 @@ function ActionCard({
       {action.refusal ? (
         <View style={styles.refusal}>
           <Text style={styles.refusalText}>
-            Refused by <Text style={styles.refusalGuard}>{action.refusal.guard}</Text>: {action.refusal.reason}
+            {t("tpl.guardBlocked", { guard: action.refusal.guard, reason: action.refusal.reason })}
           </Text>
         </View>
       ) : null}
 
       {execution.replayed ? (
         <View style={styles.replayed}>
-          <Badge tone="violet">replayed</Badge>
-          <Text style={styles.replayedText}>Server replayed the original idempotent result.</Text>
+          <Badge tone="violet">{t("plan.replayed")}</Badge>
+          <Text style={styles.replayedText}>{t("plan.replayNote")}</Text>
         </View>
       ) : null}
 
       <Field
-        label="Reason"
+        label={t("plan.reason")}
         value={reason}
         onChangeText={setReason}
-        placeholder="Approval / rejection reason"
+        placeholder={t("plan.reasonHint")}
       />
       <Field
-        label="Edits JSON (for edit)"
+        label={t("plan.editsJson")}
         value={edits}
         onChangeText={setEdits}
         placeholder='{"target":"..."}'
@@ -124,16 +126,16 @@ function ActionCard({
       {editsError ? <Text style={styles.localError}>{editsError}</Text> : null}
 
       <View style={styles.buttons}>
-        <Button label="Approve" variant="success" compact onPress={() => decide("approve")} disabled={!reason || terminal} pending={busy} />
-        <Button label="Reject" variant="danger" compact onPress={() => decide("reject")} disabled={!reason || terminal} pending={busy} />
-        <Button label="Edit" variant="subtle" compact onPress={() => decide("edit")} disabled={!reason || !edits || terminal} pending={busy} />
-        <Button label="Escalate" variant="warning" compact onPress={() => decide("escalate")} disabled={!reason || terminal} pending={busy} />
+        <Button label={t("btn.approve")} variant="success" compact onPress={() => decide("approve")} disabled={!reason || terminal} pending={busy} />
+        <Button label={t("btn.reject")} variant="danger" compact onPress={() => decide("reject")} disabled={!reason || terminal} pending={busy} />
+        <Button label={t("btn.edit")} variant="subtle" compact onPress={() => decide("edit")} disabled={!reason || !edits || terminal} pending={busy} />
+        <Button label={t("btn.escalate")} variant="warning" compact onPress={() => decide("escalate")} disabled={!reason || terminal} pending={busy} />
         <Button
-          label="Execute"
+          label={t("btn.execute")}
           variant="primary"
           compact
           onPress={() => void execution.run(null)}
-          disabled={action.state === "executed" || action.state === "refused"}
+          disabled={action.state === "executed" || action.state === "refused" || action.state === "queued"}
           pending={busy}
         />
       </View>
@@ -145,19 +147,27 @@ function ActionCard({
 }
 
 export function PlansPanel({ id, plans, onChange }: { id: string; plans: Plan[]; onChange: () => void }) {
+  const { t } = useI18n();
   const styles = useThemedStyles(createStyles);
   const build = useMutation<null, Replayable<Incident>>(
     (_arg, key) => api.post<Incident>(paths.plans(id), {}, key),
     () => onChange()
   );
+  // POST /actions answers 202 (queued for the outbox worker): poll fast until no action is queued.
+  const queued = plans.some((p) => p.actions.some((a) => a.state === "queued"));
+  useEffect(() => {
+    if (!queued) return;
+    const timer = setInterval(onChange, 1000);
+    return () => clearInterval(timer);
+  }, [queued, onChange]);
 
   return (
     <Card
-      title="Plans & actions"
-      right={<Button label="Build plan" compact variant="primary" onPress={() => void build.run(null)} pending={build.pending} />}
+      title={t("plan.title")}
+      right={<Button label={t("btn.buildPlan")} compact variant="primary" onPress={() => void build.run(null)} pending={build.pending} />}
     >
       <ErrorNotice error={build.error} />
-      {plans.length === 0 ? <EmptyState text="No plan yet. Build one from the recovery ladder." /> : null}
+      {plans.length === 0 ? <EmptyState text={t("plan.none")} /> : null}
       {plans.map((plan) => (
         <View key={plan.id} style={styles.plan}>
           <View style={styles.planHead}>
@@ -169,7 +179,7 @@ export function PlansPanel({ id, plans, onChange }: { id: string; plans: Plan[];
             </View>
             <Badge tone={planTone(plan.status)}>{plan.status}</Badge>
           </View>
-          {plan.actions.length === 0 ? <EmptyState text="Plan has no actions." /> : null}
+          {plan.actions.length === 0 ? <EmptyState text={t("plan.noActions")} /> : null}
           {plan.actions.map((action) => (
             <ActionCard key={action.id} id={id} plan={plan} action={action} onChange={onChange} />
           ))}

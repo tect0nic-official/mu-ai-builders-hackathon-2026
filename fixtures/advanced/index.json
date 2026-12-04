@@ -162,6 +162,24 @@
           "k8s_audit"
         ]
       }
+    },
+    {
+      "id": "R",
+      "title": "Faulty model outputs",
+      "file": "scenario-R.json",
+      "counts": {
+        "counter_series": 20,
+        "points_per_series": 4320,
+        "otlp_spans": 44,
+        "otlp_logs": 4,
+        "change_events": 5,
+        "change_sources": [
+          "feature_flag",
+          "git",
+          "gitops",
+          "k8s_audit"
+        ]
+      }
     }
   ],
   "variants": [

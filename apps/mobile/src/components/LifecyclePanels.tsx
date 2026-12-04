@@ -1,3 +1,4 @@
+import { useI18n } from "../i18n";
 import React, { useState } from "react";
 import { Alert, StyleSheet, Switch, Text, View } from "react-native";
 import { api, paths } from "../api/client";
@@ -8,30 +9,31 @@ import { fmtTime, num, pct, shortJson } from "../utils/format";
 import { Badge, Button, Card, EmptyState, ErrorNotice, Field, InfoRow, Mono } from "./ui";
 
 export function BlastCard({ blast }: { blast: BlastRadius | null }) {
+  const { t } = useI18n();
   const styles = useThemedStyles(createStyles);
   return (
     <Card
-      title="Blast radius"
+      title={t("sec.blast")}
       right={blast ? <Badge tone={blast.user_visible ? "red" : "green"}>{blast.user_visible ? "user-visible" : "internal only"}</Badge> : undefined}
     >
       {!blast ? (
-        <EmptyState text="Not computed yet." />
+        <EmptyState text={t("empty.blastYet")} />
       ) : (
         <View style={styles.rows}>
-          <InfoRow label="Services">
+          <InfoRow label={t("blast.services")}>
             <Text style={styles.value}>{blast.affected_services.length > 0 ? blast.affected_services.join(", ") : "n/a"}</Text>
           </InfoRow>
-          <InfoRow label="Internal err">
+          <InfoRow label={t("blast.internalShort")}>
             <Text style={styles.value}>{pct(blast.internal_error_rate)}</Text>
           </InfoRow>
-          <InfoRow label="User-visible">
+          <InfoRow label={t("blast.userShort")}>
             <Text style={styles.value}>{pct(blast.user_visible_error_rate)}</Text>
           </InfoRow>
-          <InfoRow label="Retry ampl.">
+          <InfoRow label={t("blast.retryShort")}>
             <Text style={styles.value}>{num(blast.retry_amplification)}x</Text>
           </InfoRow>
           {blast.affected_pods ? (
-            <InfoRow label="Pods">
+            <InfoRow label={t("blast.pods")}>
               <Text style={styles.value}>{blast.affected_pods.join(", ")}</Text>
             </InfoRow>
           ) : null}
@@ -44,6 +46,7 @@ export function BlastCard({ blast }: { blast: BlastRadius | null }) {
 type VerifyArg = { cause_removed: boolean; symptom_resolved: boolean; notes: string };
 
 export function VerificationCard({ id, incident, onChange }: { id: string; incident: Incident; onChange: () => void }) {
+  const { t } = useI18n();
   const colors = useThemeColors();
   const styles = useThemedStyles(createStyles);
   const [causeRemoved, setCauseRemoved] = useState(false);
@@ -66,20 +69,20 @@ export function VerificationCard({ id, incident, onChange }: { id: string; incid
 
   const confirmTakeover = () => {
     Alert.alert(
-      "Take over incident?",
-      "Autonomy drops to L0 for this incident. Automation stops acting and a human owns the next steps.",
+      t("take.title"),
+      t("take.body"),
       [
-        { text: "Cancel", style: "cancel" },
-        { text: "Take over", style: "destructive", onPress: () => void takeover.run(null) }
+        { text: t("btn.cancel"), style: "cancel" },
+        { text: t("btn.takeOver"), style: "destructive", onPress: () => void takeover.run(null) }
       ]
     );
   };
 
   return (
-    <Card title="Verify · close · takeover">
+    <Card title={t("sec.verifyClose")}>
       {incident.verification ? (
         <View style={styles.verificationRecord}>
-          <Text style={styles.recordLabel}>Recorded verification</Text>
+          <Text style={styles.recordLabel}>{t("ver.recordedLabel")}</Text>
           <View style={styles.recordBadges}>
             <Badge tone={incident.verification.cause_removed ? "green" : "red"}>
               cause {incident.verification.cause_removed ? "removed" : "present"}
@@ -94,8 +97,8 @@ export function VerificationCard({ id, incident, onChange }: { id: string; incid
 
       <View style={styles.switchRow}>
         <View style={styles.switchText}>
-          <Text style={styles.switchLabel}>Cause removed</Text>
-          <Text style={styles.switchHint}>The bad change is reverted or fixed.</Text>
+          <Text style={styles.switchLabel}>{t("ver.causeRemovedShort")}</Text>
+          <Text style={styles.switchHint}>{t("ver.causeHint")}</Text>
         </View>
         <Switch
           value={causeRemoved}
@@ -106,8 +109,8 @@ export function VerificationCard({ id, incident, onChange }: { id: string; incid
       </View>
       <View style={styles.switchRow}>
         <View style={styles.switchText}>
-          <Text style={styles.switchLabel}>Symptom resolved</Text>
-          <Text style={styles.switchHint}>User-visible error rate is back within SLO.</Text>
+          <Text style={styles.switchLabel}>{t("ver.symptomShort")}</Text>
+          <Text style={styles.switchHint}>{t("ver.symptomHint")}</Text>
         </View>
         <Switch
           value={symptomResolved}
@@ -116,9 +119,9 @@ export function VerificationCard({ id, incident, onChange }: { id: string; incid
           thumbColor={colors.textPrimary}
         />
       </View>
-      <Field label="Verification notes" value={notes} onChangeText={setNotes} placeholder="What did you check?" />
+      <Field label={t("ver.notesLabel")} value={notes} onChangeText={setNotes} placeholder={t("ver.notesHint")} />
       <Button
-        label="Record verification"
+        label={t("btn.recordVerification")}
         variant="success"
         onPress={() => void verify.run({ cause_removed: causeRemoved, symptom_resolved: symptomResolved, notes })}
         pending={verify.pending}
@@ -127,16 +130,16 @@ export function VerificationCard({ id, incident, onChange }: { id: string; incid
       <Text style={styles.note}>Cause and symptom are separate checks. Both are required before closure succeeds.</Text>
 
       <View style={styles.divider} />
-      <Field label="Closure summary" value={summary} onChangeText={setSummary} placeholder="What happened and what fixed it?" multiline />
+      <Field label={t("ver.summaryLabel")} value={summary} onChangeText={setSummary} placeholder={t("ver.summaryHint")} multiline />
       <View style={styles.buttons}>
         <Button
-          label="Close incident"
+          label={t("btn.closeIncident")}
           variant="primary"
           onPress={() => void close.run({ summary })}
           disabled={!summary}
           pending={close.pending}
         />
-        <Button label="Human takeover (L0)" variant="danger" onPress={confirmTakeover} pending={takeover.pending} />
+        <Button label={t("btn.takeover")} variant="danger" onPress={confirmTakeover} pending={takeover.pending} />
       </View>
       <ErrorNotice error={close.error} />
       <ErrorNotice error={takeover.error} />
@@ -145,10 +148,11 @@ export function VerificationCard({ id, incident, onChange }: { id: string; incid
 }
 
 export function HistoryTimeline({ events }: { events: HistoryEvent[] }) {
+  const { t } = useI18n();
   const styles = useThemedStyles(createStyles);
   return (
-    <Card title="History">
-      {events.length === 0 ? <EmptyState text="No history events." /> : null}
+    <Card title={t("sec.history")}>
+      {events.length === 0 ? <EmptyState text={t("empty.history")} /> : null}
       <View style={styles.timeline}>
         {events.map((event) => {
           const payload = shortJson(event.payload);
@@ -183,6 +187,7 @@ const ALERT_TONE: Record<string, Tone> = {
 };
 
 export function SLOEvalPanel({ evaluation }: { evaluation: SLOEval }) {
+  const { t } = useI18n();
   const styles = useThemedStyles(createStyles);
   const gaps = evaluation.gaps.slice(0, 5);
   const resets = evaluation.resets.slice(0, 5);
@@ -190,17 +195,17 @@ export function SLOEvalPanel({ evaluation }: { evaluation: SLOEval }) {
 
   return (
     <Card
-      title="SLO evaluation · 72h"
-      right={<Badge tone="violet">{evaluation.points} points</Badge>}
+      title={t("slo.title")}
+      right={<Badge tone="violet">{evaluation.points} {t("slo.points")}</Badge>}
     >
       <View style={styles.rows}>
-        <InfoRow label="Method">
+        <InfoRow label={t("slo.method")}>
           <Text style={styles.value}>{evaluation.budgeting_method}</Text>
         </InfoRow>
-        <InfoRow label="Objective">
+        <InfoRow label={t("ind.objective")}>
           <Text style={styles.value}>{pct(evaluation.objective, 3)}</Text>
         </InfoRow>
-        <InfoRow label="Window">
+        <InfoRow label={t("ind.window")}>
           <Text style={styles.value}>
             {fmtTime(evaluation.start)} — {fmtTime(evaluation.end)}
           </Text>
@@ -209,7 +214,7 @@ export function SLOEvalPanel({ evaluation }: { evaluation: SLOEval }) {
 
       <Text style={styles.subhead}>Alerts</Text>
       {evaluation.alerts.length === 0 ? (
-        <EmptyState text="No SLO alerts." />
+        <EmptyState text={t("slo.none")} />
       ) : (
         evaluation.alerts.map((alert, index) => (
           <View key={`${alert.kind}-${alert.sli}-${index}`} style={styles.alertRow}>
@@ -219,7 +224,7 @@ export function SLOEvalPanel({ evaluation }: { evaluation: SLOEval }) {
               {alert.tier ? <Badge tone="gray">T{alert.tier}</Badge> : null}
             </View>
             <Text style={styles.alertMessage}>{alert.message}</Text>
-            <Text style={styles.alertAction}>action: {alert.action}</Text>
+            <Text style={styles.alertAction}>{t("slo.action")}: {alert.action}</Text>
           </View>
         ))
       )}

@@ -33,7 +33,8 @@ type Span struct {
 type Change struct {
 	ID, Source, Repository, Path, ObjectKind, ObjectName, Field string
 	PreviousValue, CurrentValue, Author, Message                string
-	At                                                          time.Time
+	At                                                          time.Time // commit time
+	MergedAt, SyncedAt                                          time.Time // errata 10: recorded separately; zero when not recorded
 	IsEmergency, IsHuman                                        bool
 }
 
@@ -180,6 +181,15 @@ type Tx interface {
 	LockGlobal(name string) error
 }
 
+// GuardRejection is one model output refused by a named guardrail.
+type GuardRejection struct{ Fault, Guard, Layer, Reason string }
+
+// GuardedReasoning is a Reasoning that also reports every guardrail rejection it hit.
+type GuardedReasoning interface {
+	Reasoning
+	AttributeGuarded(ctx context.Context, req AttributionRequest) (domain.Attribution, []GuardRejection, error)
+}
+
 // AgentTurn is what the reasoning model sees when asked for the next tool.
 type AgentTurn struct {
 	Incident domain.Incident
@@ -223,6 +233,10 @@ type Scenario struct {
 	Counters   []domain.CounterSeries
 	Step       time.Duration
 	TraceSpans int
+	// ReasoningAdapter, when "fault", forces the fault adapter for incidents of this fixture scenario only.
+	ReasoningAdapter string
+	// Alerts are raw error observations (error spans/logs) for the dedup layer.
+	Alerts []domain.ObsEvent
 }
 
 type ServiceInfo struct {

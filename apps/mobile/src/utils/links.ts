@@ -23,7 +23,7 @@ export function deriveHosts(baseUrl: string): DerivedHosts {
   const api = normalizeBaseUrl(baseUrl);
   const match = /^(https?):\/\/([^/]+)/i.exec(api);
   const protocol = match?.[1]?.toLowerCase() ?? "http";
-  const authority = match?.[2] ?? "localhost:8080";
+  const authority = match?.[2] ?? "160.25.5.64:8080";
   const host = authority.replace(/:\d+$/, "");
   return { protocol, host, api };
 }

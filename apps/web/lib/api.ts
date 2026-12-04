@@ -1,4 +1,4 @@
-import type { Control, ErrorBody, HistoryEvent, Incident, Readyz, Replayable, Role } from "./types";
+import type { SloPut, SloState, AgentRun, Calibration, Control, PostIncidentReview, TrajectoryStep, ErrorBody, HistoryEvent, Incident, Readyz, Replayable, Role, ServiceSLIs } from "./types";
 
 export const BASE_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8080";
 export const ROLES: Role[] = ["viewer", "operator", "approver", "admin"];
@@ -6,14 +6,14 @@ const ROLE_KEY = "mu.role";
 const ACTOR_KEY = "mu.actor";
 
 export function getRole(): Role {
-  if (typeof window === "undefined") return "viewer";
+  if (typeof window === "undefined") return "approver";
   const r = window.localStorage.getItem(ROLE_KEY) as Role | null;
-  return r && ROLES.includes(r) ? r : "viewer";
+  return r && ROLES.includes(r) ? r : "approver";
 }
 export function setRole(r: Role) { window.localStorage.setItem(ROLE_KEY, r); }
 export function getActor(): string {
-  if (typeof window === "undefined") return "oncall";
-  return window.localStorage.getItem(ACTOR_KEY) ?? "oncall";
+  if (typeof window === "undefined") return "Rahim";
+  return window.localStorage.getItem(ACTOR_KEY) ?? "Rahim";
 }
 export function setActor(a: string) { window.localStorage.setItem(ACTOR_KEY, a); }
 
@@ -30,7 +30,8 @@ const REMEDY: Record<string, string> = {
   RECENT_HUMAN_CHANGE: "A human changed this recently; the automation refused to overwrite it. Review their change, then decide manually.",
   VERIFICATION_MISSING: "Record verification (cause removed AND symptom resolved) before closing.",
   IDEMPOTENCY_MISMATCH: "Same idempotency key was used with a different body. Reload and retry.",
-  FORBIDDEN: "Your role cannot do this. Switch role.",
+  FORBIDDEN: "Your role cannot do this. Switch role in the header (needs operator/approver as required).",
+  VALIDATION_FAILED: "A field is missing or invalid. Fix the listed fields and resubmit.",
   DEPENDENCY_UNAVAILABLE: "A dependency is down; manual review required.",
 };
 export function remedy(e: ApiError): string {
@@ -61,9 +62,16 @@ const enc = encodeURIComponent;
 export const api = {
   readyz: () => request<Readyz>("GET", "/readyz"),
   control: () => request<Control>("GET", "/control"),
+  serviceSLIs: (scenario: string) => request<ServiceSLIs>("GET", `/slo/services?scenario=${enc(scenario)}`),
   incidents: () => request<Incident[]>("GET", "/incidents"),
   incident: (id: string) => request<Incident>("GET", `/incidents/${enc(id)}`),
   history: (id: string) => request<HistoryEvent[]>("GET", `/history/${enc(id)}`),
+  trajectory: (id: string) => request<TrajectoryStep[]>("GET", `/incidents/${enc(id)}/trajectory`),
+  review: (id: string) => request<PostIncidentReview>("GET", `/incidents/${enc(id)}/review`),
+  slo: () => request<SloState>("GET", "/slo"),
+  putSlo: (body: SloPut, key: string) => request<Record<string, unknown>>("PUT", "/slo", body, key),
+  calibration: () => request<Calibration>("GET", "/calibration"),
+  runAgent: (id: string, key: string) => request<AgentRun>("POST", `/incidents/${enc(id)}/agent/run`, {}, key),
   post: <T = Incident>(path: string, body: unknown, key: string) => request<Replayable<T>>("POST", path, body, key),
   patch: <T = Incident>(path: string, body: unknown, key: string) => request<Replayable<T>>("PATCH", path, body, key),
 };
@@ -75,6 +83,8 @@ export const paths = {
   verification: (id: string) => `/incidents/${enc(id)}/verification`,
   closure: (id: string) => `/incidents/${enc(id)}/closure`,
   takeover: (id: string) => `/incidents/${enc(id)}/takeover`,
+  reopen: (id: string) => `/incidents/${enc(id)}/reopen`,
+  autonomy: (id: string) => `/incidents/${enc(id)}/autonomy`,
   killSwitch: "/control/kill-switch",
   scenario: (s: string) => `/scenarios/${enc(s)}/run`,
 };

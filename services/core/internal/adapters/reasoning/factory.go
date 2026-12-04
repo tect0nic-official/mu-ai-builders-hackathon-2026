@@ -69,6 +69,11 @@ func ConfigFromEnv(base Config) Config {
 			l.Timeout = time.Duration(n) * time.Second
 		}
 	}
+	if v := os.Getenv("LLM_MAX_CONCURRENCY"); v != "" {
+		if n, err := strconv.Atoi(v); err == nil && n > 0 {
+			l.MaxConcurrent = n
+		}
+	}
 	return base
 }
 

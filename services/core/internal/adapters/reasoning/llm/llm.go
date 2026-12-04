@@ -8,6 +8,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/tect0nic-official/mu-ai-builders-hackathon-2026/services/core/internal/adapters/resilience"
 	"io"
 	"net/http"
 	"strconv"
@@ -59,6 +60,10 @@ type Config struct {
 	BreakerOpenFor   time.Duration // default 30s
 	KeyCooldown      time.Duration // default 60s when no Retry-After
 	Client           *http.Client
+	// MaxConcurrent bounds in-flight LLM calls (bulkhead, default 4; fail fast when full).
+	MaxConcurrent int
+	// RetryRatio caps extra key attempts as a fraction of calls (retry budget, default 0.1).
+	RetryRatio float64
 	// Record, when set, receives each guard-accepted raw model output (used by cmd/record-llm).
 	Record func(req ports.AttributionRequest, res domain.AttributionResult, raw string)
 	Now    func() time.Time
@@ -81,6 +86,8 @@ type Adapter struct {
 	cfg     Config
 	tracker *guard.Tracker
 	provs   []*provState
+	bh      *resilience.Bulkhead
+	retry   *resilience.RetryBudget
 
 	mu       sync.Mutex
 	degraded bool
@@ -115,7 +122,13 @@ func New(r *rules.Adapter, cfg Config) *Adapter {
 	if cfg.Now == nil {
 		cfg.Now = time.Now
 	}
-	a := &Adapter{rules: r, cfg: cfg, tracker: guard.NewTracker(), cache: map[string]domain.Attribution{}}
+	if cfg.MaxConcurrent <= 0 {
+		cfg.MaxConcurrent = 4
+	}
+	if cfg.RetryRatio <= 0 {
+		cfg.RetryRatio = 0.1
+	}
+	a := &Adapter{bh: resilience.NewBulkhead("llm", cfg.MaxConcurrent), retry: resilience.NewRetryBudget("llm", cfg.RetryRatio, 1), rules: r, cfg: cfg, tracker: guard.NewTracker(), cache: map[string]domain.Attribution{}}
 	for _, p := range cfg.Providers {
 		if p.ok() {
 			a.provs = append(a.provs, &provState{p: p, br: &breaker{threshold: cfg.BreakerThreshold, openFor: cfg.BreakerOpenFor, now: cfg.Now}, keys: make([]keyState, len(p.keys()))})
@@ -422,6 +435,7 @@ type keyFault struct {
 	msg        string
 	retryAfter time.Duration
 	disable    bool
+	local      bool // rejected by our own bulkhead: the key is not at fault
 }
 
 func (e *keyFault) Error() string { return e.msg }
@@ -430,6 +444,7 @@ func (e *keyFault) Error() string { return e.msg }
 func (a *Adapter) tryKeys(ctx context.Context, ps *provState, req chatReq) (string, bool, []string) {
 	keys := ps.p.keys()
 	var why []string
+	attempts, rotate := 0, false // rotate: the last fault was 401/403/429, so moving to the next key is rotation, not a retry
 	for n := 0; n < len(keys); n++ {
 		a.mu.Lock()
 		i := (ps.cur + n) % len(keys)
@@ -442,9 +457,19 @@ func (a *Adapter) tryKeys(ctx context.Context, ps *provState, req chatReq) (stri
 		if ctx.Err() != nil {
 			break
 		}
+		if attempts > 0 && !rotate && !a.retry.AllowRetry() { // a further key is a retry: it must fit the budget
+			why = append(why, ps.p.Name+": retry budget exhausted")
+			break
+		}
+		if attempts == 0 {
+			a.retry.OnRequest()
+		}
+		attempts++
 		cctx, span := otel.Tracer("cha-bagan/llm").Start(ctx, "llm.call", trace.WithAttributes(
 			attribute.String("llm.provider", ps.p.Name), attribute.Int("llm.key_index", i+1), attribute.String("llm.model", req.Model)))
+		t0 := time.Now()
 		content, err := a.once(cctx, ps.p, keys[i], req)
+		span.SetAttributes(attribute.Int64("llm.latency_ms", time.Since(t0).Milliseconds()), attribute.Int("llm.tokens_est", len(content)/4), attribute.Bool("llm.fallback", attempts > 1))
 		if err != nil {
 			span.SetStatus(codes.Error, "llm call failed")
 		}
@@ -457,7 +482,12 @@ func (a *Adapter) tryKeys(ctx context.Context, ps *provState, req chatReq) (stri
 			return content, true, why
 		}
 		kf := err.(*keyFault)
+		rotate = kf.disable || kf.msg == "http 429"
 		switch {
+		case kf.local:
+			a.mu.Unlock()
+			why = append(why, ps.p.Name+": "+kf.msg)
+			return "", false, why
 		case kf.disable:
 			k.disabled = true
 		case kf.retryAfter > 0:
@@ -475,6 +505,11 @@ func (a *Adapter) tryKeys(ctx context.Context, ps *provState, req chatReq) (stri
 }
 
 func (a *Adapter) once(ctx context.Context, p Provider, key string, req chatReq) (string, error) {
+	rel, berr := a.bh.Acquire()
+	if berr != nil {
+		return "", &keyFault{msg: berr.Error(), local: true}
+	}
+	defer rel()
 	body, _ := json.Marshal(req)
 	ctx, cancel := context.WithTimeout(ctx, a.cfg.Timeout)
 	defer cancel()

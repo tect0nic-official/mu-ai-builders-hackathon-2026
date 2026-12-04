@@ -39,6 +39,7 @@ type Metrics struct {
 	TelemetryUp prometheus.Gauge
 	AgentSteps  *prometheus.CounterVec
 	AgentBudget *prometheus.CounterVec
+	Events      *prometheus.CounterVec
 }
 
 func NewMetrics(instance string) *Metrics {
@@ -57,7 +58,8 @@ func NewMetrics(instance string) *Metrics {
 	m.TelemetryUp = prometheus.NewGauge(prometheus.GaugeOpts{Name: "cha_telemetry_up", Help: "1 when the telemetry path (collector/backends) is reachable."})
 	m.AgentSteps = prometheus.NewCounterVec(prometheus.CounterOpts{Name: "cha_agent_steps_total", Help: "Agent loop steps by typed tool and outcome."}, []string{"tool", "outcome"})
 	m.AgentBudget = prometheus.NewCounterVec(prometheus.CounterOpts{Name: "cha_agent_budget_exhausted_total", Help: "Agent loops stopped by an exhausted budget."}, []string{"kind"})
-	m.Registry.MustRegister(m.AgentSteps, m.AgentBudget)
+	m.Events = prometheus.NewCounterVec(prometheus.CounterOpts{Name: "cha_domain_events_total", Help: "Domain events published on the in-process bus."}, []string{"event"})
+	m.Registry.MustRegister(m.AgentSteps, m.AgentBudget, m.Events, resilienceCollector{})
 	m.TelemetryUp.Set(1)
 	m.Registry.MustRegister(m.Reverts, m.QueueAge, m.QueueDepth, m.TelemetryUp, collectors.NewGoCollector(), collectors.NewProcessCollector(collectors.ProcessCollectorOpts{}),
 		m.HTTPTotal, m.HTTPLatency, m.StageDur, m.Heartbeat, m.BurnRate, m.Breaker, m.DegradedG, m.Calib)
@@ -91,6 +93,9 @@ func (i *Instr) Burn(incident, service string, v float64) {
 
 func (i *Instr) AgentStep(tool, outcome string) { i.M.AgentSteps.WithLabelValues(tool, outcome).Inc() }
 func (i *Instr) AgentExhausted(kind string)     { i.M.AgentBudget.WithLabelValues(kind).Inc() }
+
+// DomainEvent counts a bus event (metrics subscriber, app.EventCounter).
+func (i *Instr) DomainEvent(name string) { i.M.Events.WithLabelValues(name).Inc() }
 
 func (i *Instr) Revert(reason string) { i.M.Reverts.WithLabelValues(reason).Inc() }
 
