@@ -149,7 +149,7 @@ func TestNeedsReviewAsksOneQuestion(t *testing.T) {
 		t.Skipf("scenario H not NEEDS_REVIEW with this adapter: %v", inc.M["status"])
 	}
 	q, _ := inc.M["review_question"].(string)
-	if q == "" || strings.Count(q, "?") != 1 || !strings.Contains(q, "intentional") {
+	if q == "" || strings.Count(q, "?") != 1 || strings.Contains(q, "CFG-022") {
 		t.Fatalf("question %q", q)
 	}
 }

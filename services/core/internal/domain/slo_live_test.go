@@ -54,11 +54,11 @@ func TestSideSignalsSeparate(t *testing.T) {
 }
 
 func TestReviewQuestionIsOneQuestion(t *testing.T) {
-	q := ReviewQuestionFor([]AttrChange{{ID: "CFG-014", Field: "trafficPolicy.connectionPool.tcp.maxConnections", Previous: "200", Current: "20", At: time.Now()}, {ID: "CFG-009", At: time.Now().Add(-time.Hour)}})
+	q := ReviewQuestionFor([]AttrChange{{ID: "CFG-014", Field: "trafficPolicy.connectionPool.tcp.maxConnections", Previous: "200", Current: "20", At: time.Now()}, {ID: "CFG-009", At: time.Now().Add(-time.Hour)}}, nil, nil)
 	if q != "Was CFG-014's maxConnections 200 -> 20 intentional?" || strings.Count(q, "?") != 1 {
 		t.Fatal(q)
 	}
-	if q := ReviewQuestionFor(nil); strings.Count(q, "?") != 1 {
+	if q := ReviewQuestionFor(nil, nil, nil); strings.Count(q, "?") != 1 {
 		t.Fatal(q)
 	}
 }
