@@ -35,6 +35,7 @@ Rule: depth before breadth. One scenario through the whole chain beats eight hal
 - Fixtures + OTel + LLM/agent + README → @owner-4
 
 ## Done
+- [x] Edge rate limit on /scenarios/*/run; alert fire/clear log in docs/ALERTS.md (#143)
 - [x] Review question skips ruled-out changes (#141)
 - [x] Scenario/e2e/lifecycle tests run on both Postgres and in-memory stores in CI (#139)
 - [x] Part II slo_eval persisted; N/R/H outcomes per acceptance (#136)
