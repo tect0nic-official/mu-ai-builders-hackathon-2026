@@ -9,17 +9,35 @@ import { Badge, Btn, Card, ErrorBox, fmt, inputCls } from "./ui";
 
 const LABEL_TONE: Record<EvidenceLabel, "green" | "amber" | "blue" | "gray"> = { implemented: "green", measured: "blue", simulated: "amber", proposed: "gray" };
 
+const SOURCES = ["git", "gitops", "k8s_audit", "feature_flag"] as const;
+const CONFS = ["high", "medium", "low"] as const;
+type CorrKey = "object_kind" | "object_name" | "field" | "previous_value" | "current_value" | "change_event" | "change_source" | "author" | "narrative";
+const TEXT_FIELDS = [
+  { k: "object_kind", label: "attr.object_kind" }, { k: "object_name", label: "attr.object_name" }, { k: "field", label: "attr.field" },
+  { k: "previous_value", label: "attr.previous_value" }, { k: "current_value", label: "attr.current_value" },
+  { k: "change_event", label: "attr.change_event" }, { k: "author", label: "attr.author" },
+] as const;
+const LBL = "block text-xs text-slate-600 dark:text-slate-400";
+
 export function AttributionCard({ id, a, onChange }: { id: string; a: Attribution | null; onChange: () => void }) {
   const { t, te } = useI18n();
   const [reason, setReason] = useState("");
-  const [corr, setCorr] = useState("");
-  const [corrErr, setCorrErr] = useState<string | null>(null);
+  const [edit, setEdit] = useState<Partial<Record<CorrKey, string>>>({});
+  const [conf, setConf] = useState<string | null>(null);
   const m = useMutation((arg: { decision: string; correction?: unknown }, key) => api.post<Incident>(paths.attribution(id), { ...arg, reason }, key), onChange);
   if (!a) return <Card title={t("sec.attribution")}><p className="text-sm text-slate-600 dark:text-slate-400">{t("empty.attribution")}</p></Card>;
+  const val = (k: CorrKey): string => edit[k] ?? (a[k] == null ? "" : String(a[k]));
+  const confVal = conf ?? ((CONFS as readonly string[]).includes(a.confidence) ? a.confidence : "high");
+  const noCause = a.confidence === "insufficient_evidence";
+  const nameOk = val("object_name").trim() !== "";
   const send = (decision: string) => {
-    if (decision === "correct") {
-      try { const c = JSON.parse(corr) as unknown; setCorrErr(null); void m.run({ decision, correction: c }); } catch { setCorrErr(t("attr.badJson")); }
-    } else void m.run({ decision });
+    if (decision !== "correct") { void m.run({ decision }); return; }
+    const correction: Record<string, string> = { confidence: confVal };
+    for (const k of [...TEXT_FIELDS.map((f) => f.k), "change_source", "narrative"] as CorrKey[]) {
+      const v = val(k).trim();
+      if (v) correction[k] = v;
+    }
+    void m.run({ decision, correction });
   };
   return (
     <Card title={t("sec.attribution")} right={<span className="flex gap-1"><Badge tone={a.confidence === "high" ? "green" : a.confidence === "insufficient_evidence" ? "red" : "amber"}>{t("tpl.attrConfidence", { level: te("conf", a.confidence) })}</Badge><Badge>{a.status}</Badge><Badge tone="purple">{t("attr.adapter")}: {a.reasoning_adapter}</Badge></span>}>
@@ -58,12 +76,31 @@ export function AttributionCard({ id, a, onChange }: { id: string; a: Attributio
       )}
       <form className="mt-3 space-y-2 border-t border-slate-200 dark:border-slate-800 pt-2" onSubmit={(e) => e.preventDefault()}>
         <label className="block text-xs text-slate-600 dark:text-slate-400">{t("attr.reasonRequired")}<input className={inputCls} value={reason} onChange={(e) => setReason(e.target.value)} /></label>
-        <label className="block text-xs text-slate-600 dark:text-slate-400">{t("attr.correctionJson")}, e.g. {`{"field":"x"}`}<textarea className={inputCls} rows={2} value={corr} onChange={(e) => setCorr(e.target.value)} /></label>
-        {corrErr && <p className="text-sm text-red-700 dark:text-red-300">{corrErr}</p>}
-        <div className="flex gap-2">
-          <Btn tone="green" pending={m.pending} disabled={!reason} onClick={() => send("confirm")}>{t("btn.confirm")}</Btn>
+        <fieldset className="space-y-2 rounded-md border border-slate-200 p-2 dark:border-slate-800">
+          <legend className="px-1 text-xs font-medium text-slate-600 dark:text-slate-400">{t("attr.correctHint")}</legend>
+          <div className="grid gap-2 sm:grid-cols-2">
+            {TEXT_FIELDS.map((f) => (
+              <label key={f.k} className={LBL}>{t(f.label)}{f.k === "object_name" ? " *" : ""}
+                <input className={inputCls} value={val(f.k)} maxLength={2000} required={f.k === "object_name"} onChange={(e) => setEdit({ ...edit, [f.k]: e.target.value })} /></label>
+            ))}
+            <label className={LBL}>{t("attr.changeSource")}
+              <select className={inputCls} value={val("change_source")} onChange={(e) => setEdit({ ...edit, change_source: e.target.value })}>
+                <option value="" />{SOURCES.map((o) => <option key={o} value={o}>{o}</option>)}
+              </select></label>
+            <label className={LBL}>{t("attr.confidence")} *
+              <select className={inputCls} value={confVal} onChange={(e) => setConf(e.target.value)}>
+                {CONFS.map((o) => <option key={o} value={o}>{o}</option>)}
+              </select></label>
+          </div>
+          <label className={LBL}>{t("attr.narrative")}
+            <textarea className={inputCls} rows={2} maxLength={2000} value={val("narrative")} onChange={(e) => setEdit({ ...edit, narrative: e.target.value })} /></label>
+          {!nameOk && <p className="text-xs text-amber-700 dark:text-amber-300">{t("attr.objectNameRequired")}</p>}
+        </fieldset>
+        <div className="flex flex-wrap items-center gap-2">
+          <Btn tone="green" pending={m.pending} disabled={!reason || noCause} onClick={() => send("confirm")}>{t("btn.confirm")}</Btn>
           <Btn tone="red" pending={m.pending} disabled={!reason} onClick={() => send("decline")}>{t("btn.decline")}</Btn>
-          <Btn tone="blue" pending={m.pending} disabled={!reason || !corr} onClick={() => send("correct")}>{t("btn.correct")}</Btn>
+          <Btn tone="blue" pending={m.pending} disabled={!reason || !nameOk} onClick={() => send("correct")}>{t("btn.correct")}</Btn>
+          {noCause && <span className="text-xs text-amber-700 dark:text-amber-300">{t("attr.confirmDisabledHint")}</span>}
         </div>
         <ErrorBox error={m.error} />
       </form>
