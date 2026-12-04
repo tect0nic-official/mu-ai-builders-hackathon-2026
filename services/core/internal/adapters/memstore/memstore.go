@@ -33,6 +33,7 @@ type state struct {
 	counters    map[string]int
 	seq         int
 	leases      map[string]lease
+	traj        []domain.TrajectoryStep
 }
 
 type lease struct {
@@ -96,6 +97,7 @@ type tx struct {
 	control     *ports.Control
 	counters    map[string]int
 	seq         int
+	traj        []domain.TrajectoryStep
 }
 
 func (t *tx) commit() {
@@ -123,6 +125,7 @@ func (t *tx) commit() {
 	for k, v := range t.counters {
 		b.counters[k] = v
 	}
+	b.traj = append(b.traj, t.traj...)
 	b.seq += t.seq
 }
 
@@ -232,7 +235,41 @@ func (t *tx) NextID(prefix string) (string, error) {
 	return fmt.Sprintf("%s-%03d", prefix, n), nil
 }
 
+func (t *tx) AppendTrajectory(s domain.TrajectoryStep) error {
+	t.seq++
+	s.ID = int64(t.base.seq + t.seq)
+	t.traj = append(t.traj, s)
+	return nil
+}
+
+func (t *tx) CountTrajectory(tool, status, incidentID string, since time.Time) (int, error) {
+	n := 0
+	for _, l := range [][]domain.TrajectoryStep{t.base.traj, t.traj} {
+		for _, s := range l {
+			if s.Tool == tool && s.Status == status && !s.At.Before(since) && (incidentID == "" || s.IncidentID == incidentID) {
+				n++
+			}
+		}
+	}
+	return n, nil
+}
+
+// LockGlobal is a no-op: memstore transactions are already serialised by one mutex.
+func (t *tx) LockGlobal(string) error { return nil }
+
 // ---- reads ----
+
+func (st *Store) Trajectory(ctx context.Context, incidentID string) ([]domain.TrajectoryStep, error) {
+	st.mu.Lock()
+	defer st.mu.Unlock()
+	out := []domain.TrajectoryStep{}
+	for _, s := range st.s.traj {
+		if s.IncidentID == incidentID {
+			out = append(out, s)
+		}
+	}
+	return out, nil
+}
 
 func (st *Store) Incident(ctx context.Context, id string) (domain.Incident, error) {
 	st.mu.Lock()

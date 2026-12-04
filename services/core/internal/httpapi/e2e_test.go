@@ -61,6 +61,12 @@ func newEnv(t *testing.T, r ports.Reasoning) *env {
 
 func newEnvFx(t *testing.T, r ports.Reasoning, fxDir string) *env {
 	t.Helper()
+	return newEnvWith(t, r, fxDir, nil, nil)
+}
+
+// newEnvWith lets a test inject an agent model and adjust the policy (budgets, autonomy ceiling).
+func newEnvWith(t *testing.T, r ports.Reasoning, fxDir string, model ports.AgentModel, tweak func(*app.Policy)) *env {
+	t.Helper()
 	t.Setenv("REASONING_ADAPTER", "rules")
 	slo, err := config.LoadSLO("../../config/slo.yaml")
 	if err != nil {
@@ -71,12 +77,15 @@ func newEnvFx(t *testing.T, r ports.Reasoning, fxDir string) *env {
 		t.Fatal(err)
 	}
 	rules, _ := slo.ExclusionRules()
-	pol := app.Policy{Services: map[string]domain.ServiceSLO{}, Rules: rules, Tiers: slo.Tiers(), Safety: slo.SafetyPolicy(), Recovery: agent.RecoveryPolicy(),
+	pol := app.Policy{Services: map[string]domain.ServiceSLO{}, Rules: rules, Tiers: slo.Tiers(), Safety: slo.SafetyPolicy(), Recovery: agent.RecoveryPolicy(), MaxAutonomy: agent.MaxAutonomy(), Budgets: agent.AgentBudgets(),
 		ApprovalTimeout: agent.ApprovalTimeout(), DefaultAutonomy: domain.Autonomy(agent.Autonomy.Default)}
 	for n := range slo.Services {
 		pol.Services[n], _ = slo.Service(n)
 	}
 	pol.Counters, _ = slo.CounterSLO("payments-api")
+	if tweak != nil {
+		tweak(&pol)
+	}
 	clk := &fakeClock{t: time.Date(2026, 12, 4, 10, 0, 0, 0, time.UTC)}
 	store := memstore.New(clk)
 	m := telemetry.NewMetrics("api-t")
@@ -90,7 +99,7 @@ func newEnvFx(t *testing.T, r ports.Reasoning, fxDir string) *env {
 		}
 		r, rstat = ra, bootstrap.ReasoningStatus(ra)
 	}
-	svc, err := app.New(app.Deps{ReasoningStatus: rstat, Instrument: telemetry.NewInstr(m), Store: store, Scenarios: src, Reasoning: r, Remediation: sm, Clock: clk, Policy: pol, InstanceID: "api-t"})
+	svc, err := app.New(app.Deps{ReasoningStatus: rstat, Instrument: telemetry.NewInstr(m), Store: store, Scenarios: src, Reasoning: r, Remediation: sm, Clock: clk, Policy: pol, InstanceID: "api-t", AgentModel: model})
 	if err != nil {
 		t.Fatal(err)
 	}

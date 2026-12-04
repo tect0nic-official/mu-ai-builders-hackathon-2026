@@ -31,6 +31,10 @@ type Policy struct {
 	MaxBlast        domain.BlastLevel
 	ReasoningTimout time.Duration
 	ActionTimeout   time.Duration
+	// MaxAutonomy caps PATCH /incidents/{id}/autonomy (agent.yaml autonomy.max); empty = L3.
+	MaxAutonomy domain.Autonomy
+	// Budgets bound the agent loop (agent.yaml budgets); zero values fail closed.
+	Budgets domain.AgentBudgets
 }
 
 // Instrument receives telemetry; the zero value is a no-op.
@@ -64,6 +68,8 @@ type Deps struct {
 	// ReasoningStatus reports adapter health (breaker, fallbacks); nil = unknown.
 	ReasoningStatus func() ReasoningStatus
 	Log             *slog.Logger
+	// AgentModel chooses the next typed tool when reasoning is an LLM; nil = deterministic fallback policy.
+	AgentModel ports.AgentModel
 }
 
 type Service struct {
@@ -88,6 +94,9 @@ func New(d Deps) (*Service, error) {
 	}
 	if d.Policy.ActionTimeout <= 0 {
 		d.Policy.ActionTimeout = 15 * time.Second
+	}
+	if !d.Policy.MaxAutonomy.Valid() {
+		d.Policy.MaxAutonomy = domain.L3
 	}
 	if !d.Policy.DefaultAutonomy.Valid() {
 		d.Policy.DefaultAutonomy = domain.L1

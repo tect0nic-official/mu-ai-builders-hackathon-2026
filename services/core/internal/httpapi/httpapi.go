@@ -75,6 +75,9 @@ func NewRouter(o Options) http.Handler {
 	mux.HandleFunc("POST /incidents/{id}/actions", post(s, o.Service.Execute))
 	mux.HandleFunc("POST /incidents/{id}/verification", post(s, o.Service.Verify))
 	mux.HandleFunc("POST /incidents/{id}/closure", post(s, o.Service.Close))
+	mux.HandleFunc("PATCH /incidents/{id}/autonomy", post(s, o.Service.SetAutonomy))
+	mux.HandleFunc("POST /incidents/{id}/agent/run", post(s, o.Service.RunAgent))
+	mux.HandleFunc("GET /incidents/{id}/trajectory", s.trajectory)
 	mux.HandleFunc("POST /incidents/{id}/takeover", post(s, o.Service.Takeover))
 	mux.HandleFunc("POST /control/kill-switch", s.killSwitch)
 	mux.HandleFunc("GET /control", s.control)
@@ -377,6 +380,15 @@ func (s *server) getIncident(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, 200, i)
+}
+
+func (s *server) trajectory(w http.ResponseWriter, r *http.Request) {
+	l, err := s.o.Service.Trajectory(r.Context(), r.PathValue("id"))
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	writeJSON(w, 200, l)
 }
 
 func (s *server) control(w http.ResponseWriter, r *http.Request) {

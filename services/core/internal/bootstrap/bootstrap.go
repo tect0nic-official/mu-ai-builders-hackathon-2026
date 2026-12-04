@@ -84,7 +84,7 @@ func Build(ctx context.Context, env config.Env, service string, log *slog.Logger
 		return nil, err
 	}
 	pol := app.Policy{Services: map[string]domain.ServiceSLO{}, Rules: rules, Tiers: slo.Tiers(), Safety: slo.SafetyPolicy(), Recovery: agent.RecoveryPolicy(),
-		ApprovalTimeout: agent.ApprovalTimeout(), DefaultAutonomy: autonomy(agent.Autonomy.Default)}
+		ApprovalTimeout: agent.ApprovalTimeout(), DefaultAutonomy: autonomy(agent.Autonomy.Default), MaxAutonomy: agent.MaxAutonomy(), Budgets: agent.AgentBudgets()}
 	if agent.Reasoning.LLM.TimeoutSeconds > 0 {
 		pol.ReasoningTimout = time.Duration(agent.Reasoning.LLM.TimeoutSeconds) * time.Second
 	}

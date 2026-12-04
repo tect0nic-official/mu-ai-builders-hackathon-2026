@@ -36,6 +36,8 @@ type Metrics struct {
 	QueueAge    prometheus.Gauge
 	QueueDepth  prometheus.Gauge
 	TelemetryUp prometheus.Gauge
+	AgentSteps  *prometheus.CounterVec
+	AgentBudget *prometheus.CounterVec
 }
 
 func NewMetrics(instance string) *Metrics {
@@ -51,6 +53,9 @@ func NewMetrics(instance string) *Metrics {
 	m.QueueAge = prometheus.NewGauge(prometheus.GaugeOpts{Name: "cha_outbox_oldest_age_seconds", Help: "Age of the oldest unprocessed outbox message (0 when empty)."})
 	m.QueueDepth = prometheus.NewGauge(prometheus.GaugeOpts{Name: "cha_outbox_depth", Help: "Unprocessed outbox messages."})
 	m.TelemetryUp = prometheus.NewGauge(prometheus.GaugeOpts{Name: "cha_telemetry_up", Help: "1 when the telemetry path (collector/backends) is reachable."})
+	m.AgentSteps = prometheus.NewCounterVec(prometheus.CounterOpts{Name: "cha_agent_steps_total", Help: "Agent loop steps by typed tool and outcome."}, []string{"tool", "outcome"})
+	m.AgentBudget = prometheus.NewCounterVec(prometheus.CounterOpts{Name: "cha_agent_budget_exhausted_total", Help: "Agent loops stopped by an exhausted budget."}, []string{"kind"})
+	m.Registry.MustRegister(m.AgentSteps, m.AgentBudget)
 	m.TelemetryUp.Set(1)
 	m.Registry.MustRegister(m.Reverts, m.QueueAge, m.QueueDepth, m.TelemetryUp, collectors.NewGoCollector(), collectors.NewProcessCollector(collectors.ProcessCollectorOpts{}),
 		m.HTTPTotal, m.HTTPLatency, m.StageDur, m.Heartbeat, m.BurnRate, m.Breaker, m.DegradedG)
@@ -81,6 +86,9 @@ func (i *Instr) Stage(ctx context.Context, stage string) (context.Context, func(
 func (i *Instr) Burn(incident, service string, v float64) {
 	i.M.BurnRate.WithLabelValues(incident, service).Set(v)
 }
+
+func (i *Instr) AgentStep(tool, outcome string) { i.M.AgentSteps.WithLabelValues(tool, outcome).Inc() }
+func (i *Instr) AgentExhausted(kind string)     { i.M.AgentBudget.WithLabelValues(kind).Inc() }
 
 func (i *Instr) Revert(reason string) { i.M.Reverts.WithLabelValues(reason).Inc() }
 

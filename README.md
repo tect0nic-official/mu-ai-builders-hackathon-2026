@@ -90,7 +90,7 @@ Evidence labels: implemented (code + tests), simulated (against simulated cluste
 | R12 cause vs symptom verification | verification body has both flags | partial |
 | R13 platform self-telemetry | `internal/telemetry` spans per stage | partial |
 | R14 learning/calibration | not present | proposed |
-| R15/R16 bounded agent, guardrails | `adapters/reasoning/guard`, `domain/injection.go`, kill switch | implemented |
+| R15/R16 bounded agent, guardrails | `app/agent.go` bounded loop with 7 typed tools, enforced budgets, per-step trajectory (`GET /incidents/{id}/trajectory`), takeover/kill switch, `PATCH /incidents/{id}/autonomy`; `adapters/reasoning/guard`, `domain/injection.go` | implemented (loop starts on `POST /incidents/{id}/agent/run`, not automatically; the tool-choosing LLM is a port, the shipped chooser is the deterministic policy) |
 | R17 two instances + LB, failover | `infra/nginx`, shared Postgres, idempotency | implemented + measured (kill api-1, LB fails over, replay applied once) |
 
 ## AI approach
@@ -117,6 +117,7 @@ Acceptance cases from the organizer pack are mapped to scenarios A-H, Q in `tool
 - Only the occurrences budgeting method is implemented; R14 calibration is not built.
 - The role switcher is demo identity, not real authentication.
 - Scenarios beyond A-H, Q are not all exercised; kill-switch and agent budgets are covered by tests, not a chaos harness.
+- The agent loop is started by an operator call and chooses tools with the deterministic policy; an LLM tool-chooser plugs in through `ports.AgentModel` but no live-LLM chooser is shipped. The agent's `verify` is an assertion from the simulated remediation result; closing stays human.
 - Gemini free-tier rate limits are handled by the key pool but can still degrade to rules.
 
 ## Attribution

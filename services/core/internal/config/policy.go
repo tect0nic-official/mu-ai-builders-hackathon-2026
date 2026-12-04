@@ -108,6 +108,7 @@ type Agent struct {
 	} `yaml:"reasoning"`
 	Autonomy struct {
 		Default    string            `yaml:"default"`
+		Max        string            `yaml:"max"`
 		PerAction  map[string]string `yaml:"per_action"`
 		KillSwitch bool              `yaml:"kill_switch"`
 	} `yaml:"autonomy"`
@@ -176,6 +177,9 @@ func ParseAgent(b []byte) (*Agent, error) {
 		if !domain.Autonomy(v).Valid() {
 			return nil, fmt.Errorf("agent: autonomy.per_action.%s %q invalid", k, v)
 		}
+	}
+	if a.Autonomy.Max != "" && !domain.Autonomy(a.Autonomy.Max).Valid() {
+		return nil, fmt.Errorf("agent: autonomy.max %q invalid", a.Autonomy.Max)
 	}
 	if a.Approvals.OnTimeout != "" && a.Approvals.OnTimeout != "escalate" {
 		return nil, fmt.Errorf("agent: approvals.on_timeout must be escalate (never auto-approve)")
@@ -270,6 +274,21 @@ func (a *Agent) RecoveryPolicy() domain.RecoveryPolicy {
 		}
 	}
 	return p
+}
+
+// MaxAutonomy is the ceiling an operator may set per incident (autonomy.max; default L3).
+func (a *Agent) MaxAutonomy() domain.Autonomy {
+	if m := domain.Autonomy(a.Autonomy.Max); m.Valid() {
+		return m
+	}
+	return domain.L3
+}
+
+// AgentBudgets converts the loop budgets.
+func (a *Agent) AgentBudgets() domain.AgentBudgets {
+	b := a.Budgets
+	return domain.AgentBudgets{MaxSteps: b.MaxAgentSteps, MaxToolCalls: b.MaxToolCalls, MaxTokens: b.MaxTokens,
+		MaxWallClock: time.Duration(b.MaxWallClockSeconds) * time.Second, MaxActionsPerHour: b.MaxActionsPerHour}
 }
 
 func (a *Agent) ApprovalTimeout() time.Duration {
