@@ -59,8 +59,9 @@ function ActionRow({ id, plan, a, onChange, intent }: { id: string; plan: Plan; 
   );
 }
 
-export function PlansPanel({ id, plans, onChange, intent }: { id: string; plans: Plan[]; onChange: () => void; intent?: Intent }) {
+export function PlansPanel({ id, plans, status, onChange, intent }: { id: string; plans: Plan[]; status: string; onChange: () => void; intent?: Intent }) {
   const { t } = useI18n();
+  const canPlan = status === "ATTRIBUTED";
   const mk = useMutation((_: null, key) => api.post<Incident>(paths.plans(id), {}, key), onChange);
   // POST /actions answers 202 (queued for the outbox worker): poll fast until no action is queued.
   const queued = plans.some((p) => p.actions.some((a) => a.state === "queued"));
@@ -72,7 +73,7 @@ export function PlansPanel({ id, plans, onChange, intent }: { id: string; plans:
   const all = plans.flatMap((p) => p.actions);
   const targetId = intent ? (intent.kind === "approve" ? all.find((a) => a.state === "proposed" && a.requires_approval) : all.find((a) => a.state === "approved" || (a.state === "proposed" && !a.requires_approval)))?.id : undefined;
   return (
-    <Card title={t("sec.plans")} right={<Btn pending={mk.pending} onClick={() => void mk.run(null)}>{t("btn.buildPlan")}</Btn>}>
+    <Card title={t("sec.plans")} right={<span className="flex flex-wrap items-center justify-end gap-2">{!canPlan && <span className="text-xs text-slate-500 dark:text-slate-400">{t(status === "NEEDS_REVIEW" ? "plan.buildDisabledReview" : "plan.buildDisabledHint")}</span>}<Btn pending={mk.pending} disabled={!canPlan} onClick={() => void mk.run(null)}>{t("btn.buildPlan")}</Btn></span>}>
       <ErrorBox error={mk.error} />
       {plans.length === 0 && <p className="text-sm text-slate-600 dark:text-slate-400">{t("empty.plans")}</p>}
       {plans.map((p) => (

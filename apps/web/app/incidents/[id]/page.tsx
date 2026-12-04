@@ -122,7 +122,7 @@ export default function IncidentPage({ params }: { params: Promise<{ id: string 
           </TabPanel>
           <TabPanel id="plans" active={tab}>
             <div className="grid items-start gap-4 lg:grid-cols-2">
-              <div className="min-w-0 space-y-4"><PlansPanel id={id} plans={i.plans} onChange={refresh} intent={intent} /></div>
+              <div className="min-w-0 space-y-4"><PlansPanel id={id} plans={i.plans} status={i.status} onChange={refresh} intent={intent} /></div>
               <div className="min-w-0 space-y-4"><VerificationCard id={id} inc={i} onChange={refresh} /><MeasuredCard v={i.verification} inc={i} /><ReopenCard id={id} inc={i} onChange={refresh} /></div>
             </div>
           </TabPanel>

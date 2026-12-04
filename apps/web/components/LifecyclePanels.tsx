@@ -28,6 +28,8 @@ export function VerificationCard({ id, inc, onChange }: { id: string; inc: Incid
   const [symptom, setSymptom] = useState(false);
   const [notes, setNotes] = useState("");
   const [summary, setSummary] = useState("");
+  const canVerify = inc.status === "EXECUTING" || inc.status === "VERIFYING";
+  const canClose = (inc.status === "VERIFYING" || inc.status === "RESOLVED") && !!summary;
   const v = useMutation((arg: { cause_removed: boolean; symptom_resolved: boolean; notes: string }, key) => api.post<Incident>(paths.verification(id), arg, key), onChange);
   const c = useMutation((arg: { summary: string }, key) => api.post<Incident>(paths.closure(id), arg, key), onChange);
   const tk = useMutation((_: null, key) => api.post<Incident>(paths.takeover(id), {}, key), onChange);
@@ -35,18 +37,20 @@ export function VerificationCard({ id, inc, onChange }: { id: string; inc: Incid
     <Card title={t("sec.verification")}>
       {inc.verification && <p className="mb-2 text-sm">{t("ver.recorded")}: <b>cause_removed</b> <Badge tone={inc.verification.cause_removed ? "green" : "red"}>{String(inc.verification.cause_removed)}</Badge> <b>symptom_resolved</b> <Badge tone={inc.verification.symptom_resolved ? "green" : "red"}>{String(inc.verification.symptom_resolved)}</Badge> · {fmt(inc.verification.at)}</p>}
       <form className="space-y-1" onSubmit={(e) => e.preventDefault()}>
-        <label className="flex gap-2 text-sm"><input type="checkbox" checked={cause} onChange={(e) => setCause(e.target.checked)} />{t("ver.causeRemoved")}</label>
-        <label className="flex gap-2 text-sm"><input type="checkbox" checked={symptom} onChange={(e) => setSymptom(e.target.checked)} />{t("ver.symptomResolved")}</label>
+        <label className="flex gap-2 text-sm"><input type="checkbox" checked={cause} disabled={!canVerify} onChange={(e) => setCause(e.target.checked)} />{t("ver.causeRemoved")}</label>
+        <label className="flex gap-2 text-sm"><input type="checkbox" checked={symptom} disabled={!canVerify} onChange={(e) => setSymptom(e.target.checked)} />{t("ver.symptomResolved")}</label>
         <input aria-label={t("ver.notes")} placeholder={t("ver.notes")} className={inputCls} value={notes} onChange={(e) => setNotes(e.target.value)} />
-        <Btn tone="green" pending={v.pending} onClick={() => void v.run({ cause_removed: cause, symptom_resolved: symptom, notes })}>{t("btn.recordVerification")}</Btn>
+        <Btn tone="green" pending={v.pending} disabled={!canVerify} onClick={() => void v.run({ cause_removed: cause, symptom_resolved: symptom, notes })}>{t("btn.recordVerification")}</Btn>
+        {!canVerify && <p className="text-xs text-slate-500 dark:text-slate-400">{t("ver.recordDisabledHint")}</p>}
         <ErrorBox error={v.error} />
       </form>
       <form className="mt-3 space-y-1 border-t border-slate-200 dark:border-slate-800 pt-2" onSubmit={(e) => e.preventDefault()}>
         <input aria-label={t("ver.closureSummary")} placeholder={t("ver.closureSummary")} className={inputCls} value={summary} onChange={(e) => setSummary(e.target.value)} />
         <div className="flex gap-2">
-          <Btn tone="blue" pending={c.pending} disabled={!summary} onClick={() => void c.run({ summary })}>{t("btn.closeIncident")}</Btn>
+          <Btn tone="blue" pending={c.pending} disabled={!canClose} onClick={() => void c.run({ summary })}>{t("btn.closeIncident")}</Btn>
           <Btn tone="red" pending={tk.pending} onClick={() => void tk.run(null)}>{t("btn.takeover")}</Btn>
         </div>
+        {inc.status !== "VERIFYING" && inc.status !== "RESOLVED" && <p className="text-xs text-slate-500 dark:text-slate-400">{t("ver.closeDisabledHint")}</p>}
         <ErrorBox error={c.error} />
         <ErrorBox error={tk.error} />
       </form>
