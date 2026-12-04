@@ -85,6 +85,8 @@ METRICS_ADAPTER=live LOGS_ADAPTER=fixture TRACES_ADAPTER=fixture GRAFANA_URL=htt
 
 ## Demo roles
 
+Page-by-page UI explanation for presenters: [docs/UI-GUIDE.md](docs/UI-GUIDE.md).
+
 The UI role switcher sets `X-Role` (`viewer`, `operator`, `approver`, `admin`) and `X-Actor`. Viewers read; operators run and plan; approvers approve; admin flips the kill switch. The agent is never an approver: it cannot approve, close, or raise its own autonomy.
 
 ## Data reset and seed

@@ -480,7 +480,11 @@ func TestAttributionAcrossScenarios(t *testing.T) {
 		id := e.attributed(sc)
 		inc := e.do("GET", "/incidents/"+id, "viewer", "", nil)
 		a, _ := inc.M["attribution"].(map[string]any)
-		if inc.M["status"] != "ATTRIBUTED" || a["object_name"] != w[0] || !strings.Contains(fmt.Sprint(a["field"]), w[1]) || a["reasoning_adapter"] != "rules" || a["status"] != "proposed" {
+		wantStatus := "ATTRIBUTED"
+		if sc == "G" { // a self-healing controller owns the object: the platform escalates instead of acting
+			wantStatus = "ESCALATED"
+		}
+		if inc.M["status"] != wantStatus || a["object_name"] != w[0] || !strings.Contains(fmt.Sprint(a["field"]), w[1]) || a["reasoning_adapter"] != "rules" || a["status"] != "proposed" {
 			t.Errorf("%s: status=%v attribution=%v", sc, inc.M["status"], a)
 		}
 		if a["injection_flags"] == nil {
@@ -606,4 +610,32 @@ func TestDeclineMovesAttributedToNeedsReview(t *testing.T) {
 func corrList(st *memstore.Store) []ports.Correction {
 	c, _ := st.Corrections(context.Background())
 	return c
+}
+
+func TestScenarioGFlapIndicatorAndContentionEvidence(t *testing.T) {
+	e := newEnv(t, nil)
+	id := e.attributed("G")
+	inc := e.do("GET", "/incidents/"+id, "viewer", "", nil)
+	ind := inc.M["indicator"].(map[string]any)
+	f, ok := ind["flap"].(map[string]any)
+	if !ok {
+		t.Fatalf("indicator.flap missing: %v", ind)
+	}
+	if f["backoff_growing"] != true || len(f["revert_intervals_s"].([]any)) < 2 || f["low"].(float64) >= f["high"].(float64) || f["low"].(float64) < 0.006 || f["low"].(float64) > 0.008 {
+		t.Fatalf("flap %v", f)
+	}
+	if !strings.Contains(fmt.Sprint(inc.M["summary"]), "flaps") {
+		t.Fatalf("summary %v", inc.M["summary"])
+	}
+	a := inc.M["attribution"].(map[string]any)
+	var cited bool
+	for _, ev := range a["evidence"].([]any) {
+		sum := fmt.Sprint(ev.(map[string]any)["summary"])
+		if strings.Contains(sum, "two controllers contend") && strings.Contains(sum, "argocd") && strings.Contains(sum, "out-of-band") {
+			cited = true
+		}
+	}
+	if !cited || !strings.Contains(fmt.Sprint(a["narrative"]), "escalates") || inc.M["status"] != "ESCALATED" {
+		t.Fatalf("contention evidence missing: %v", a)
+	}
 }

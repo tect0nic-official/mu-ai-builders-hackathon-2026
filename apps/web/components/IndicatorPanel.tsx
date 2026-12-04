@@ -7,6 +7,7 @@ export function IndicatorPanel({ ind }: { ind: Indicator }) {
   return (
     <Card title={`${t("sec.indicator")} · ${ind.service}`} right={<span className="text-xs text-slate-500 dark:text-slate-400">{t("ind.measured")} {fmt(ind.measured_at)}</span>}>
       <p className="mb-2 text-xs text-slate-600 dark:text-slate-400">{t("ind.window")} {fmt(ind.window_start)} – {fmt(ind.window_end)} · {t("ind.objective")} {pct(ind.objective, 3)} · {t("col.burn")} <b className="text-slate-900 dark:text-slate-100">{ind.burn_rate.toFixed(2)}x</b> · {t("tpl.budgetRemaining", { pct: pct(1 - ind.budget_consumed_fraction, 1) })}</p>
+      {ind.flap && <p role="status" className="mb-2 rounded border border-amber-400 bg-amber-50 p-2 text-xs text-amber-900 dark:bg-amber-950 dark:text-amber-200">{ind.flap.note}{ind.flap.backoff_growing ? " (growing backoff)" : ""}</p>}
       <Scroll><table className="tbl">
         <caption className="sr-only">{t("ind.raw")} / {t("ind.userVisible")}</caption>
         <thead><tr><th scope="col">{t("col.measure")}</th><th scope="col" className="num">{t("col.requests")}</th><th scope="col" className="num">{t("col.errors")}</th><th scope="col" className="num">{t("col.errorRate")}</th></tr></thead>
