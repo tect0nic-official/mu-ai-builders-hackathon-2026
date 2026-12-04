@@ -141,7 +141,9 @@ func (s *server) fail(w http.ResponseWriter, r *http.Request, err error) {
 		}
 	case errors.As(err, &rh):
 		status, b.Error, b.Human, b.ChangedAt = http.StatusConflict, domain.CodeRecentHumanChange, rh.Human, rh.ChangedAt.UTC().Format(time.RFC3339)
-		b.Detail = "a human changed the target recently; review their change and decide manually"
+		if b.Detail == "" {
+			b.Detail = "a human changed the target recently; wait for the hold to pass or escalate"
+		}
 	case errors.As(err, &vm):
 		status, b.Error = http.StatusConflict, domain.CodeVerificationMissing
 		b.Detail = "record verification (cause removed and symptom resolved) first"
@@ -281,6 +283,8 @@ func (s *server) readyz(w http.ResponseWriter, r *http.Request) {
 	}
 	if s.o.ReasoningHealth != nil {
 		deps["llm"] = s.o.ReasoningHealth()
+	} else {
+		deps["llm"] = s.o.Service.ReasoningHealth()
 	}
 	status, code := "ready", 200
 	if deps["postgres"] != "up" {

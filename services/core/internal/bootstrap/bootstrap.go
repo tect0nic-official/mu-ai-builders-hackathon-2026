@@ -11,7 +11,8 @@ import (
 	"github.com/tect0nic-official/mu-ai-builders-hackathon-2026/services/core/internal/adapters/fixture"
 	"github.com/tect0nic-official/mu-ai-builders-hackathon-2026/services/core/internal/adapters/memstore"
 	"github.com/tect0nic-official/mu-ai-builders-hackathon-2026/services/core/internal/adapters/postgres"
-	"github.com/tect0nic-official/mu-ai-builders-hackathon-2026/services/core/internal/adapters/reasoningstub"
+	"github.com/tect0nic-official/mu-ai-builders-hackathon-2026/services/core/internal/adapters/reasoning"
+	"github.com/tect0nic-official/mu-ai-builders-hackathon-2026/services/core/internal/adapters/reasoning/rules"
 	"github.com/tect0nic-official/mu-ai-builders-hackathon-2026/services/core/internal/adapters/remediation/sim"
 	"github.com/tect0nic-official/mu-ai-builders-hackathon-2026/services/core/internal/app"
 	"github.com/tect0nic-official/mu-ai-builders-hackathon-2026/services/core/internal/config"
@@ -34,8 +35,35 @@ type clock struct{}
 
 func (clock) Now() time.Time { return time.Now().UTC() }
 
-// reasoning is the factory seam: the rules/llm/fault adapters replace the stub here.
-func reasoning(env config.Env) ports.Reasoning { return reasoningstub.Stub{} }
+// ContextProvider feeds the reasoning adapters the incident's scenario telemetry and safety policy.
+func ContextProvider(src *fixture.Source, safety domain.SafetyPolicy) rules.ContextProvider {
+	return func(ctx context.Context, inc domain.Incident) (domain.AttributionInput, error) {
+		return src.AttributionInput(ctx, inc.Scenario, inc.Service, safety)
+	}
+}
+
+// ReasoningStatus adapts a reasoning adapter's health to the app snapshot.
+func ReasoningStatus(a reasoning.Adapter) func() app.ReasoningStatus {
+	return func() app.ReasoningStatus {
+		st := a.Status()
+		out := app.ReasoningStatus{Adapter: st.Adapter, BreakerCode: st.BreakerCode, Degraded: st.Degraded, Fallbacks: st.Fallbacks, LastRejection: st.LastRejection, Providers: map[string]int{}}
+		for _, p := range st.Providers {
+			out.Providers[p.Name] = p.BreakerCode
+		}
+		return out
+	}
+}
+
+// NewReasoning builds the adapter chosen by REASONING_ADAPTER (default from agent.yaml).
+func NewReasoning(env config.Env, agentAdapter string, src *fixture.Source, safety domain.SafetyPolicy) (reasoning.Adapter, error) {
+	pol, err := reasoning.LoadPolicy(filepath.Join(env.ConfigDir, "agent.yaml"))
+	if err != nil {
+		return nil, err
+	}
+	cfg := reasoning.ConfigFromEnv(reasoning.Config{Adapter: agentAdapter, Provider: ContextProvider(src, safety), Policy: pol,
+		FaultsPath: filepath.Join(env.FixturesDir, "..", "agentic", "llm-faults.json")})
+	return reasoning.New(cfg)
+}
 
 func Build(ctx context.Context, env config.Env, service string, log *slog.Logger) (*Runtime, error) {
 	slo, err := config.LoadSLO(filepath.Join(env.ConfigDir, "slo.yaml"))
@@ -72,7 +100,12 @@ func Build(ctx context.Context, env config.Env, service string, log *slog.Logger
 	}
 	src := fixture.NewSource(env.FixturesDir)
 	m := telemetry.NewMetrics(env.InstanceID)
-	svc, err := app.New(app.Deps{Store: store, Scenarios: src, Reasoning: reasoning(env), Remediation: sim.New(src), Clock: clock{}, Policy: pol,
+	ra, err := NewReasoning(env, agent.Reasoning.Adapter, src, pol.Safety)
+	if err != nil {
+		closeFn()
+		return nil, err
+	}
+	svc, err := app.New(app.Deps{ReasoningStatus: ReasoningStatus(ra), Store: store, Scenarios: src, Reasoning: ra, Remediation: sim.New(src), Clock: clock{}, Policy: pol,
 		InstanceID: env.InstanceID, Instrument: telemetry.NewInstr(m), Log: log})
 	if err != nil {
 		closeFn()

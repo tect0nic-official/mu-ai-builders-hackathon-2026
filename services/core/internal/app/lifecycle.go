@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"regexp"
 	"strings"
-	"time"
 
 	"github.com/tect0nic-official/mu-ai-builders-hackathon-2026/services/core/internal/domain"
 	"github.com/tect0nic-official/mu-ai-builders-hackathon-2026/services/core/internal/ports"
@@ -239,7 +238,10 @@ func (s *Service) DecideAttribution(ctx context.Context, a Actor, key, id string
 		case req.Decision == "decline":
 			typ = domain.EvCauseDeclined
 			if inc.Status != domain.StatusNeedsReview {
-				inc.Status = domain.StatusNeedsReview // human rejection of a proposal; no lifecycle edge ATTRIBUTED -> NEEDS_REVIEW exists
+				if err := domain.Transition(inc.Status, domain.StatusNeedsReview, human); err != nil {
+					return 0, nil, wrap(inc, err)
+				}
+				inc.Status = domain.StatusNeedsReview
 			}
 		case inc.Status == domain.StatusNeedsReview: // human supplies the cause the platform could not
 			for _, to := range []domain.Status{domain.StatusAttributing, domain.StatusAttributed} {
@@ -297,7 +299,6 @@ func (s *Service) Patch(ctx context.Context, a Actor, key, id string, req PatchR
 			switch {
 			case inc.Status == domain.StatusNeedsReview:
 			case domain.CanTransition(inc.Status, domain.StatusNeedsReview):
-			case inc.Status == domain.StatusAttributed:
 			default:
 				return 0, nil, wrap(inc, &domain.InvalidTransitionError{From: inc.Status, To: domain.StatusNeedsReview})
 			}
@@ -679,10 +680,12 @@ func (s *Service) Execute(ctx context.Context, a Actor, key, id string, req Acti
 		sctx.Approval = ap
 		chg := latestChange(sc, act.Target)
 		if chg != nil {
-			if act.Kind != domain.ActRollBack && act.Kind != domain.ActEscalate { // roll back = git revert; others patch the live object
+			if sc.SelfHeal { // a self-healing controller owns the path: any out-of-band change, roll_back included, would fight it
 				sctx.TargetPath = chg.Repository + "/" + chg.Path
 			}
-			if !act.RequiresApproval { // for approval-gated actions the named human approval IS the decision recency/emergency demand
+			// Recency/emergency guards ALWAYS bind (approval does not bypass them). Without approval the
+			// caller first hears APPROVAL_MISSING; once approved the guard refuses with RECENT_HUMAN_CHANGE.
+			if !(act.RequiresApproval && ap == nil) {
 				sctx.Change = &domain.ChangeInfo{Author: chg.Author, IsHuman: chg.IsHuman, ChangedAt: chg.At, Message: chg.Message}
 			}
 		}
@@ -692,10 +695,13 @@ func (s *Service) Execute(ctx context.Context, a Actor, key, id string, req Acti
 			case domain.GuardApproval:
 				rerr = &domain.ApprovalMissingError{Status: inc.Status}
 				if chg != nil && chg.IsHuman {
-					rerr = &Detailed{Err: rerr, Status: inc.Status, Guard: r.Guard, Detail: fmt.Sprintf("%s; note: %s changed %s at %s (emergency=%t), so the approver must decide knowingly", r.Reason, chg.Author, act.Target, chg.At.UTC().Format(time.RFC3339), chg.IsEmergency)}
+					mins := int(sctx.Now.Sub(chg.At).Minutes())
+					rerr = &Detailed{Err: rerr, Status: inc.Status, Guard: r.Guard, Detail: fmt.Sprintf("%s; target %s was changed by %s %d minutes earlier (emergency=%t): an approver must decide knowingly, and the change may still be refused", r.Reason, act.Target, chg.Author, mins, chg.IsEmergency)}
 				}
 			case domain.GuardHumanRecency, domain.GuardEmergency:
-				rerr = &domain.RecentHumanChangeError{Human: sctx.Change.Author, ChangedAt: sctx.Change.ChangedAt}
+				r.Escalate = true // propose-only: a human decides; the platform never reverts a human's fresh change
+				rerr = &Detailed{Err: &domain.RecentHumanChangeError{Human: sctx.Change.Author, ChangedAt: sctx.Change.ChangedAt}, Status: inc.Status, Guard: r.Guard,
+					Detail: fmt.Sprintf("%s. Remedy: wait until the hold (%s) passes, or have %s review it; the incident was escalated and the plan stays propose-only", r.Reason, domain.FormatDuration(s.d.Policy.Safety.HumanChangeHold), sctx.Change.Author)}
 			default:
 				rerr = &Detailed{Err: &domain.InvalidTransitionError{From: inc.Status, To: domain.StatusExecuting}, Status: inc.Status, Guard: r.Guard, Detail: r.Guard + ": " + r.Reason}
 			}

@@ -28,7 +28,7 @@ type Metrics struct {
 	StageDur    *prometheus.HistogramVec
 	Heartbeat   prometheus.Gauge
 	BurnRate    *prometheus.GaugeVec
-	Breaker     prometheus.Gauge
+	Breaker     *prometheus.GaugeVec
 	DegradedG   prometheus.Gauge
 }
 
@@ -39,7 +39,7 @@ func NewMetrics(instance string) *Metrics {
 	m.StageDur = prometheus.NewHistogramVec(prometheus.HistogramOpts{Name: "cha_pipeline_stage_duration_seconds", Help: "Pipeline stage duration.", Buckets: []float64{.001, .005, .01, .05, .1, .5, 1, 5, 30}}, []string{"stage"})
 	m.Heartbeat = prometheus.NewGauge(prometheus.GaugeOpts{Name: "cha_pipeline_heartbeat_timestamp", Help: "Unix time of the last worker heartbeat."})
 	m.BurnRate = prometheus.NewGaugeVec(prometheus.GaugeOpts{Name: "cha_burn_rate", Help: "Burn rate at incident detection."}, []string{"incident", "service"})
-	m.Breaker = prometheus.NewGauge(prometheus.GaugeOpts{Name: "cha_llm_breaker_state", Help: "LLM circuit breaker: 0 closed, 1 half-open, 2 open."})
+	m.Breaker = prometheus.NewGaugeVec(prometheus.GaugeOpts{Name: "cha_llm_breaker_state", Help: "LLM circuit breaker per provider: 0 closed, 1 open, 2 half-open."}, []string{"provider"})
 	m.DegradedG = prometheus.NewGauge(prometheus.GaugeOpts{Name: "cha_reasoning_degraded", Help: "1 when the last attribution fell back from reasoning."})
 	m.Registry.MustRegister(collectors.NewGoCollector(), collectors.NewProcessCollector(collectors.ProcessCollectorOpts{}),
 		m.HTTPTotal, m.HTTPLatency, m.StageDur, m.Heartbeat, m.BurnRate, m.Breaker, m.DegradedG)
@@ -69,6 +69,10 @@ func (i *Instr) Stage(ctx context.Context, stage string) (context.Context, func(
 
 func (i *Instr) Burn(incident, service string, v float64) {
 	i.M.BurnRate.WithLabelValues(incident, service).Set(v)
+}
+
+func (i *Instr) Breaker(provider string, code int) {
+	i.M.Breaker.WithLabelValues(provider).Set(float64(code))
 }
 
 func (i *Instr) Degraded(b bool) {

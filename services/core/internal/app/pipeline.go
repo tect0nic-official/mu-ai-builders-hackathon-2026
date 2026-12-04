@@ -143,18 +143,11 @@ func (s *Service) RunScenario(ctx context.Context, a Actor, key, id string) (Res
 
 var confidences = map[string]bool{"high": true, "medium": true, "low": true, "insufficient_evidence": true}
 
-// checkAttribution validates untrusted reasoning output against schema and known evidence ids.
-func checkAttribution(att *domain.Attribution, known map[string]bool) error {
+// normalizeAttribution applies defaults only; schema and evidence validation live in the
+// reasoning adapters' guardrails (domain/guard), not here. Output is always a proposal.
+func normalizeAttribution(att *domain.Attribution) error {
 	if !confidences[att.Confidence] {
 		return fmt.Errorf("unknown confidence %q", att.Confidence)
-	}
-	for _, e := range att.Evidence {
-		if !known[e.ID] {
-			return fmt.Errorf("evidence id %q was not provided", e.ID)
-		}
-	}
-	if att.Confidence != "insufficient_evidence" && (att.ObjectName == "" || att.Field == "" || len(att.Evidence) == 0) {
-		return errors.New("attribution without object, field and evidence")
 	}
 	switch att.ReasoningAdapter {
 	case "llm", "rules", "fault":
@@ -205,21 +198,19 @@ func (s *Service) Attribute(ctx context.Context, id string) error {
 	}
 	rctx, endCorr := s.d.Instrument.Stage(ctx, "correlate")
 	var changes []ports.Change
-	known := map[string]bool{}
 	for _, c := range sc.Changes {
 		if !c.At.After(sc.WindowEnd) {
 			changes = append(changes, c)
 		}
 	}
-	for _, e := range sc.Evidence {
-		known[e.ID] = true
-	}
 	endCorr(nil)
 	actx, endAttr := s.d.Instrument.Stage(rctx, "attribute")
 	actx, cancel := context.WithTimeout(actx, s.d.Policy.ReasoningTimout)
+	before := s.rstatus()
 	att, rerr := s.d.Reasoning.Attribute(actx, ports.AttributionRequest{Incident: inc, Changes: changes, Evidence: sc.Evidence})
 	cancel()
 	endAttr(rerr)
+	after := s.rstatus()
 	var reason string
 	out := &att
 	switch {
@@ -227,12 +218,18 @@ func (s *Service) Attribute(ctx context.Context, id string) error {
 		reason = "reasoning unavailable: " + rerr.Error()
 		out = insufficient("reasoning adapter unavailable; manual review required")
 	default:
-		if verr := checkAttribution(out, known); verr != nil {
+		if verr := normalizeAttribution(out); verr != nil {
 			reason = "reasoning output rejected: " + verr.Error()
 			out = insufficient("reasoning output rejected by validation; manual review required")
 		}
 	}
-	s.d.Instrument.Degraded(reason != "")
+	s.d.Instrument.Degraded(reason != "" || after.Degraded)
+	if len(after.Providers) == 0 && after.Adapter != "" {
+		s.d.Instrument.Breaker(after.Adapter, after.BreakerCode)
+	}
+	for name, code := range after.Providers {
+		s.d.Instrument.Breaker(name, code)
+	}
 	needs := out.Confidence == "insufficient_evidence"
 	return s.withRetry(ctx, id, func() error {
 		return s.d.Store.InTx(ctx, func(tx ports.Tx) error {
@@ -265,6 +262,19 @@ func (s *Service) Attribute(ctx context.Context, id string) error {
 			p := map[string]any{"confidence": out.Confidence, "adapter": out.ReasoningAdapter, "evidence": ev, "object": out.ObjectKind + "/" + out.ObjectName, "field": out.Field}
 			if reason != "" {
 				p["degraded"] = reason
+			}
+			if after.LastRejection != "" && after.LastRejection != before.LastRejection {
+				if err := s.hist(tx, id, "reasoning_guardrail_rejected", "platform", map[string]any{"rejection": after.LastRejection, "adapter": after.Adapter}); err != nil {
+					return err
+				}
+			}
+			if after.Fallbacks > before.Fallbacks {
+				if err := s.hist(tx, id, "reasoning_fallback", "platform", map[string]any{"adapter": after.Adapter, "to": out.ReasoningAdapter, "breaker_code": after.BreakerCode, "reason": after.LastRejection}); err != nil {
+					return err
+				}
+			}
+			if len(out.InjectionFlags) > 0 {
+				p["injection_flags"] = len(out.InjectionFlags)
 			}
 			if err := s.hist(tx, id, domain.EvCauseAttributed, "platform", p); err != nil {
 				return err

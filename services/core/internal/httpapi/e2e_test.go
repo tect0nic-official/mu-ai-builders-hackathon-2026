@@ -15,9 +15,9 @@ import (
 
 	"github.com/tect0nic-official/mu-ai-builders-hackathon-2026/services/core/internal/adapters/fixture"
 	"github.com/tect0nic-official/mu-ai-builders-hackathon-2026/services/core/internal/adapters/memstore"
-	"github.com/tect0nic-official/mu-ai-builders-hackathon-2026/services/core/internal/adapters/reasoningstub"
 	"github.com/tect0nic-official/mu-ai-builders-hackathon-2026/services/core/internal/adapters/remediation/sim"
 	"github.com/tect0nic-official/mu-ai-builders-hackathon-2026/services/core/internal/app"
+	"github.com/tect0nic-official/mu-ai-builders-hackathon-2026/services/core/internal/bootstrap"
 	"github.com/tect0nic-official/mu-ai-builders-hackathon-2026/services/core/internal/config"
 	"github.com/tect0nic-official/mu-ai-builders-hackathon-2026/services/core/internal/domain"
 	"github.com/tect0nic-official/mu-ai-builders-hackathon-2026/services/core/internal/httpapi"
@@ -65,8 +65,16 @@ type env struct {
 	seq   int
 }
 
+// noCause never proposes a cause (operator-review path).
+type noCause struct{}
+
+func (noCause) Attribute(context.Context, ports.AttributionRequest) (domain.Attribution, error) {
+	return domain.Attribution{Confidence: "insufficient_evidence", ReasoningAdapter: "rules"}, nil
+}
+
 func newEnv(t *testing.T, r ports.Reasoning) *env {
 	t.Helper()
+	t.Setenv("REASONING_ADAPTER", "rules")
 	slo, err := config.LoadSLO("../../config/slo.yaml")
 	if err != nil {
 		t.Fatal(err)
@@ -83,10 +91,18 @@ func newEnv(t *testing.T, r ports.Reasoning) *env {
 	}
 	clk := &fakeClock{t: time.Date(2026, 12, 4, 10, 0, 0, 0, time.UTC)}
 	store := memstore.New(clk)
+	m := telemetry.NewMetrics("api-t")
 	src := fixture.NewSource("../../../../fixtures/corrected")
 	sm := sim.New(src)
-	m := telemetry.NewMetrics("api-t")
-	svc, err := app.New(app.Deps{Instrument: telemetry.NewInstr(m), Store: store, Scenarios: src, Reasoning: r, Remediation: sm, Clock: clk, Policy: pol, InstanceID: "api-t"})
+	var rstat func() app.ReasoningStatus
+	if r == nil {
+		ra, err := bootstrap.NewReasoning(config.Env{ConfigDir: "../../config", FixturesDir: "../../../../fixtures/corrected"}, "rules", src, slo.SafetyPolicy())
+		if err != nil {
+			t.Fatal(err)
+		}
+		r, rstat = ra, bootstrap.ReasoningStatus(ra)
+	}
+	svc, err := app.New(app.Deps{ReasoningStatus: rstat, Instrument: telemetry.NewInstr(m), Store: store, Scenarios: src, Reasoning: r, Remediation: sm, Clock: clk, Policy: pol, InstanceID: "api-t"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -165,9 +181,9 @@ func rollback(inc map[string]any) (planID, actID string) {
 	return p["id"].(string), ""
 }
 
-func TestScenarioAFullLifecycle(t *testing.T) {
-	e := newEnv(t, goodReasoning{})
-	id := e.attributed("A")
+func TestFullLifecycleScenarioD(t *testing.T) {
+	e := newEnv(t, nil)
+	id := e.attributed("D")
 	inc := e.expect(e.do("GET", "/incidents/"+id, "viewer", "", nil), 200, "")
 	if inc.M["status"] != "ATTRIBUTED" || inc.M["severity"] != "SEV-1" {
 		t.Fatalf("got %v %v", inc.M["status"], inc.M["severity"])
@@ -221,8 +237,8 @@ func TestScenarioAFullLifecycle(t *testing.T) {
 }
 
 func TestVerificationFailureReplansWithoutLoop(t *testing.T) {
-	e := newEnv(t, goodReasoning{})
-	id := e.attributed("A")
+	e := newEnv(t, nil)
+	id := e.attributed("D")
 	pl := e.do("POST", "/incidents/"+id+"/plans", "operator", e.key(), nil)
 	planID, actID := rollback(pl.M)
 	e.expect(e.do("POST", "/incidents/"+id+"/approvals", "approver", e.key(), map[string]any{"plan_id": planID, "action_id": actID, "decision": "approve", "reason": "ok"}), 200, "")
@@ -240,28 +256,8 @@ func TestVerificationFailureReplansWithoutLoop(t *testing.T) {
 	}
 }
 
-func TestScenarioHFailedRemediationEscalates(t *testing.T) {
-	e := newEnv(t, goodReasoning{})
-	id := e.attributed("H")
-	pl := e.do("POST", "/incidents/"+id+"/plans", "operator", e.key(), nil)
-	planID, actID := rollback(pl.M)
-	e.expect(e.do("POST", "/incidents/"+id+"/approvals", "approver", e.key(), map[string]any{"plan_id": planID, "action_id": actID, "decision": "approve", "reason": "ok"}), 200, "")
-	r := e.expect(e.do("POST", "/incidents/"+id+"/actions", "operator", e.key(), map[string]any{"plan_id": planID, "action_id": actID}), 200, "")
-	if r.M["status"] != "ESCALATED" {
-		t.Fatalf("status %v", r.M["status"])
-	}
-	for _, a := range r.M["plans"].([]any)[0].(map[string]any)["actions"].([]any) {
-		m := a.(map[string]any)
-		if m["kind"] == "roll_back" && m["state"] != "compensated" {
-			t.Fatalf("state %v", m["state"])
-		}
-	}
-	// no loop: executing again is refused
-	e.expect(e.do("POST", "/incidents/"+id+"/actions", "operator", e.key(), map[string]any{"plan_id": planID, "action_id": actID}), 409, "INVALID_TRANSITION")
-}
-
 func TestStubReasoningNeedsReviewThenCorrection(t *testing.T) {
-	e := newEnv(t, reasoningstub.Stub{})
+	e := newEnv(t, noCause{})
 	id := e.attributed("A")
 	inc := e.do("GET", "/incidents/"+id, "viewer", "", nil)
 	if inc.M["status"] != "NEEDS_REVIEW" {
@@ -281,7 +277,7 @@ func TestStubReasoningNeedsReviewThenCorrection(t *testing.T) {
 }
 
 func TestKillSwitchLowersAllToL0(t *testing.T) {
-	e := newEnv(t, goodReasoning{})
+	e := newEnv(t, nil)
 	for _, s := range []string{"A", "B"} {
 		e.expect(e.do("POST", "/scenarios/"+s+"/run", "operator", e.key(), nil), 201, "")
 	}
@@ -314,7 +310,7 @@ func TestKillSwitchLowersAllToL0(t *testing.T) {
 }
 
 func TestErrorsAndValidationOrder(t *testing.T) {
-	e := newEnv(t, goodReasoning{})
+	e := newEnv(t, nil)
 	id := e.attributed("A")
 	// unknown ids -> 404, never substituted
 	e.expect(e.do("GET", "/incidents/INC-999", "viewer", "", nil), 404, "NOT_FOUND")
@@ -351,33 +347,8 @@ func TestErrorsAndValidationOrder(t *testing.T) {
 	}
 }
 
-func TestSelfHealRefusalRecordedAndEscalates(t *testing.T) {
-	e := newEnv(t, goodReasoning{})
-	id := e.attributed("G")
-	pl := e.do("POST", "/incidents/"+id+"/plans", "operator", e.key(), nil)
-	planID := pl.M["plans"].([]any)[0].(map[string]any)["id"].(string)
-	var circuit string
-	for _, a := range pl.M["plans"].([]any)[0].(map[string]any)["actions"].([]any) {
-		if a.(map[string]any)["kind"] == "circuit_break" {
-			circuit = a.(map[string]any)["id"].(string)
-		}
-	}
-	e.expect(e.do("POST", "/incidents/"+id+"/approvals", "approver", e.key(), map[string]any{"plan_id": planID, "action_id": circuit, "decision": "approve", "reason": "ok"}), 200, "")
-	r := e.expect(e.do("POST", "/incidents/"+id+"/actions", "operator", e.key(), map[string]any{"plan_id": planID, "action_id": circuit}), 409, "INVALID_TRANSITION")
-	if r.M["guard"] != domain.GuardSelfHeal {
-		t.Fatalf("guard %v", r.M["guard"])
-	}
-	got := e.do("GET", "/incidents/"+id, "viewer", "", nil)
-	if got.M["status"] != "ESCALATED" {
-		t.Fatalf("status %v", got.M["status"])
-	}
-	if h := e.do("GET", "/history/"+id, "viewer", "", nil); !bytes.Contains(h.Raw, []byte(domain.EvActionRefused)) {
-		t.Fatal("refusal not in history")
-	}
-}
-
 func TestApprovalTimeoutEscalatesNeverApproves(t *testing.T) {
-	e := newEnv(t, goodReasoning{})
+	e := newEnv(t, nil)
 	id := e.attributed("A")
 	e.expect(e.do("POST", "/incidents/"+id+"/plans", "operator", e.key(), nil), 201, "")
 	if n, _ := e.svc.SweepApprovals(context.Background()); n != 0 {
@@ -399,8 +370,8 @@ func TestApprovalTimeoutEscalatesNeverApproves(t *testing.T) {
 }
 
 func TestConcurrentSameKeyAppliesOnce(t *testing.T) {
-	e := newEnv(t, goodReasoning{})
-	id := e.attributed("A")
+	e := newEnv(t, nil)
+	id := e.attributed("D")
 	pl := e.do("POST", "/incidents/"+id+"/plans", "operator", e.key(), nil)
 	planID, actID := rollback(pl.M)
 	e.expect(e.do("POST", "/incidents/"+id+"/approvals", "approver", e.key(), map[string]any{"plan_id": planID, "action_id": actID, "decision": "approve", "reason": "ok"}), 200, "")
@@ -432,7 +403,7 @@ func TestConcurrentSameKeyAppliesOnce(t *testing.T) {
 }
 
 func TestOpsEndpoints(t *testing.T) {
-	e := newEnv(t, goodReasoning{})
+	e := newEnv(t, nil)
 	e.attributed("A")
 	e.do("GET", "/services", "viewer", "", nil)
 	if r := e.expect(e.do("GET", "/healthz", "viewer", "", nil), 200, ""); r.M["instance_id"] != "api-t" {
@@ -466,5 +437,112 @@ func TestOpsEndpoints(t *testing.T) {
 	res, _ = http.DefaultClient.Do(req)
 	if res.Header.Get("Access-Control-Allow-Origin") != "" {
 		t.Error("cors evil origin allowed")
+	}
+}
+
+func TestAttributionAcrossScenarios(t *testing.T) {
+	want := map[string][2]string{
+		"A": {"ledger-service", "maxConnections"}, "B": {"ledger-service-canary", "canary"}, "C": {"gateway-local-ratelimit", "token_bucket"},
+		"D": {"payments-to-ledger", "retries"}, "F": {"ledger-service", "maxConnections"}, "G": {"ledger-service", "maxConnections"},
+	}
+	for sc, w := range want {
+		e := newEnv(t, nil)
+		id := e.attributed(sc)
+		inc := e.do("GET", "/incidents/"+id, "viewer", "", nil)
+		a, _ := inc.M["attribution"].(map[string]any)
+		if inc.M["status"] != "ATTRIBUTED" || a["object_name"] != w[0] || !strings.Contains(fmt.Sprint(a["field"]), w[1]) || a["reasoning_adapter"] != "rules" || a["status"] != "proposed" {
+			t.Errorf("%s: status=%v attribution=%v", sc, inc.M["status"], a)
+		}
+		if a["injection_flags"] == nil {
+			t.Errorf("%s: injection_flags missing", sc)
+		}
+	}
+	e := newEnv(t, nil)
+	inc := e.do("GET", "/incidents/"+e.attributed("E"), "viewer", "", nil)
+	a := inc.M["attribution"].(map[string]any)
+	if inc.M["severity"] != "SEV-2" || inc.M["status"] != "NEEDS_REVIEW" || !strings.Contains(fmt.Sprint(a["narrative"]), "payments-api-") {
+		t.Errorf("E: sev=%v status=%v narrative=%v", inc.M["severity"], inc.M["status"], a["narrative"])
+	}
+}
+
+func approveAndPlan(e *env, id string) (planID, actID string) {
+	pl := e.expect(e.do("POST", "/incidents/"+id+"/plans", "operator", e.key(), nil), 201, "")
+	planID, actID = rollback(pl.M)
+	return planID, actID
+}
+
+func (e *env) approve(id, planID, actID string) {
+	e.expect(e.do("POST", "/incidents/"+id+"/approvals", "approver", e.key(), map[string]any{"plan_id": planID, "action_id": actID, "decision": "approve", "reason": "ok"}), 200, "")
+}
+
+func TestScenarioFHumanHoldNeverBypassedByApproval(t *testing.T) {
+	e := newEnv(t, nil)
+	id := e.attributed("F")
+	planID, actID := approveAndPlan(e, id)
+	act := map[string]any{"plan_id": planID, "action_id": actID}
+	r := e.expect(e.do("POST", "/incidents/"+id+"/actions", "operator", e.key(), act), 409, "APPROVAL_MISSING")
+	if d := fmt.Sprint(r.M["detail"]); !strings.Contains(d, "tanvir") || !strings.Contains(d, "22 minutes") {
+		t.Fatalf("detail should name the human and minutes: %v", d)
+	}
+	if got := e.do("GET", "/incidents/"+id, "viewer", "", nil); got.M["status"] != "AWAITING_APPROVAL" {
+		t.Fatalf("state must be unchanged, got %v", got.M["status"])
+	}
+	e.approve(id, planID, actID)
+	r = e.expect(e.do("POST", "/incidents/"+id+"/actions", "operator", e.key(), act), 409, "RECENT_HUMAN_CHANGE")
+	if r.M["human"] == nil || r.M["changed_at"] == nil || r.M["detail"] == nil {
+		t.Fatalf("body %s", r.Raw)
+	}
+	got := e.do("GET", "/incidents/"+id, "viewer", "", nil)
+	if got.M["status"] != "ESCALATED" {
+		t.Fatalf("F must end escalated/propose-only, got %v", got.M["status"])
+	}
+	if e.sim.Applied() != 0 {
+		t.Fatal("platform reverted a human's recent change")
+	}
+	if h := e.do("GET", "/history/"+id, "viewer", "", nil); !bytes.Contains(h.Raw, []byte(domain.GuardHumanRecency)) {
+		t.Fatalf("refusal guard not recorded: %s", h.Raw)
+	}
+}
+
+func TestScenarioGSelfHealOwnedPathRefusesRollBack(t *testing.T) {
+	e := newEnv(t, nil)
+	id := e.attributed("G")
+	planID, actID := approveAndPlan(e, id)
+	e.approve(id, planID, actID)
+	r := e.expect(e.do("POST", "/incidents/"+id+"/actions", "operator", e.key(), map[string]any{"plan_id": planID, "action_id": actID}), 409, "INVALID_TRANSITION")
+	if r.M["guard"] != domain.GuardSelfHeal {
+		t.Fatalf("guard %v", r.M["guard"])
+	}
+	if got := e.do("GET", "/incidents/"+id, "viewer", "", nil); got.M["status"] != "ESCALATED" || e.sim.Applied() != 0 {
+		t.Fatalf("status %v applied %d", got.M["status"], e.sim.Applied())
+	}
+}
+
+func TestScenarioHFailedRemediationEscalates(t *testing.T) {
+	e := newEnv(t, nil)
+	id := e.attributed("H") // rules abstain; the operator supplies the cause
+	e.expect(e.do("POST", "/incidents/"+id+"/attribution", "operator", e.key(), map[string]any{"decision": "correct", "reason": "pool cap commit",
+		"correction": map[string]any{"object_kind": "DestinationRule", "object_name": "ledger-service", "field": "trafficPolicy.connectionPool.tcp.maxConnections", "confidence": "medium"}}), 200, "")
+	planID, actID := approveAndPlan(e, id)
+	e.approve(id, planID, actID)
+	act := map[string]any{"plan_id": planID, "action_id": actID}
+	r := e.expect(e.do("POST", "/incidents/"+id+"/actions", "operator", e.key(), act), 200, "")
+	if r.M["status"] != "ESCALATED" {
+		t.Fatalf("status %v", r.M["status"])
+	}
+	for _, a := range r.M["plans"].([]any)[0].(map[string]any)["actions"].([]any) {
+		if m := a.(map[string]any); m["kind"] == "roll_back" && m["state"] != "compensated" {
+			t.Fatalf("state %v", m["state"])
+		}
+	}
+	e.expect(e.do("POST", "/incidents/"+id+"/actions", "operator", e.key(), act), 409, "INVALID_TRANSITION") // no loop
+}
+
+func TestDeclineMovesAttributedToNeedsReview(t *testing.T) {
+	e := newEnv(t, nil)
+	id := e.attributed("D")
+	r := e.expect(e.do("POST", "/incidents/"+id+"/attribution", "operator", e.key(), map[string]any{"decision": "decline", "reason": "wrong object"}), 200, "")
+	if r.M["status"] != "NEEDS_REVIEW" || r.M["attribution"].(map[string]any)["status"] != "declined" {
+		t.Fatalf("%s", r.Raw)
 	}
 }

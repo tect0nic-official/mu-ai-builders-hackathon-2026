@@ -24,9 +24,12 @@ type Source struct {
 	dir   string
 	mu    sync.Mutex
 	cache map[string]*ports.Scenario
+	raw   map[string]*Scenario
 }
 
-func NewSource(dir string) *Source { return &Source{dir: dir, cache: map[string]*ports.Scenario{}} }
+func NewSource(dir string) *Source {
+	return &Source{dir: dir, cache: map[string]*ports.Scenario{}, raw: map[string]*Scenario{}}
+}
 
 func (s *Source) Scenario(ctx context.Context, id string) (*ports.Scenario, error) {
 	if !idRe.MatchString(id) {
@@ -49,6 +52,7 @@ func (s *Source) Scenario(ctx context.Context, id string) (*ports.Scenario, erro
 	}
 	sc := convert(f)
 	s.cache[id] = sc
+	s.raw[id] = f
 	return sc, nil
 }
 
@@ -127,7 +131,7 @@ func convert(f *Scenario) *ports.Scenario {
 		sc.Evidence = append(sc.Evidence, domain.Evidence{ID: m.ID, Kind: "metric", Ref: m.Name, Label: domain.LabelMeasured,
 			Summary: fmt.Sprintf("%s=%v %v", m.Name, m.Value, m.Labels)})
 	}
-	for _, l := range f.LogLines {
+	for _, l := range f.Logs {
 		msg := l.Message
 		if len(msg) > 240 {
 			msg = msg[:240]
@@ -149,6 +153,9 @@ func convert(f *Scenario) *ports.Scenario {
 		Pods        map[string][]string `json:"pods"`
 		Canary      []json.RawMessage   `json:"active_canary_routes"`
 		DecisionAt  *time.Time          `json:"decision_time"`
+		Controllers []struct {
+			SelfHeal bool `json:"self_heal"`
+		} `json:"controllers"`
 		Remediation *struct {
 			Note string `json:"note"`
 		} `json:"remediation_attempt"`
@@ -161,6 +168,9 @@ func convert(f *Scenario) *ports.Scenario {
 			sc.Pods = append(sc.Pods, p...)
 		}
 		sc.CanaryRoutes = len(ctx.Canary) > 0
+		for _, c := range ctx.Controllers {
+			sc.SelfHeal = sc.SelfHeal || c.SelfHeal
+		}
 		if ctx.DecisionAt != nil {
 			sc.DecisionTime = ctx.DecisionAt.UTC()
 		}
@@ -177,3 +187,14 @@ func convert(f *Scenario) *ports.Scenario {
 var _ ports.ScenarioSource = (*Source)(nil)
 
 func isNotExist(err error) bool { return errors.Is(err, fs.ErrNotExist) }
+
+// AttributionInput returns the normalised reasoning input for a scenario.
+func (s *Source) AttributionInput(ctx context.Context, id, service string, pol domain.SafetyPolicy) (domain.AttributionInput, error) {
+	if _, err := s.Scenario(ctx, id); err != nil {
+		return domain.AttributionInput{}, err
+	}
+	s.mu.Lock()
+	raw := s.raw[id]
+	s.mu.Unlock()
+	return raw.AttributionInput(service, pol), nil
+}

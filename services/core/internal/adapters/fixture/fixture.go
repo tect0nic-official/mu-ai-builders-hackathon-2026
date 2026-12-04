@@ -44,6 +44,8 @@ type Revision struct {
 	CommittedAt   time.Time `json:"committed_at"`
 	Message       string    `json:"message"`
 	IsEmergency   bool      `json:"is_emergency"`
+	MergedAt      time.Time `json:"merged_at"`
+	SyncedAt      time.Time `json:"synced_at"`
 }
 
 type Scenario struct {
@@ -54,16 +56,8 @@ type Scenario struct {
 	Observations []domain.Observation `json:"-"`
 	Metrics      []Metric             `json:"metric_series"`
 	Revisions    []Revision           `json:"config_revisions"`
-	LogLines     []LogLine            `json:"log_lines"`
-}
-
-type LogLine struct {
-	ID        string    `json:"id"`
-	Timestamp time.Time `json:"timestamp"`
-	Service   string    `json:"service"`
-	Level     string    `json:"level"`
-	Message   string    `json:"message"`
-	TraceID   *string   `json:"trace_id"`
+	Logs         []LogRecord          `json:"log_lines"`
+	Spans        []SpanRecord         `json:"trace_spans"`
 }
 
 // MetricValue returns the first metric called name whose labels contain all of want.
@@ -126,7 +120,9 @@ func Load(r io.Reader) (*Scenario, error) {
 		case "config_revisions":
 			err = dec.Decode(&sc.Revisions)
 		case "log_lines":
-			err = dec.Decode(&sc.LogLines)
+			err = dec.Decode(&sc.Logs)
+		case "trace_spans":
+			err = dec.Decode(&sc.Spans)
 		case "request_observations":
 			sc.Observations, err = decodeObservations(dec)
 		default:

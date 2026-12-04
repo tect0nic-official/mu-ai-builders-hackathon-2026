@@ -36,6 +36,7 @@ type Instrument interface {
 	Stage(ctx context.Context, stage string) (context.Context, func(error))
 	Burn(incident, service string, v float64)
 	Degraded(bool)
+	Breaker(provider string, code int)
 }
 
 type nopInstrument struct{}
@@ -45,6 +46,7 @@ func (nopInstrument) Stage(ctx context.Context, _ string) (context.Context, func
 }
 func (nopInstrument) Burn(string, string, float64) {}
 func (nopInstrument) Degraded(bool)                {}
+func (nopInstrument) Breaker(string, int)          {}
 
 type Deps struct {
 	Store       ports.Store
@@ -55,7 +57,9 @@ type Deps struct {
 	Policy      Policy
 	InstanceID  string
 	Instrument  Instrument
-	Log         *slog.Logger
+	// ReasoningStatus reports adapter health (breaker, fallbacks); nil = unknown.
+	ReasoningStatus func() ReasoningStatus
+	Log             *slog.Logger
 }
 
 type Service struct {
@@ -347,4 +351,33 @@ func (s *Service) Services(ctx context.Context) ([]ports.ServiceInfo, error) {
 
 func (s *Service) Revisions(ctx context.Context, path string) ([]ports.Change, error) {
 	return s.d.Scenarios.Revisions(ctx, path)
+}
+
+// ReasoningStatus is a snapshot of the reasoning adapter's health.
+type ReasoningStatus struct {
+	Adapter       string
+	BreakerCode   int // 0 closed, 1 open, 2 half-open
+	Degraded      bool
+	Fallbacks     int64
+	LastRejection string
+	Providers     map[string]int // provider -> breaker code
+}
+
+func (s *Service) rstatus() ReasoningStatus {
+	if s.d.ReasoningStatus == nil {
+		return ReasoningStatus{}
+	}
+	return s.d.ReasoningStatus()
+}
+
+// ReasoningHealth returns up|degraded|down for readiness.
+func (s *Service) ReasoningHealth() string {
+	st := s.rstatus()
+	switch {
+	case st.BreakerCode == 1:
+		return "down"
+	case st.Degraded || st.BreakerCode == 2:
+		return "degraded"
+	}
+	return "up"
 }
