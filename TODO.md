@@ -36,6 +36,7 @@ Rule: depth before breadth. One scenario through the whole chain beats eight hal
 
 ## Done
 - [x] Review question skips ruled-out changes (#141)
+- [x] Scenario/e2e/lifecycle tests run on both Postgres and in-memory stores in CI (#139)
 - [x] Part II slo_eval persisted; N/R/H outcomes per acceptance (#136)
 - [x] Console UI: sidebar, KPI header, tabs, SVG charts, scenario category cards (#135)
 - [x] Web UI layout + deslop pass (#131)

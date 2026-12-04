@@ -308,20 +308,24 @@ func acceptH(t *testing.T, e *env, id string) {
 }
 
 func TestAcceptanceCorrected(t *testing.T) {
-	runAcceptance(t, "../../../../fixtures/corrected", true)
+	forEachStore(t, func(t *testing.T) {
+		runAcceptance(t, "../../../../fixtures/corrected", true)
+	})
 }
 
 // TestAcceptanceOtherSeed regenerates fixtures with another seed and re-checks the same numbers.
 func TestAcceptanceOtherSeed(t *testing.T) {
-	py, err := exec.LookPath("python3")
-	if err != nil {
-		t.Skip("python3 missing")
-	}
-	out := t.TempDir()
-	gen := filepath.Join("..", "..", "..", "..", "tools", "make_fixtures.py")
-	if b, err := exec.Command(py, "-I", gen, "--seed", "11", "--out", out).CombinedOutput(); err != nil {
-		t.Skipf("generator failed: %v %s", err, b)
-	}
-	t.Run("corrected", func(t *testing.T) { runAcceptance(t, filepath.Join(out, "corrected"), true) })
-	t.Run("part1", func(t *testing.T) { runAcceptance(t, out, false) })
+	forEachStore(t, func(t *testing.T) {
+		py, err := exec.LookPath("python3")
+		if err != nil {
+			t.Skip("python3 missing")
+		}
+		out := t.TempDir()
+		gen := filepath.Join("..", "..", "..", "..", "tools", "make_fixtures.py")
+		if b, err := exec.Command(py, "-I", gen, "--seed", "11", "--out", out).CombinedOutput(); err != nil {
+			t.Skipf("generator failed: %v %s", err, b)
+		}
+		t.Run("corrected", func(t *testing.T) { runAcceptance(t, filepath.Join(out, "corrected"), true) })
+		t.Run("part1", func(t *testing.T) { runAcceptance(t, out, false) })
+	})
 }
