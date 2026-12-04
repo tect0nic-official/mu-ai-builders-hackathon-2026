@@ -35,6 +35,8 @@ type Policy struct {
 	// ConfidenceProb maps a confidence label to its nominal probability (config; R14 Brier score).
 	ConfidenceProb map[string]float64
 	ActionTimeout  time.Duration
+	// ExecutionMode: ModeOutbox queues remediation for the worker (202); ModeInline (or empty) runs it in the request.
+	ExecutionMode string
 	// Verification: window, hold and simulator baseline (slo.yaml verification:).
 	Verification domain.VerificationPolicy
 	// MaxAutonomy caps PATCH /incidents/{id}/autonomy (agent.yaml autonomy.max); empty = L3.
@@ -95,6 +97,7 @@ type Service struct {
 	edge  string
 	tel   telState
 	bus   *domain.EventBus
+	slo   *sloState
 }
 
 func New(d Deps) (*Service, error) {
@@ -136,7 +139,7 @@ func New(d Deps) (*Service, error) {
 	if len(names) == 0 {
 		return nil, errors.New("app: policy has no edge-path service")
 	}
-	svc := &Service{d: d, chain: chain, edge: names[0], bus: &domain.EventBus{}}
+	svc := &Service{d: d, chain: chain, edge: names[0], bus: &domain.EventBus{}, slo: &sloState{}}
 	svc.d.Store = evStore{Store: d.Store, s: svc}
 	svc.subscribe()
 	return svc, nil

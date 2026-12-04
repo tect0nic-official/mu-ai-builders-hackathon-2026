@@ -92,7 +92,7 @@ func newStack(t *testing.T, adapter string) *stack {
 }
 
 func (s *stack) env(instance string) config.Env {
-	return config.Env{Store: "postgres", DatabaseURL: s.url, ConfigDir: "../../config", FixturesDir: "../../../../fixtures/corrected",
+	return config.Env{Store: "postgres", ExecutionMode: "outbox", DatabaseURL: s.url, ConfigDir: "../../config", FixturesDir: "../../../../fixtures/corrected",
 		InstanceID: instance, TelemetryAdapter: "fixture", OTLPEndpoint: "http://" + s.colAddr}
 }
 
@@ -301,7 +301,7 @@ func (s *stack) lifecycle(hook func(phase string)) outcome {
 			switch {
 			case res.Code == 200 && res.M["replayed"] == true:
 				replays.Add(1)
-			case res.Code == 200:
+			case res.Code == 202:
 				firsts.Add(1)
 			default:
 				other.Add(1)
@@ -313,7 +313,8 @@ func (s *stack) lifecycle(hook func(phase string)) outcome {
 	if firsts.Load() != 1 || replays.Load() != 19 || other.Load() != 0 {
 		t.Errorf("parallel execute: first=%d replays=%d other=%d (want 1/19/0)", firsts.Load(), replays.Load(), other.Load())
 	}
-	hook("after-execute")
+	hook("after-execute")                             // 202 queued: a hook may kill the worker between enqueue and execute
+	s.waitStatus(a1, id, "VERIFYING", 90*time.Second) // the (restarted) worker executes it exactly once
 	s.must(s.do(a1, "POST", "/incidents/"+id+"/verification", "operator", s.key(), map[string]any{"cause_removed": true, "symptom_resolved": true, "notes": "ok"}), 200)
 	s.must(s.do(a2, "POST", "/incidents/"+id+"/closure", "operator", s.key(), map[string]any{"summary": "rolled back"}), 200)
 	inc := s.waitStatus(a1, id, "RESOLVED", 10*time.Second)

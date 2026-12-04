@@ -16,6 +16,8 @@ export interface Indicator {
   ladder_assumption?: "strict" | "sustained" | "clean_prior"; ladder_assumption_note?: string;
   budget_period_minutes?: number; budget_total_minutes?: number; budget_consumed_minutes?: number;
   budget_remaining_fraction?: number; budget_remaining_minutes?: number;
+  canary_health?: { requests: number; errors: number; error_rate: number };
+  shed?: { requests: number; rejected: number; rate: number };
 }
 export interface Evidence { id: string; kind: "metric" | "log" | "trace" | "change"; ref: string; summary: string; label: EvidenceLabel }
 export interface EvidenceGap { kind: string; detail: string; blocks_attribution: boolean }
@@ -60,7 +62,7 @@ export interface BlastRadius { affected_services: string[]; user_visible: boolea
 export interface Action {
   id: string; kind: "retry_backoff" | "refresh" | "circuit_break" | "fall_back" | "roll_back" | "quarantine" | "escalate" | "shed_load";
   target: string; idempotent: boolean; reversible: boolean; blast_radius: "low" | "medium" | "high"; requires_approval: boolean; hold_minutes?: number;
-  state: "proposed" | "approved" | "refused" | "executed" | "failed" | "compensated"; refusal?: { guard: string; reason: string };
+  state: "proposed" | "approved" | "queued" | "refused" | "executed" | "failed" | "compensated"; refusal?: { guard: string; reason: string };
 }
 export interface Plan { id: string; incident_id: string; actions: Action[]; status: "draft" | "awaiting_approval" | "approved" | "rejected" | "executed" | "escalated"; created_by: string; hold?: boolean }
 export interface VerificationMeasure {
@@ -80,7 +82,7 @@ export interface Incident {
   plans: Plan[]; verification: Verification | null;
   slo_eval?: SLOEval;
   budget_consumed_fraction: number; created_at: string; updated_at: string;
-  severity_reason?: string; recurrence_of?: string;
+  severity_reason?: string; recurrence_of?: string; review_question?: string;
   closure?: Closure; reopens?: Reopening[];
   observations_total?: number; deduplicated?: number; symptoms?: Symptom[];
 }
@@ -124,6 +126,12 @@ export interface ErrorBody {
   fields?: Record<string, string> | string[]; required_role?: string; human?: string; changed_at?: string; manual_review?: boolean;
 }
 
+export interface SloTier { tier: number; long: string; short: string; factor: number; action: "page" | "ticket" }
+export interface SloState {
+  version: number; objective: number; window_days: number; updated_by?: string; updated_at?: string;
+  burn_rate_ladder: SloTier[];
+}
+export interface SloPut { objective?: number; window_days?: number; ladder?: SloTier[] }
 export type SagaStepName = "safety_chain" | "open_pr" | "approval" | "merge_pr" | "sync" | "verify";
 export type SagaStepStatus = "pending" | "done" | "failed" | "held" | "compensated" | "compensation_failed";
 export interface SagaStep { step: SagaStepName; status: SagaStepStatus; detail?: string; at: string }

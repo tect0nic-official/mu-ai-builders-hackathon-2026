@@ -38,6 +38,7 @@ func main() {
 		os.Exit(1)
 	}
 	defer rt.Close()
+	go rt.WatchSLO(ctx, bootstrap.SLOReloadInterval)
 	if env.Store == "memory" { // dev mode: no separate worker process
 		go (&worker.Worker{Svc: rt.Svc, Store: rt.Store, Instance: env.InstanceID, Metrics: rt.Metrics, Log: log, Probe: rt.TelemetryProbe}).Run(ctx)
 	}

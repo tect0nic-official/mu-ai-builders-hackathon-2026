@@ -13,15 +13,13 @@ import (
 func (s *Service) counterConfig() domain.CounterSLOConfig {
 	cfg := s.d.Policy.Counters
 	cfg.Service = s.edge
-	if sv, ok := s.d.Policy.Services[s.edge]; ok {
+	if sv, ok := s.edgeSLO(); ok {
 		cfg.Objective = sv.Objective
 		if sv.BudgetingMethod != "" {
 			cfg.Method = sv.BudgetingMethod
 		}
 	}
-	if len(cfg.Tiers) == 0 {
-		cfg.Tiers = s.d.Policy.Tiers
-	}
+	cfg.Tiers = s.tiers() // live availability ladder (PUT /slo / hot reload)
 	return cfg
 }
 
@@ -68,7 +66,7 @@ func (s *Service) observeCounters(sc *ports.Scenario) (domain.Indicator, *domain
 			subsetFire = true
 		}
 	}
-	if period := time.Duration(s.d.Policy.Services[s.edge].WindowDays) * 24 * time.Hour; period > 0 {
+	if period := s.budgetPeriod(); period > 0 {
 		ind.BudgetConsumed = ind.RawErrorRate / (1 - cfg.Objective) * float64(time.Duration(ev.Points)*cfg.Step) / float64(period)
 	}
 	sev := domain.Sev3

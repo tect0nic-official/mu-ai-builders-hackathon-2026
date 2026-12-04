@@ -116,6 +116,9 @@ type Indicator struct {
 	BudgetRemainingFraction float64 `json:"budget_remaining_fraction"`
 	BudgetRemainingMinutes  float64 `json:"budget_remaining_minutes"`
 	NoData                  bool    `json:"no_data,omitempty"`
+	// Errata 9: user-affecting signals the exclusions remove from the edge SLI, reported separately.
+	CanaryHealth *CanaryHealth `json:"canary_health,omitempty"`
+	Shed         *ShedRate     `json:"shed,omitempty"`
 }
 
 type Evidence struct {
@@ -274,6 +277,7 @@ const (
 	ActionExecuted    ActionState = "executed"
 	ActionFailed      ActionState = "failed"
 	ActionCompensated ActionState = "compensated"
+	ActionQueued      ActionState = "queued" // accepted, waiting for the outbox worker to execute
 )
 
 type Refusal struct {
@@ -389,8 +393,10 @@ type Incident struct {
 	ObservationsTotal int       `json:"observations_total"`
 	Deduplicated      int       `json:"deduplicated"`
 	Symptoms          []Symptom `json:"symptoms"`
-	CreatedAt         time.Time `json:"created_at"`
-	UpdatedAt         time.Time `json:"updated_at"`
+	// ReviewQuestion is the one specific question a NEEDS_REVIEW incident asks the operator.
+	ReviewQuestion string    `json:"review_question,omitempty"`
+	CreatedAt      time.Time `json:"created_at"`
+	UpdatedAt      time.Time `json:"updated_at"`
 }
 
 // Closure is recorded when an incident is closed and preserved across reopens.

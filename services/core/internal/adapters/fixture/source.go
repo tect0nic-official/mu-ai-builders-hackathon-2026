@@ -162,7 +162,7 @@ func convert(f *Scenario) *ports.Scenario {
 	for _, r := range f.Revisions {
 		sc.Changes = append(sc.Changes, ports.Change{ID: r.ID, Source: revSource(r), Repository: r.Repository, Path: r.Path, ObjectKind: r.ObjectKind,
 			ObjectName: r.ObjectName, Field: r.Field, PreviousValue: r.PreviousValue, CurrentValue: r.CurrentValue, Author: r.Author,
-			Message: r.Message, At: r.CommittedAt.UTC(), IsEmergency: r.IsEmergency, IsHuman: isHuman(r.Author)})
+			Message: r.Message, At: r.CommittedAt.UTC(), MergedAt: r.MergedAt.UTC(), SyncedAt: r.SyncedAt.UTC(), IsEmergency: r.IsEmergency, IsHuman: isHuman(r.Author)})
 		sc.Evidence = append(sc.Evidence, domain.Evidence{ID: r.ID, Kind: "change", Ref: r.CommitSHA, Label: domain.LabelMeasured,
 			Summary: fmt.Sprintf("%s/%s %s: %s -> %s by %s", r.ObjectKind, r.ObjectName, r.Field, r.PreviousValue, r.CurrentValue, r.Author)})
 	}

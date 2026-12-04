@@ -15,6 +15,12 @@ export function IndicatorPanel({ ind }: { ind: Indicator }) {
           <tr><th scope="row" className="text-left font-normal">{t("ind.userVisible")}</th><td>{ind.user_visible.requests}</td><td>{ind.user_visible.errors}</td><td className="font-semibold">{pct(ind.user_visible.error_rate)}</td></tr>
         </tbody>
       </table>
+      {(ind.canary_health || ind.shed) && (
+        <p className="mt-2 text-sm" title={t("ind.separate")}>
+          {ind.canary_health && <span className="mr-4">{t("ind.canary")}: <b>{pct(ind.canary_health.error_rate)}</b> ({ind.canary_health.errors}/{ind.canary_health.requests})</span>}
+          {ind.shed && <span>{t("ind.shed")}: <b>{pct(ind.shed.rate)}</b> ({ind.shed.rejected}/{ind.shed.requests})</span>}
+        </p>
+      )}
       <table className="mt-3 w-full text-sm">
         <caption className="text-left text-xs text-slate-600 dark:text-slate-400">{t("ind.exclusions")}</caption>
         <thead><tr className="text-left text-slate-600 dark:text-slate-400"><th scope="col">{t("col.rule")}</th><th scope="col">{t("col.enabled")}</th><th scope="col">{t("col.removed")}</th><th scope="col">{t("col.rateWithout")}</th></tr></thead>

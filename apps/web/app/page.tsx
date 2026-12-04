@@ -39,7 +39,7 @@ export default function Dashboard() {
         </div>
       )}
       {engaged && <div role="alert" className="rounded border border-red-300 bg-red-50 p-2 text-sm text-red-800 dark:border-red-600 dark:bg-red-950 dark:text-red-200">{t("tpl.killSwitch")}</div>}
-      <nav className="flex gap-3 text-sm"><Link className="text-blue-700 underline dark:text-sky-400" href="/calibration">{t("sec.calibration")}</Link></nav>
+      <nav className="flex gap-3 text-sm"><Link className="text-blue-700 underline dark:text-sky-400" href="/calibration">{t("sec.calibration")}</Link><Link className="text-blue-700 underline dark:text-sky-400" href="/slo">{t("sl.title")}</Link></nav>
       <OpsLinks />
       <div className="grid gap-3 md:grid-cols-2">
         <Card title={t("sec.dependencies")}>

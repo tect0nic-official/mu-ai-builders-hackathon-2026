@@ -1,5 +1,5 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { api, paths } from "@/lib/api";
 import { useMutation } from "@/lib/hooks";
 import { useI18n } from "@/lib/i18n";
@@ -28,7 +28,7 @@ function ActionRow({ id, plan, a, onChange }: { id: string; plan: Plan; a: Actio
         <Badge tone={a.blast_radius === "high" ? "red" : a.blast_radius === "medium" ? "amber" : "gray"}>{t("plan.blast")} {a.blast_radius}</Badge>
       </td>
       <td>
-        <Badge tone={a.state === "refused" || a.state === "failed" ? "red" : a.state === "executed" ? "green" : "blue"}>{te("act", a.state)}</Badge>
+        <Badge tone={a.state === "refused" || a.state === "failed" ? "red" : a.state === "executed" ? "green" : a.state === "queued" ? "amber" : "blue"}>{te("act", a.state)}</Badge>
         {a.refusal && <p className="mt-1 text-xs text-red-700 dark:text-red-300">{t("tpl.guardBlocked", { guard: a.refusal.guard, reason: a.refusal.reason })}</p>}
         {replayed && <p className="mt-1"><Badge tone="purple">{t("plan.replayed")}</Badge></p>}
       </td>
@@ -40,7 +40,7 @@ function ActionRow({ id, plan, a, onChange }: { id: string; plan: Plan; a: Actio
           <Btn tone="red" pending={appr.pending} disabled={!reason} onClick={() => decide("reject")}>{t("btn.reject")}</Btn>
           <Btn pending={appr.pending} disabled={!reason || !edits} onClick={() => decide("edit")}>{t("btn.edit")}</Btn>
           <Btn tone="blue" pending={appr.pending} disabled={!reason} onClick={() => decide("escalate")}>{t("btn.escalate")}</Btn>
-          <Btn tone="green" pending={exec.pending} disabled={a.state === "refused" || a.state === "executed"} onClick={() => void exec.run(null)}>{t("btn.execute")}</Btn>
+          <Btn tone="green" pending={exec.pending} disabled={a.state === "refused" || a.state === "executed" || a.state === "queued"} onClick={() => void exec.run(null)}>{t("btn.execute")}</Btn>
         </div>
         <ErrorBox error={appr.error} />
         <ErrorBox error={exec.error} />
@@ -52,6 +52,13 @@ function ActionRow({ id, plan, a, onChange }: { id: string; plan: Plan; a: Actio
 export function PlansPanel({ id, plans, onChange }: { id: string; plans: Plan[]; onChange: () => void }) {
   const { t } = useI18n();
   const mk = useMutation((_: null, key) => api.post<Incident>(paths.plans(id), {}, key), onChange);
+  // POST /actions answers 202 (queued for the outbox worker): poll fast until no action is queued.
+  const queued = plans.some((p) => p.actions.some((a) => a.state === "queued"));
+  useEffect(() => {
+    if (!queued) return;
+    const timer = setInterval(onChange, 1000);
+    return () => clearInterval(timer);
+  }, [queued, onChange]);
   return (
     <Card title={t("sec.plans")} right={<Btn pending={mk.pending} onClick={() => void mk.run(null)}>{t("btn.buildPlan")}</Btn>}>
       <ErrorBox error={mk.error} />
