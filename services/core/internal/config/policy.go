@@ -60,6 +60,13 @@ type SLO struct {
 		Factor float64  `yaml:"factor"`
 		Action string   `yaml:"action"`
 	} `yaml:"burn_rate_ladder"`
+	// Ladder governs windows longer than the data (errata 5); Incidents governs recurrence linking.
+	LadderCfg struct {
+		LongWindowAssumption string `yaml:"long_window_assumption"` // strict|sustained|clean_prior
+	} `yaml:"ladder"`
+	IncidentsCfg struct {
+		RecurrenceWindow Duration `yaml:"recurrence_window"`
+	} `yaml:"incidents"`
 	Counters struct {
 		Step                 Duration `yaml:"step"`
 		MinCoverage          float64  `yaml:"min_coverage"`
@@ -295,4 +302,20 @@ func (s *SLO) CounterSLO(service string) (domain.CounterSLOConfig, bool) {
 		cfg.LatencyTiers = append(cfg.LatencyTiers, domain.LadderTier{Tier: t.Tier, Long: time.Duration(t.Long), Short: time.Duration(t.Short), Factor: t.Factor, Action: t.Action})
 	}
 	return cfg, true
+}
+
+// LadderAssumption returns the configured long-window assumption (default sustained).
+func (s *SLO) LadderAssumption() string {
+	if m := s.LadderCfg.LongWindowAssumption; domain.ValidAssumption(m) {
+		return m
+	}
+	return domain.AssumeSustained
+}
+
+// RecurrenceWindow is how long after an incident's creation a same object+field incident links as a recurrence.
+func (s *SLO) RecurrenceWindow() time.Duration {
+	if d := time.Duration(s.IncidentsCfg.RecurrenceWindow); d > 0 {
+		return d
+	}
+	return 24 * time.Hour
 }

@@ -72,7 +72,7 @@ func newEnvFx(t *testing.T, r ports.Reasoning, fxDir string) *env {
 	}
 	rules, _ := slo.ExclusionRules()
 	pol := app.Policy{Services: map[string]domain.ServiceSLO{}, Rules: rules, Tiers: slo.Tiers(), Safety: slo.SafetyPolicy(), Recovery: agent.RecoveryPolicy(),
-		ApprovalTimeout: agent.ApprovalTimeout(), DefaultAutonomy: domain.Autonomy(agent.Autonomy.Default)}
+		LadderAssume: slo.LadderAssumption(), RecurrenceWindow: slo.RecurrenceWindow(), ApprovalTimeout: agent.ApprovalTimeout(), DefaultAutonomy: domain.Autonomy(agent.Autonomy.Default)}
 	for n := range slo.Services {
 		pol.Services[n], _ = slo.Service(n)
 	}

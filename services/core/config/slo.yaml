@@ -8,7 +8,19 @@ services:
     measured_at: gateway-edge
     objective: 0.999          # 99.9%
     window_days: 30
-    budgeting_method: occurrences   # Part II (R8): occurrences | timeslices
+    budgeting_method: occurrences   # Errata 5: a 5-minute fixture has no 1h/6h/1d/3d window. Assumption for windows longer than the data:
+#   sustained   (default) the observed error rate held for the whole window ("14.4x sustained", statement l.1161)
+#   clean_prior the unobserved part was clean at the observed request rate (A: 1h burn 11.8x, no page)
+#   strict      the tier reports insufficient_data and cannot fire
+ladder:
+  long_window_assumption: sustained
+
+# Incident recurrence: a new incident for the same object+field within this window of an earlier one
+# links recurrence_of to it.
+incidents:
+  recurrence_window: 24h
+
+# Part II (R8): occurrences | timeslices
 
 exclusions:                   # R1: show what each rule removed, and the indicator without it
   - id: canary-route

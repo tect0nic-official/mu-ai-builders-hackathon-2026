@@ -161,6 +161,7 @@ type Scenario struct {
 	UpstreamTotal    int64
 	UpstreamRetry    int64
 	Pods             []string
+	AffectedPods     []string // pods named by error evidence (logs, error spans, metric labels), a subset of Pods when known
 	CanaryRoutes     bool
 	SelfHeal         bool   // scenario declares a self-healing controller that owns the changed path
 	RemediationFails string // non-empty: the prior revision is also broken (scenario H); the note

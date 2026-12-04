@@ -89,20 +89,28 @@ type tx struct {
 }
 
 const incCols = `id, coalesce(scenario,''), service, status, processing_state, coalesce(severity,''), coalesce(autonomy,''),
- coalesce(summary,''), indicator, attribution, blast_radius, verification, coalesce(budget_consumed_fraction,0)::float8, version, created_at, updated_at`
+ coalesce(summary,''), indicator, attribution, blast_radius, verification, coalesce(budget_consumed_fraction,0)::float8, version, created_at, updated_at, extra`
 
 type queryer interface {
 	Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error)
 	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
 }
 
+// incExtra holds incident fields without their own column (migration 0004).
+type incExtra struct {
+	SeverityReason string             `json:"severity_reason,omitempty"`
+	Closure        *domain.Closure    `json:"closure,omitempty"`
+	Reopens        []domain.Reopening `json:"reopens,omitempty"`
+	RecurrenceOf   string             `json:"recurrence_of,omitempty"`
+}
+
 func scanIncident(r pgx.Row) (domain.Incident, int, error) {
 	var i domain.Incident
 	var status, sev, aut string
-	var ind, attr, blast, ver []byte
+	var ind, attr, blast, ver, extra []byte
 	var v int
 	if err := r.Scan(&i.ID, &i.Scenario, &i.Service, &status, &i.ProcessingState, &sev, &aut, &i.Summary,
-		&ind, &attr, &blast, &ver, &i.BudgetConsumed, &v, &i.CreatedAt, &i.UpdatedAt); err != nil {
+		&ind, &attr, &blast, &ver, &i.BudgetConsumed, &v, &i.CreatedAt, &i.UpdatedAt, &extra); err != nil {
 		return i, 0, err
 	}
 	i.Status, i.Severity, i.Autonomy = domain.Status(status), domain.Severity(sev), domain.Autonomy(aut)
@@ -115,6 +123,13 @@ func scanIncident(r pgx.Row) (domain.Incident, int, error) {
 				return i, 0, err
 			}
 		}
+	}
+	if len(extra) > 0 {
+		var x incExtra
+		if err := json.Unmarshal(extra, &x); err != nil {
+			return i, 0, err
+		}
+		i.SeverityReason, i.Closure, i.Reopens, i.RecurrenceOf = x.SeverityReason, x.Closure, x.Reopens, x.RecurrenceOf
 	}
 	i.Plans = []domain.Plan{}
 	return i, v, nil
@@ -185,13 +200,17 @@ func (t *tx) SaveIncident(i domain.Incident) error {
 	attr, _ := jsonOrNull(i.Attribution)
 	blast, _ := jsonOrNull(i.BlastRadius)
 	ver, _ := jsonOrNull(i.Verification)
+	extra, err := json.Marshal(incExtra{SeverityReason: i.SeverityReason, Closure: i.Closure, Reopens: i.Reopens, RecurrenceOf: i.RecurrenceOf})
+	if err != nil {
+		return err
+	}
 	i.UpdatedAt = t.clock.Now()
 	if v, read := t.versions[i.ID]; read {
 		tag, err := t.tx.Exec(t.ctx, `UPDATE incidents SET scenario=$2, service=$3, status=$4, processing_state=$5, severity=$6, autonomy=$7,
-		 summary=$8, indicator=$9, attribution=$10, blast_radius=$11, verification=$12, budget_consumed_fraction=$13, updated_at=$14, version=version+1
+		 summary=$8, indicator=$9, attribution=$10, blast_radius=$11, verification=$12, budget_consumed_fraction=$13, updated_at=$14, extra=$16, version=version+1
 		 WHERE id=$1 AND version=$15`,
 			i.ID, i.Scenario, i.Service, string(i.Status), i.ProcessingState, string(i.Severity), string(i.Autonomy), i.Summary,
-			ind, attr, blast, ver, i.BudgetConsumed, i.UpdatedAt, v)
+			ind, attr, blast, ver, i.BudgetConsumed, i.UpdatedAt, v, extra)
 		if err != nil {
 			return err
 		}
@@ -204,9 +223,9 @@ func (t *tx) SaveIncident(i domain.Incident) error {
 			i.CreatedAt = i.UpdatedAt
 		}
 		if _, err := t.tx.Exec(t.ctx, `INSERT INTO incidents (id, scenario, service, status, processing_state, severity, autonomy, summary, indicator,
-		 attribution, blast_radius, verification, budget_consumed_fraction, created_at, updated_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)`,
+		 attribution, blast_radius, verification, budget_consumed_fraction, created_at, updated_at, extra) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16)`,
 			i.ID, i.Scenario, i.Service, string(i.Status), i.ProcessingState, string(i.Severity), string(i.Autonomy), i.Summary,
-			ind, attr, blast, ver, i.BudgetConsumed, i.CreatedAt, i.UpdatedAt); err != nil {
+			ind, attr, blast, ver, i.BudgetConsumed, i.CreatedAt, i.UpdatedAt, extra); err != nil {
 			return err
 		}
 		t.versions[i.ID] = 1

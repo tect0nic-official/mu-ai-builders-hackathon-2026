@@ -75,6 +75,7 @@ func NewRouter(o Options) http.Handler {
 	mux.HandleFunc("POST /incidents/{id}/actions", post(s, o.Service.Execute))
 	mux.HandleFunc("POST /incidents/{id}/verification", post(s, o.Service.Verify))
 	mux.HandleFunc("POST /incidents/{id}/closure", post(s, o.Service.Close))
+	mux.HandleFunc("POST /incidents/{id}/reopen", post(s, o.Service.Reopen))
 	mux.HandleFunc("POST /incidents/{id}/takeover", post(s, o.Service.Takeover))
 	mux.HandleFunc("POST /control/kill-switch", s.killSwitch)
 	mux.HandleFunc("GET /control", s.control)
