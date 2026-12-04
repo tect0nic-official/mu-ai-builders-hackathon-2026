@@ -11,8 +11,8 @@ export type Intent = { kind: "approve" | "execute"; n: number } | null;
 
 function ActionRow({ id, plan, a, onChange, intent }: { id: string; plan: Plan; a: Action; onChange: () => void; intent?: Intent }) {
   const { t, te } = useI18n();
-  const [reason, setReason] = useState("");
-  const [edits, setEdits] = useState("");
+  const [reason, setReason] = useState(() => t("plan.reasonSuggest", { kind: a.kind, target: a.target }));
+  const [edits, setEdits] = useState(() => JSON.stringify({ kind: a.kind, target: a.target }));
   const [replayed, setReplayed] = useState(false);
   const exec = useMutation((_: null, key) => api.post<Incident>(paths.actions(id), { plan_id: plan.id, action_id: a.id, idempotency_key: key }, key), (r) => { setReplayed(!!r.replayed); onChange(); });
   const appr = useMutation((arg: { decision: string; edits?: unknown }, key) => api.post<Incident>(paths.approvals(id), { plan_id: plan.id, action_id: a.id, reason, ...arg }, key), onChange);
