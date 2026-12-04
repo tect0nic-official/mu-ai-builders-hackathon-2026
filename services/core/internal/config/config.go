@@ -32,6 +32,9 @@ type Env struct {
 	// NotifyAdapter selects the Notification adapter: log | none. NotifyWebhookURL optionally also posts there.
 	NotifyAdapter    string
 	NotifyWebhookURL string
+	// GithubIssueRepo (owner/name) and PATToken back the github Notification adapter.
+	GithubIssueRepo string
+	PATToken        string
 	// BulkheadMax bounds concurrent calls per outbound adapter; RetryBudgetPercent caps retries as a percentage of requests.
 	BulkheadMax        int
 	RetryBudgetPercent int
@@ -65,6 +68,8 @@ func Load() (Env, error) {
 		LiveWindow:         getenv("TELEMETRY_LIVE_WINDOW", "now"),
 		NotifyAdapter:      getenv("NOTIFY_ADAPTER", "log"),
 		NotifyWebhookURL:   os.Getenv("NOTIFY_WEBHOOK_URL"),
+		GithubIssueRepo:    os.Getenv("GITHUB_ISSUE_REPO"),
+		PATToken:           os.Getenv("PAT_TOKEN"),
 		RemediationAdapter: getenv("REMEDIATION_ADAPTER", "sim"),
 		GitOpsRepoDir:      getenv("GITOPS_REPO_DIR", "data/gitops.git"),
 		BulkheadMax:        atoi(getenv("BULKHEAD_MAX", "16"), 16),
@@ -82,9 +87,9 @@ func Load() (Env, error) {
 		errs0 = append(errs0, errors.New("TELEMETRY_LIVE_WINDOW must be now or scenario"))
 	}
 	switch e.NotifyAdapter {
-	case "log", "none":
+	case "log", "none", "github":
 	default:
-		errs0 = append(errs0, errors.New("NOTIFY_ADAPTER must be log or none"))
+		errs0 = append(errs0, errors.New("NOTIFY_ADAPTER must be log, none or github"))
 	}
 	switch e.RemediationAdapter {
 	case "sim", "gitpr":
