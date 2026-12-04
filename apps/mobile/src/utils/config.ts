@@ -1,6 +1,6 @@
 import type { Role } from "../types";
 
-export const DEFAULT_BASE_URL = "http://10.0.2.2:8080";
+export const DEFAULT_BASE_URL = process.env.EXPO_PUBLIC_API_URL ?? "http://160.25.5.64:8080";
 export const DEFAULT_ACTOR = "oncall";
 export const DEFAULT_ROLE: Role = "operator";
 export type ThemeMode = "light" | "dark";

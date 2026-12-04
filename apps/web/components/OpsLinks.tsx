@@ -8,7 +8,7 @@ type OpsLink = { label: string; href: string; ping?: boolean };
 const DOT: Record<PingState, string> = { checking: "bg-slate-400 dark:bg-slate-500", up: "bg-green-600 dark:bg-emerald-400", down: "bg-red-600 dark:bg-red-400" };
 const PING_WORD: Record<PingState, string> = { checking: "checking", up: "up", down: "down" };
 
-/** Empty or missing env value falls back to the documented local default. */
+/** Empty or missing env value falls back to a default on the host the UI is served from (__HOST__ is resolved in the browser). */
 const url = (value: string | undefined, fallback: string) => (value && value.trim() !== "" ? value.trim() : fallback);
 
 const GITHUB_MAIN = "https://github.com/tect0nic-official/mu-ai-builders-hackathon-2026";
@@ -17,22 +17,22 @@ const GROUPS: { title: string; links: OpsLink[] }[] = [
   {
     title: "Observability",
     links: [
-      { label: "Grafana", href: url(process.env.NEXT_PUBLIC_OPS_GRAFANA_URL, "http://localhost:3001") },
-      { label: "Prometheus", href: url(process.env.NEXT_PUBLIC_OPS_PROMETHEUS_URL, "http://localhost:9090") },
-      { label: "Prometheus alerts", href: url(process.env.NEXT_PUBLIC_OPS_PROMETHEUS_ALERTS_URL, "http://localhost:9090/alerts") },
-      { label: "Loki (Grafana Explore)", href: url(process.env.NEXT_PUBLIC_OPS_LOKI_URL, "http://localhost:3001/explore") },
-      { label: "Tempo (Grafana Explore)", href: url(process.env.NEXT_PUBLIC_OPS_TEMPO_URL, "http://localhost:3001/explore") },
-      { label: "OTel Collector health", href: url(process.env.NEXT_PUBLIC_OPS_OTEL_HEALTH_URL, "http://localhost:13133") },
+      { label: "Grafana", href: url(process.env.NEXT_PUBLIC_OPS_GRAFANA_URL, "http://__HOST__:3001") },
+      { label: "Prometheus", href: url(process.env.NEXT_PUBLIC_OPS_PROMETHEUS_URL, "http://__HOST__:9090") },
+      { label: "Prometheus alerts", href: url(process.env.NEXT_PUBLIC_OPS_PROMETHEUS_ALERTS_URL, "http://__HOST__:9090/alerts") },
+      { label: "Loki (Grafana Explore)", href: url(process.env.NEXT_PUBLIC_OPS_LOKI_URL, "http://__HOST__:3001/explore") },
+      { label: "Tempo (Grafana Explore)", href: url(process.env.NEXT_PUBLIC_OPS_TEMPO_URL, "http://__HOST__:3001/explore") },
+      { label: "OTel Collector health", href: url(process.env.NEXT_PUBLIC_OPS_OTEL_HEALTH_URL, "http://__HOST__:13133") },
     ],
   },
   {
     title: "Platform",
     links: [
-      { label: "API via nginx (/readyz)", href: url(process.env.NEXT_PUBLIC_OPS_API_READYZ_URL, "http://localhost:8080/readyz"), ping: true },
-      { label: "api-1 metrics", href: url(process.env.NEXT_PUBLIC_OPS_API1_METRICS_URL, "http://localhost:8001/metrics"), ping: true },
-      { label: "api-2 metrics", href: url(process.env.NEXT_PUBLIC_OPS_API2_METRICS_URL, "http://localhost:8002/metrics"), ping: true },
-      { label: "worker metrics", href: url(process.env.NEXT_PUBLIC_OPS_WORKER_METRICS_URL, "http://localhost:8003/metrics"), ping: true },
-      { label: "nginx status", href: url(process.env.NEXT_PUBLIC_OPS_NGINX_STATUS_URL, "http://localhost:8080/nginx_status") },
+      { label: "API via nginx (/readyz)", href: url(process.env.NEXT_PUBLIC_OPS_API_READYZ_URL, "http://__HOST__:8080/readyz"), ping: true },
+      { label: "api-1 metrics", href: url(process.env.NEXT_PUBLIC_OPS_API1_METRICS_URL, "http://__HOST__:8001/metrics"), ping: true },
+      { label: "api-2 metrics", href: url(process.env.NEXT_PUBLIC_OPS_API2_METRICS_URL, "http://__HOST__:8002/metrics"), ping: true },
+      { label: "worker metrics", href: url(process.env.NEXT_PUBLIC_OPS_WORKER_METRICS_URL, "http://__HOST__:8003/metrics"), ping: true },
+      { label: "nginx status", href: url(process.env.NEXT_PUBLIC_OPS_NGINX_STATUS_URL, "http://__HOST__:8080/nginx_status") },
     ],
   },
   {
@@ -76,7 +76,16 @@ function usePing(href: string, enabled: boolean): PingState {
   return state;
 }
 
-function OpsLinkItem({ label, href, ping }: OpsLink) {
+function useResolvedHref(href: string): string {
+  const [resolved, setResolved] = useState(href.replace("__HOST__", "localhost"));
+  useEffect(() => {
+    setResolved(href.replace("__HOST__", window.location.hostname));
+  }, [href]);
+  return resolved;
+}
+
+function OpsLinkItem({ label, href: rawHref, ping }: OpsLink) {
+  const href = useResolvedHref(rawHref);
   const state = usePing(href, !!ping);
   return (
     <li>
