@@ -10,6 +10,10 @@ FROM gcr.io/distroless/static:nonroot
 COPY --from=build /out/api /out/worker /out/seed /out/migrate /
 COPY --from=build /src/services/core/config /config
 COPY fixtures/corrected /fixtures
+# Code resolves FIXTURES_DIR/../{advanced,agentic,llm-recordings} (scenarios I-R, fault replay, offline AI replay)
+COPY fixtures/advanced /advanced
+COPY fixtures/agentic /agentic
+COPY fixtures/llm-recordings /llm-recordings
 COPY db/postgres/migrations /migrations
 ENV CONFIG_DIR=/config FIXTURES_DIR=/fixtures MIGRATIONS_DIR=/migrations
 USER nonroot:nonroot
