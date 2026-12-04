@@ -32,7 +32,7 @@ export function AttributionCard({ id, a, onChange }: { id: string; a: Attributio
         <dt className="text-slate-600 dark:text-slate-400">{t("attr.object")}</dt><dd>{a.object_kind}/{a.object_name}</dd>
         <dt className="text-slate-600 dark:text-slate-400">{t("attr.field")}</dt><dd>{a.field}: <code className="text-red-700 dark:text-red-300">{a.previous_value}</code> → <code className="text-green-700 dark:text-green-300">{a.current_value}</code></dd>
         <dt className="text-slate-600 dark:text-slate-400">{t("attr.change")}</dt><dd><code>{a.change_event}</code> {t("attr.via")} {a.change_source}</dd>
-        <dt className="text-slate-600 dark:text-slate-400">{t("attr.authorTime")}</dt><dd>{a.author} · {fmt(a.changed_at)}</dd>
+        <dt className="text-slate-600 dark:text-slate-400">{t("attr.authorTime")}</dt><dd>{a.author} · {fmt(a.changed_at)}<span className="text-xs text-slate-500 dark:text-slate-400"> ({t("common.scenarioTime")})</span></dd>
       </dl>
       <p className="mt-2 text-sm">{a.narrative}</p>
       <section aria-label={t("attr.evidence")} className="mt-3">

@@ -79,6 +79,7 @@ export default function IncidentPage({ params }: { params: Promise<{ id: string 
               </span>
             </div>
             <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">{i.summary.startsWith(`${i.service}:`) ? i.summary : `${i.service}: ${i.summary}`}</h1>
+            <p className="-mt-2 text-xs text-slate-500 dark:text-slate-400">{t("inc.scenarioTimeNote")}</p>
             <section aria-label={t("inc.adminSummary")} className="rounded-lg border border-sky-200 bg-sky-50 p-4 dark:border-sky-800 dark:bg-sky-950">
               <h2 className="text-xs font-semibold uppercase tracking-wide text-sky-800 dark:text-sky-300">{t("inc.adminSummary")}</h2>
               <p className="mt-1 text-base leading-relaxed text-slate-900 dark:text-slate-100">{i.attribution?.admin_summary || i.summary}</p>
