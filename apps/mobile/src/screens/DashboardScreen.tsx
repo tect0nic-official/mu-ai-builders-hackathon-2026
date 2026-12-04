@@ -35,6 +35,8 @@ function roleTone(role: string): Tone {
   return "gray";
 }
 
+type TKey = Parameters<ReturnType<typeof useI18n>["t"]>[0];
+
 export function DashboardScreen() {
   const { t } = useI18n();
   const colors = useThemeColors();
@@ -194,7 +196,7 @@ export function DashboardScreen() {
 
       <Card
         title={t("sec.runScenario")}
-        right={<Badge tone="gray">A–Q</Badge>}
+        right={<Badge tone="gray">A–R</Badge>}
       >
         <View style={styles.scenarioGrid}>
           {SCENARIOS.map((scenario) => {
@@ -203,7 +205,7 @@ export function DashboardScreen() {
               <Pressable
                 key={scenario}
                 accessibilityRole="button"
-                accessibilityLabel={`Run scenario ${scenario}`}
+                accessibilityLabel={`${t("scn.run", { s: scenario })}: ${t(`scn.${scenario}.title` as TKey)}`}
                 disabled={runningScenario !== null}
                 onPress={() => runScenario(scenario)}
                 style={({ pressed }) => [
@@ -217,6 +219,10 @@ export function DashboardScreen() {
                 ) : (
                   <Text style={styles.scenarioLabel}>{scenario}</Text>
                 )}
+                <View style={styles.scenarioText}>
+                  <Text style={styles.scenarioTitle}>{t(`scn.${scenario}.title` as TKey)}</Text>
+                  <Text style={styles.scenarioDesc}>{t(`scn.${scenario}.desc` as TKey)}</Text>
+                </View>
               </Pressable>
             );
           })}
@@ -224,7 +230,7 @@ export function DashboardScreen() {
         <View style={styles.runNote}>
           <Play size={12} color={colors.textMuted} />
           <Text style={styles.runNoteText}>
-            Part I: A–H · Part II (72h SLO): I–Q. Each run creates an incident with a fresh id.
+            Part I: A–H · Part II (72h SLO): I–R. Each run creates an incident with a fresh id.
           </Text>
         </View>
         {lastRun ? (
@@ -333,15 +339,20 @@ const createStyles = (colors: ColorTokens) =>
   pendingText: { color: colors.amber, fontSize: typography.fontSize.xs },
   scenarioGrid: { flexDirection: "row", flexWrap: "wrap", gap: 7 },
   scenarioButton: {
-    width: 43,
-    height: 40,
+    width: "48%",
+    flexGrow: 1,
+    flexDirection: "row",
+    gap: 6,
+    padding: 6,
     borderRadius: spacing.borderRadiusSm,
     borderWidth: 1,
     borderColor: colors.borderStrong,
     backgroundColor: colors.backgroundElevated,
-    alignItems: "center",
-    justifyContent: "center"
+    alignItems: "flex-start"
   },
+  scenarioText: { flex: 1 },
+  scenarioTitle: { color: colors.textPrimary, fontSize: typography.fontSize.xs, fontWeight: "700" },
+  scenarioDesc: { color: colors.textMuted, fontSize: 10 },
   scenarioPressed: { backgroundColor: colors.cardPressed, borderColor: colors.accent },
   scenarioDimmed: { opacity: 0.45 },
   scenarioLabel: { color: colors.textPrimary, fontSize: typography.fontSize.base, fontWeight: "800", fontFamily: typography.fontFamily.mono },

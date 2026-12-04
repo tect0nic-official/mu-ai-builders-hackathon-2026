@@ -13,6 +13,7 @@ import { RoleSwitcher } from "@/components/RoleSwitcher";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { Badge, Btn, Card, ErrorBox, inputCls, pct, sevTone, statusTone } from "@/components/ui";
 
+type TKey = Parameters<ReturnType<typeof useI18n>["t"]>[0];
 const SCENARIO_GROUPS = [{ label: "scn.baseline", ids: "ABCDEFGH".split("") }, { label: "scn.advanced", ids: "IJKLMNOPQR".split("") }] as const;
 const DEMO_READY: Readyz = { status: "ok", instance_id: "demo", dependencies: { postgres: "up", llm: "degraded", collector: "up" } };
 const DEMO_CONTROL: Control = { kill_switch: false, default_autonomy: "L1" };
@@ -59,7 +60,12 @@ export default function Dashboard() {
       <Card title={t("sec.runScenario")}>
         {SCENARIO_GROUPS.map((g) => (
           <div key={g.label} className="mb-2"><h3 className="mb-1 text-xs font-semibold text-slate-600 dark:text-slate-400">{t(g.label)}</h3>
-            <div className="grid grid-cols-[repeat(auto-fill,minmax(2.5rem,1fr))] gap-2">{g.ids.map((s) => { const off = missing.includes(s); return <Btn key={s} pending={run.pending} disabled={off} title={off ? t("scn.unavailable", { s }) : t("scn.run", { s })} onClick={() => void run.run(s)}>{s}</Btn>; })}</div></div>
+            <div className="grid grid-cols-2 gap-2 md:grid-cols-3 lg:grid-cols-4">{g.ids.map((s) => { const off = missing.includes(s); return (
+              <button key={s} type="button" disabled={off || run.pending} aria-busy={run.pending} title={off ? t("scn.unavailable", { s }) : t("scn.run", { s })} aria-label={`${t("scn.run", { s })}: ${t(`scn.${s}.title` as TKey)}`} onClick={() => void run.run(s)}
+                className="flex items-start gap-2 rounded border border-slate-300 bg-slate-100 p-2 text-left hover:bg-slate-200 disabled:cursor-not-allowed disabled:opacity-50 dark:border-slate-700 dark:bg-slate-800 dark:hover:bg-slate-700">
+                <span className="text-2xl font-bold leading-none">{s}</span>
+                <span className="min-w-0"><span className="block text-sm font-semibold">{t(`scn.${s}.title` as TKey)}</span><span className="block text-xs text-slate-600 dark:text-slate-400">{t(`scn.${s}.desc` as TKey)}</span></span>
+              </button>); })}</div></div>
         ))}
         <ErrorBox error={run.error} />
       </Card>
