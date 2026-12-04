@@ -33,6 +33,8 @@ type Policy struct {
 	// ConfidenceProb maps a confidence label to its nominal probability (config; R14 Brier score).
 	ConfidenceProb map[string]float64
 	ActionTimeout  time.Duration
+	// Verification: window, hold and simulator baseline (slo.yaml verification:).
+	Verification domain.VerificationPolicy
 }
 
 // Instrument receives telemetry; the zero value is a no-op.

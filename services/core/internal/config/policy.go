@@ -93,6 +93,12 @@ type SLO struct {
 			SelfHeal bool   `yaml:"self_heal"`
 		} `yaml:"self_heal_controllers"`
 	} `yaml:"safety"`
+	Verification struct {
+		Window            Duration `yaml:"window"`
+		HoldMinutes       int      `yaml:"hold_minutes"`
+		UpstreamErrorMax  int64    `yaml:"upstream_error_max_events"`
+		BaselineErrorRate float64  `yaml:"sim_baseline_error_rate"`
+	} `yaml:"verification"`
 	Timezone struct {
 		Store   string `yaml:"store"`
 		Display string `yaml:"display"`
@@ -153,6 +159,9 @@ func ParseSLO(b []byte) (*SLO, error) {
 	}
 	if s.Safety.HumanChangeHoldMinutes < 0 {
 		return nil, fmt.Errorf("slo: human_change_hold_minutes < 0")
+	}
+	if s.Verification.HoldMinutes < 0 || s.Verification.BaselineErrorRate < 0 || s.Verification.BaselineErrorRate >= 1 {
+		return nil, fmt.Errorf("slo: bad verification settings")
 	}
 	if _, err := s.ExclusionRules(); err != nil {
 		return nil, err
@@ -249,6 +258,12 @@ func (s *SLO) Service(name string) (domain.ServiceSLO, bool) {
 	return domain.ServiceSLO{Name: name, EdgePath: sv.EdgePath, MeasuredAt: sv.MeasuredAt, Objective: sv.Objective, WindowDays: sv.WindowDays, BudgetingMethod: sv.BudgetingMethod}, true
 }
 
+// VerificationPolicy is the R12 verification window, hold time and simulator baseline.
+func (s *SLO) VerificationPolicy() domain.VerificationPolicy {
+	return domain.VerificationPolicy{Window: time.Duration(s.Verification.Window), Hold: time.Duration(s.Verification.HoldMinutes) * time.Minute,
+		UpstreamErrorMax: s.Verification.UpstreamErrorMax, BaselineErrorRate: s.Verification.BaselineErrorRate}
+}
+
 func (s *SLO) SafetyPolicy() domain.SafetyPolicy {
 	p := domain.SafetyPolicy{HumanChangeHold: time.Duration(s.Safety.HumanChangeHoldMinutes) * time.Minute, EmergencyPattern: s.Safety.EmergencyPattern, ContenderWindow: time.Duration(s.Safety.ContenderWindowMinutes) * time.Minute}
 	for _, c := range s.Safety.SelfHealControllers {
@@ -266,6 +281,7 @@ func (a *Agent) RecoveryPolicy() domain.RecoveryPolicy {
 		"roll_back":                  domain.ActRollBack,
 		"quarantine":                 domain.ActQuarantine,
 		"fall_back":                  domain.ActFallBack,
+		"shed_load":                  domain.ActShedLoad,
 	}
 	p := domain.RecoveryPolicy{PerAction: map[domain.ActionKind]domain.Autonomy{}}
 	for k, v := range a.Autonomy.PerAction {

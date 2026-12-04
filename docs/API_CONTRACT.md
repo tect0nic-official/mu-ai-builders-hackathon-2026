@@ -55,7 +55,7 @@ interface HistoryEvent { id: string; entity_id: string; type: string; at: string
 interface Incident {
   id: string; scenario: string; service: string; summary: string; status: Status; processing_state: "idle"|"processing"|"failed";
   severity: Severity; autonomy: Autonomy; indicator: Indicator; attribution: Attribution|null; blast_radius: BlastRadius|null;
-  plans: Plan[]; verification: { cause_removed: boolean; symptom_resolved: boolean; at: string }|null;
+  plans: Plan[]; verification: Verification|null;
   slo_eval?: SLOEval;   // Part II scenarios I-Q only (72h of 1-minute counters, R8)
   budget_consumed_fraction: number; created_at: string; updated_at: string;
 }
@@ -94,7 +94,7 @@ A later proposal whose mechanism signature (object_kind + field + failure_mode, 
 | POST | `/incidents/{id}/plans` | builds plan from recovery ladder |
 | POST | `/incidents/{id}/approvals` | `{plan_id, action_id?, decision:"approve"|"reject"|"escalate"|"edit", edits?, reason}` |
 | POST | `/incidents/{id}/actions` | `{plan_id, action_id, idempotency_key}` |
-| POST | `/incidents/{id}/verification` | `{cause_removed, symptom_resolved, notes}` |
+| POST | `/incidents/{id}/verification` | `{notes?, cause_removed?, symptom_resolved?}`: the platform MEASURES both flags (post-action telemetry, R8 evaluator over `verification.window`); body flags are optional overrides, recorded with `source:"override"`. 409 unless VERIFYING. Cause removed + symptom persists (scenario M): stays VERIFYING, proposes a held `shed_load` plan (`hold:true`, approval required, reversible); closure stays 409 until `symptom_resolved` is measured true |
 | POST | `/incidents/{id}/closure` | `{summary}` → 409 VERIFICATION_MISSING if none |
 | POST | `/incidents/{id}/takeover` | human takes over; autonomy → L0 for this incident |
 | POST | `/control/kill-switch` | `{engaged: bool, reason}` → all incidents L0 in one step |
@@ -102,3 +102,22 @@ A later proposal whose mechanism signature (object_kind + field + failure_mode, 
 | GET | `/revisions?path=` | config revisions |
 | GET | `/history/{entity_id}` | `HistoryEvent[]` |
 | POST | `/scenarios/{id}/run` | dev/demo: ingest scenario fixture → creates incident |
+
+
+## Measured verification (R12, additive)
+
+```ts
+interface Verification {
+  cause_removed: boolean; symptom_resolved: boolean; at: string;
+  source?: "measured" | "override"; overrides?: ("cause_removed"|"symptom_resolved")[];
+  measured?: { evaluator: "observations"|"counters"; window_start: string; window_end: string; window: string;
+    requests: number; errors: number; user_visible_error_rate: number; objective: number; allowed_error_rate: number;
+    burn_rate: number; no_data: boolean; upstream_errors: number; breached_slis?: string[];
+    cause_evidence: string; symptom_evidence: string };
+  metastable?: boolean; held_plan_id?: string;
+}
+```
+`Plan.hold?: boolean` and `Action.hold_minutes?: number` mark the held load-shedding step; `Action.kind` gains `shed_load`.
+Approvals and actions on a hold plan work while the incident stays VERIFYING. An empty verification window leaves the
+incident VERIFYING with `measured.no_data:true` and no plan. Window, hold, tolerated upstream errors and the simulator
+baseline come from `config/slo.yaml` `verification:`.

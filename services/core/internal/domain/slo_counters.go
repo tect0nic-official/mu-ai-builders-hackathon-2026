@@ -194,6 +194,9 @@ func parseLe(s string) (float64, bool) {
 	return f, err == nil
 }
 
+// WithDefaults returns the config with every unset field filled in.
+func (c CounterSLOConfig) WithDefaults() CounterSLOConfig { c.defaults(); return c }
+
 func (c *CounterSLOConfig) defaults() {
 	if c.Step <= 0 {
 		c.Step = time.Minute
