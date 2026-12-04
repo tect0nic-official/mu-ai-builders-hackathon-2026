@@ -36,6 +36,12 @@ spec:
             - {name: PORT, value: "8080"}
             - name: INSTANCE_ID
               valueFrom: {fieldRef: {fieldPath: metadata.name}}
+            # In-cluster backend URLs so GET /health probes the real services.
+            - {name: PROMETHEUS_URL, value: "http://prometheus:9090"}
+            - {name: LOKI_URL, value: "http://loki:3100"}
+            - {name: TEMPO_URL, value: "http://tempo:3200"}
+            - {name: GRAFANA_URL, value: "http://grafana:3001"}
+            - {name: WORKER_URL, value: "http://worker:8003"}
           readinessProbe: {tcpSocket: {port: http}, periodSeconds: 5}
           livenessProbe: {tcpSocket: {port: http}, initialDelaySeconds: 10, periodSeconds: 20}
           resources:
