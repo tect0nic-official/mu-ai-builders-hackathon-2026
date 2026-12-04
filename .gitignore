@@ -1,0 +1,15 @@
+node_modules/
+.next/
+dist/
+coverage/
+*.tsbuildinfo
+next-env.d.ts
+# go
+*.test
+*.out
+# rust
+target/
+# env
+.env*
+!.env.example
+.DS_Store
