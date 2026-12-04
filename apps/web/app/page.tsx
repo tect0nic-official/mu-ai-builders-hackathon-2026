@@ -5,6 +5,7 @@ import { api, paths } from "@/lib/api";
 import { DEMO_INCIDENT } from "@/lib/fixtures-demo";
 import { useMutation, usePoll } from "@/lib/hooks";
 import type { Control, Incident, Readyz } from "@/lib/types";
+import { OpsLinks } from "@/components/OpsLinks";
 import { RoleSwitcher } from "@/components/RoleSwitcher";
 import { Badge, Btn, Card, ErrorBox, inputCls, pct, sevTone, statusTone } from "@/components/ui";
 
@@ -32,6 +33,7 @@ export default function Dashboard() {
         </div>
       )}
       {engaged && <div role="alert" className="rounded border border-red-600 bg-red-950 p-2 text-sm text-red-200"><b>KILL SWITCH ENGAGED</b> — all incidents at L0 (human only).</div>}
+      <OpsLinks />
       <div className="grid gap-3 md:grid-cols-2">
         <Card title="Dependencies">
           <ul className="flex flex-wrap gap-2 text-sm">

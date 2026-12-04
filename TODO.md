@@ -32,6 +32,8 @@ Rule: depth before breadth. One scenario through the whole chain beats eight hal
 - Fixtures + OTel + LLM/agent + README → @owner-4
 
 ## Done
+- [x] Mobile operator app, Expo/React Native (#35)
+- [x] Ops links panel on home page (#36)
 - [x] R7 live Prometheus/Loki/Tempo adapters + degraded mode; R13 self-telemetry, alerts (CollectorDown verified fire+clear) (#31)
 - [x] R10 all four change sources, candidate ranking + discriminator (I, J, K, L), authorship roles (#32)
 - [x] Bootstrap scaffold, CI/CD, agent rules (#1)
@@ -47,4 +49,3 @@ Rule: depth before breadth. One scenario through the whole chain beats eight hal
 - [x] LLM cannot override deterministic attribution (#26)
 - [x] R&D pack `rnd/`: understanding, numbers, scenarios, 13 diagrams, judge Q&A (#29)
 - [x] v1 demo verified live: scenario A end-to-end, api-1 killed mid-incident, replay applied once, data survives restart
-- [x] Mobile operator app: dashboard, incident detail, approvals, kill switch, links (#35)
