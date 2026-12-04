@@ -43,7 +43,7 @@ func newTelemetryWiring(env config.Env, src *fixture.Source) telemetryWiring {
 	if env.MetricsAdapter != "live" && env.LogsAdapter != "live" && env.TracesAdapter != "live" {
 		return telemetryWiring{Scenarios: src, Bundle: b, Fallbacks: fb}
 	}
-	base := telemetrylive.Options{}
+	base := telemetrylive.Options{MaxConcurrent: env.BulkheadMax, RetryRatio: float64(env.RetryBudgetPercent) / 100}
 	with := func(u string) telemetrylive.Options { o := base; o.BaseURL = u; return o }
 	enr := &telemetrylive.Enricher{Explore: telemetrylive.Explorer{BaseURL: env.GrafanaURL}, NowWindow: env.LiveWindow == "now", Fallbacks: fb, Now: time.Now}
 	var probes []func(context.Context) error // only the live ports' backends are probed

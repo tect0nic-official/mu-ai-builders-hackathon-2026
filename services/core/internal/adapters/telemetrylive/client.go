@@ -14,6 +14,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/tect0nic-official/mu-ai-builders-hackathon-2026/services/core/internal/adapters/resilience"
 )
 
 var (
@@ -38,6 +40,14 @@ type Options struct {
 	HTTP             *http.Client
 	Schema           MetricSchema // edge request counter names, used by Prometheus.Observations
 	Now              func() time.Time
+	// Name labels the adapter in resilience metrics (prometheus|loki|tempo).
+	Name string
+	// MaxConcurrent bounds in-flight calls per backend (bulkhead, default 16); fail fast when full.
+	MaxConcurrent int
+	// RetryRatio caps retries as a fraction of requests (default 0.1).
+	RetryRatio float64
+	Bulkhead   *resilience.Bulkhead
+	Retry      *resilience.RetryBudget
 }
 
 func (o *Options) defaults() {
@@ -63,6 +73,21 @@ func (o *Options) defaults() {
 		o.Now = time.Now
 	}
 	o.BaseURL = strings.TrimRight(o.BaseURL, "/")
+	if o.Name == "" {
+		o.Name = "telemetry"
+	}
+	if o.MaxConcurrent <= 0 {
+		o.MaxConcurrent = 16
+	}
+	if o.RetryRatio <= 0 {
+		o.RetryRatio = 0.1
+	}
+	if o.Bulkhead == nil {
+		o.Bulkhead = resilience.NewBulkhead(o.Name, o.MaxConcurrent)
+	}
+	if o.Retry == nil {
+		o.Retry = resilience.NewRetryBudget(o.Name, o.RetryRatio, 1)
+	}
 }
 
 type client struct {
@@ -96,8 +121,29 @@ func (c *client) record(ok bool) {
 // BreakerOpen reports whether calls are currently being short-circuited.
 func (c *client) BreakerOpen() bool { return !c.allow() }
 
-// get performs a bounded GET and decodes JSON into out (nil = discard).
+// get runs one bounded GET through the bulkhead, with at most one retry paid from the retry budget
+// (only for unavailable backends; malformed or not-found answers never retry).
 func (c *client) get(ctx context.Context, path string, q url.Values, out any) error {
+	rel, err := c.o.Bulkhead.Acquire()
+	if err != nil {
+		return fmt.Errorf("%w: %v", ErrUnavailable, err)
+	}
+	defer rel()
+	c.o.Retry.OnRequest()
+	err = c.doGet(ctx, path, q, out, false)
+	if errors.Is(err, ErrUnavailable) && c.allow() && ctx.Err() == nil && c.o.Retry.AllowRetry() {
+		err = c.doGet(ctx, path, q, out, true) // a retry does not count as a second breaker failure
+	}
+	return err
+}
+
+// doGet performs one bounded GET and decodes JSON into out (nil = discard).
+func (c *client) doGet(ctx context.Context, path string, q url.Values, out any, retry bool) error {
+	fail := func() {
+		if !retry {
+			c.record(false)
+		}
+	}
 	if !c.allow() {
 		return fmt.Errorf("%w: circuit breaker open", ErrUnavailable)
 	}
@@ -114,7 +160,7 @@ func (c *client) get(ctx context.Context, path string, q url.Values, out any) er
 	req.Header.Set("Accept", "application/json")
 	resp, err := c.o.HTTP.Do(req)
 	if err != nil {
-		c.record(false)
+		fail()
 		if errors.Is(err, context.DeadlineExceeded) {
 			return fmt.Errorf("%w: timeout", ErrUnavailable)
 		}
@@ -127,7 +173,7 @@ func (c *client) get(ctx context.Context, path string, q url.Values, out any) er
 		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 4096))
 		return ErrNotFound
 	case resp.StatusCode >= 500 || resp.StatusCode == http.StatusTooManyRequests:
-		c.record(false)
+		fail()
 		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 4096))
 		return fmt.Errorf("%w: http %d", ErrUnavailable, resp.StatusCode)
 	case resp.StatusCode >= 400:
@@ -137,7 +183,7 @@ func (c *client) get(ctx context.Context, path string, q url.Values, out any) er
 	}
 	body, err := io.ReadAll(io.LimitReader(resp.Body, c.o.MaxBytes+1))
 	if err != nil {
-		c.record(false)
+		fail()
 		return fmt.Errorf("%w: read failed", ErrUnavailable)
 	}
 	if int64(len(body)) > c.o.MaxBytes {

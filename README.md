@@ -4,7 +4,7 @@ SLO-driven incident operations for a payments platform. It measures an honest us
 
 ## Architecture
 
-Hexagonal (ports and adapters): a stdlib-only domain core (SLI math, exclusions, attribution, safety chain, lifecycle) with adapters swapped by configuration. Details, C4 diagrams, pipeline and lifecycle: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). ADRs: [docs/adr/](docs/adr/). API: [docs/API_CONTRACT.md](docs/API_CONTRACT.md). Demo script: [docs/DEMO.md](docs/DEMO.md).
+Hexagonal (ports and adapters): a stdlib-only domain core (SLI math, exclusions, attribution, safety chain, lifecycle) with adapters swapped by configuration. Details, C4 diagrams, pipeline and lifecycle: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). Section 19 patterns with code and test pointers: [docs/ARCHITECTURE-PATTERNS.md](docs/ARCHITECTURE-PATTERNS.md). ADRs: [docs/adr/](docs/adr/). API: [docs/API_CONTRACT.md](docs/API_CONTRACT.md). Demo script: [docs/DEMO.md](docs/DEMO.md).
 
 ## Stack
 

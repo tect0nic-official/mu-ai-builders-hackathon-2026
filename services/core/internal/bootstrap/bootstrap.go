@@ -12,6 +12,7 @@ import (
 
 	"github.com/tect0nic-official/mu-ai-builders-hackathon-2026/services/core/internal/adapters/fixture"
 	"github.com/tect0nic-official/mu-ai-builders-hackathon-2026/services/core/internal/adapters/memstore"
+	notifylog "github.com/tect0nic-official/mu-ai-builders-hackathon-2026/services/core/internal/adapters/notify/log"
 	"github.com/tect0nic-official/mu-ai-builders-hackathon-2026/services/core/internal/adapters/postgres"
 	"github.com/tect0nic-official/mu-ai-builders-hackathon-2026/services/core/internal/adapters/reasoning"
 	"github.com/tect0nic-official/mu-ai-builders-hackathon-2026/services/core/internal/adapters/reasoning/rules"
@@ -119,7 +120,11 @@ func Build(ctx context.Context, env config.Env, service string, log *slog.Logger
 		closeFn()
 		return nil, err
 	}
-	svc, err := app.New(app.Deps{ReasoningStatus: ReasoningStatus(ra), Store: store, Scenarios: tw.Scenarios, Reasoning: ra, Remediation: sim.New(src), Clock: clock{}, Policy: pol,
+	var notifier ports.Notification
+	if env.NotifyAdapter != "none" {
+		notifier = NewNotifier(env, log)
+	}
+	svc, err := app.New(app.Deps{Notifier: notifier, ReasoningStatus: ReasoningStatus(ra), Store: store, Scenarios: tw.Scenarios, Reasoning: ra, Remediation: sim.New(src), Clock: clock{}, Policy: pol,
 		InstanceID: env.InstanceID, Instrument: telemetry.NewInstr(m), Log: log})
 	if err != nil {
 		closeFn()
@@ -129,6 +134,11 @@ func Build(ctx context.Context, env config.Env, service string, log *slog.Logger
 		_ = svc.RecordTelemetryFallback(context.WithoutCancel(ctx), port, reason)
 	}
 	return &Runtime{Env: env, Svc: svc, Fallbacks: tw.Fallbacks, scenarios: tw.Scenarios, Store: store, SLO: slo, Metrics: m, Log: log, Close: closeFn, Telemetry: tw.Bundle}, nil
+}
+
+// NewNotifier builds the Notification adapter chosen by NOTIFY_ADAPTER / NOTIFY_WEBHOOK_URL.
+func NewNotifier(env config.Env, log *slog.Logger) ports.Notification {
+	return notifylog.New(notifylog.Options{Log: log, WebhookURL: env.NotifyWebhookURL, MaxConcurrent: env.BulkheadMax, RetryRatio: float64(env.RetryBudgetPercent) / 100})
 }
 
 // TelemetryProbe checks the whole telemetry path: live backends (live mode) and the
