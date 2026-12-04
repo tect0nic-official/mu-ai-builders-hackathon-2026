@@ -30,6 +30,6 @@ One shared suite per port in `adapters/contract/contract.go`, run against every 
 | Notification | `TestNotificationContract` | notify/log, notify/log with webhook |
 | Store | `TestStoreContract` | memstore; postgres when `TEST_DATABASE_URL` is set |
 
-## Not in this change
+## Verified
 
-- Chaos test (kill worker, Collector and LLM adapter mid-incident, no action lost or duplicated): #61.
+Every file and test name in the tables above was checked to exist on `main` (2026-12-04). The chaos test (kill worker, Collector and LLM adapter mid-incident; 1 execution, no action lost or duplicated) is merged: `internal/chaos/chaos_test.go`, `docs/CHAOS.md`. Not proven here: exactly-once across processes in `EXECUTION_MODE=inline`.

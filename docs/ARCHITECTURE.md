@@ -48,7 +48,7 @@ Other: `app` (pipeline, lifecycle, service), `worker` (outbox/analysis), `teleme
 flowchart LR
   C[Collect] --> O[Observe] --> K[Correlate] --> A[Attribute] --> D[Decide] --> R[Remediate] --> V[Verify] --> L[Learn]
 ```
-Each stage emits a span and can end the chain with a recorded reason. Implemented: collect through verify (`app/pipeline.go`); Learn is proposed.
+Each stage emits a span and can end the chain with a recorded reason. Implemented: collect through verify (`app/pipeline.go`, `app/lifecycle.go`, `app/verify.go`) and Learn (`domain/learn.go`, `app/learn.go`: calibration, corrections, review). Pattern-to-code-to-test table: [ARCHITECTURE-PATTERNS.md](ARCHITECTURE-PATTERNS.md).
 
 ## Safety chain (chain of responsibility, `domain/safety.go`)
 

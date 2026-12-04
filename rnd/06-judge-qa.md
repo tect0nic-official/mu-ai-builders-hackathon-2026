@@ -37,7 +37,7 @@ Honest-status tags: **[Done]** implemented and tested; **[Partial]**; **[Not bui
     It may be a deliberate emergency mitigation (e.g. someone capping connections to protect ledger from another caller); reverting makes things worse, and metrics cannot tell. Guards `human_recency` (<30 min) and `emergency_pattern` (`^EMERGENCY-`) refuse; the rollback is proposed and needs a named human approval with author and age shown. [Done, scenario F]
 
 11. **What is the GitOps fight and how do you avoid it?**
-    With self-heal on, an out-of-band fix is reverted in ~30 s, flapping between ~0.7% and 14%. Guard `self_heal_ownership` refuses and escalates, naming controller and path. The right remediation is a revert committed through Git (ADR-0001). [Refusal Done; Git revert-PR adapter **Not built**, remediation is a simulated adapter]
+    With self-heal on, an out-of-band fix is reverted in ~30 s, flapping between ~0.7% and 14%. Guard `self_heal_ownership` refuses and escalates, naming controller and path. The right remediation is a revert committed through Git (ADR-0001). [Done: refusal plus Git revert-PR Saga (`gitpr`, local bare repo; prod default is the simulator)]
 
 12. **How do you classify action safety?**
     Each action has idempotency class, reversibility and blast radius (`domain/recovery.go`): retry/refresh idempotent+reversible+low; circuit-break/fall-back medium; roll back and quarantine non-idempotent + high; escalate always allowed. Only idempotent, reversible, non-high, L3-configured actions skip approval. [Done]
@@ -105,10 +105,10 @@ Honest-status tags: **[Done]** implemented and tested; **[Partial]**; **[Not bui
 ## F. Limitations and what is next (say these before they ask)
 
 31. **Limitations?**
-    - Telemetry comes from fixture adapters, not a live PromQL/LogQL/TraceQL stack or real Collector ingest (R7/R9 **Not built**).
-    - Remediation is a simulated cluster; no Git revert-PR Saga adapter (R11 **Not built**).
-    - R14 calibration metrics and generated post-incident review **Not built**; operator corrections are stored (`corrections` table).
-    - Full per-step agent trajectory replay and the metastable held load-shedding step are **Partial**.
+    - Telemetry defaults to fixtures; live Prometheus/Loki/Tempo adapters and Collector ingest are implemented (R7/R9), exemplar join missing.
+    - Remediation is a simulated cluster by default; the R11 Git revert-PR Saga is implemented against a local bare repo only (no real GitHub/Argo CD/Flux).
+    - R14 calibration and post-incident review are implemented; precision and correct-abstention metrics are not built.
+    - `GET /incidents` p99 2.05 s on prod is above budget (#57); the agent's tool-chooser is deterministic (no live-LLM chooser).
     - Scenarios I-L attribution depends on fixture fidelity; rehearse live.
     - Single-node Postgres; RLS applies to the template user tables, not incident tables.
     - Repo is a template scaffold: Mongo/Redis/Kafka/Node API are unused leftovers.

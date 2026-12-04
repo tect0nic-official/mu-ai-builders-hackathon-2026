@@ -35,6 +35,7 @@ Rule: depth before breadth. One scenario through the whole chain beats eight hal
 - Fixtures + OTel + LLM/agent + README → @owner-4
 
 ## Done
+- [x] Android APK built on merge to main + GitHub Release (#79)
 - [x] Scenario R runnable: faulty model outputs rejected, step budget stops loop (#99)
 
 - [x] Live SLO change (PUT /slo + hot reload), errata 9/10, single NEEDS_REVIEW question (#84)
@@ -76,3 +77,4 @@ Rule: depth before breadth. One scenario through the whole chain beats eight hal
 - [x] R&D pack `rnd/`: understanding, numbers, scenarios, 13 diagrams, judge Q&A (#29)
 - [x] v1 demo verified live: scenario A end-to-end, api-1 killed mid-incident, replay applied once, data survives restart
 - [x] Observation dedup (§8), scenario O one-incident, P history-rewrite → evidence insufficient, R10 variants tested (#87)
+- [x] R&D + docs refresh after Part II completion (#82, #88)
