@@ -104,6 +104,7 @@ func New(d Deps) (*Service, error) {
 	if d.Store == nil || d.Scenarios == nil || d.Reasoning == nil || d.Remediation == nil || d.Clock == nil {
 		return nil, errors.New("app: missing dependency")
 	}
+	d.Scenarios = &liveSource{ScenarioSource: d.Scenarios, store: d.Store}
 	if d.Instrument == nil {
 		d.Instrument = nopInstrument{}
 	}
