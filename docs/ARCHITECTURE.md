@@ -1,64 +1,96 @@
 # Architecture
 
+Hexagonal: the domain core (`services/core/internal/domain`) is stdlib only and owns the ports (`internal/ports`). Adapters sit outside; `internal/archtest` fails the build if the core imports an adapter. See [ADRs](adr/).
+
+## C4 context
+
 ```mermaid
 flowchart LR
-  U[Browser] --> W[web :3000 Next.js]
-  W --> A[api :4000 Express]
-  W --> C[core :8080 Go]
-  A --> M[(MongoDB)]
-  A --> R[(Redis)]
-  A -->|events| K{{Kafka}}
-  C --> P[(Postgres + RLS)]
-  C --> R
-  C -->|outbox relay| K
-  K --> E[engine :9000 Rust]
-  E --> P
-  W & A & C & E -->|OTLP| O[OTel Collector]
-  O --> PR[(Prometheus)]
-  O --> T[(Tempo)]
-  O --> L[(Loki)]
-  PR & T & L --> G[Grafana]
-  W & A & C & E --> S[Sentry]
+  Op[Operator / Approver / Admin] -->|browser| CB[CHA-BAGAN OPS AI]
+  CB -->|OpenAI-compatible API| G[Gemini]
+  CB -->|OTLP self-telemetry| OT[Observability stack]
+  F[Organizer fixtures + OTLP replay] --> CB
+  CB -.->|simulated remediation| CL[Simulated cluster]
 ```
 
-All services expose `/healthz` and `/readyz`.
+## C4 container
 
-## Auth
-Argon2id password hashes. Short-lived access JWT (<=15 min, EdDSA/RS256) in memory; refresh token in `HttpOnly; Secure; SameSite=Strict` cookie.
 ```mermaid
-sequenceDiagram
-  Client->>API: POST /auth/refresh (cookie rt1)
-  API->>DB: lookup hash(rt1)
-  alt valid, not revoked
-    API->>DB: revoke rt1, insert rt2 (same family_id)
-    API-->>Client: new access JWT + Set-Cookie rt2
-  else revoked / reused
-    API->>DB: revoke entire family
-    API-->>Client: 401 (re-login)
-  end
+flowchart TB
+  B[Browser] --> W[Next.js UI :3000]
+  W --> LB[nginx LB :8080]
+  LB --> A1[API api-1 :8001]
+  LB --> A2[API api-2 :8002]
+  A1 & A2 --> PG[(Postgres: incidents, history, idempotency, outbox)]
+  WK[Worker :8003] --> PG
+  A1 & A2 -->|reasoning| LLM[Gemini key pool, rules fallback]
+  A1 & A2 & WK -->|OTLP| OC[OTel Collector]
+  OC --> P[(Prometheus)] & L[(Loki)] & T[(Tempo)]
+  P & L & T --> GF[Grafana :3001]
 ```
-Auth endpoints are rate-limited in Redis; cookie flows are CSRF-protected.
 
-## Idempotency
-Mutating requests carry `Idempotency-Key`. Look up `(user, key)` in Redis (24h TTL) then Postgres `idempotency_keys`.
-- Miss: store `request_hash`, execute, store response.
-- Hit, same hash: replay stored response.
-- Hit, different hash: `422`.
+## Ports and adapters (`services/core/internal`)
 
-Kafka producers use the outbox table; consumers dedupe by event id.
+| Port (`ports/ports.go`) | Adapter(s) |
+|---|---|
+| MetricsQuery, LogQuery, TraceQuery, ChangeEvents | `adapters/fixture` |
+| Reasoning | `adapters/reasoning/llm`, `.../rules`, `.../fault` (+ `guard`, `policy.go`) |
+| Remediation | `adapters/remediation/sim` |
+| Store / Tx (audit, outbox, idempotency) | `adapters/postgres`, `adapters/memstore` |
+| Notification, Clock | wired in `bootstrap` |
+| IncidentCommand (driving) | `httpapi` (REST) used by `apps/web` |
 
-## RLS
-User-data tables `ENABLE` + `FORCE ROW LEVEL SECURITY`. App role `app_user` is non-owner, NOBYPASSRLS. Each transaction runs `SET LOCAL app.user_id = '<uuid>'`; policies compare against `current_app_user()`.
+Other: `app` (pipeline, lifecycle, service), `worker` (outbox/analysis), `telemetry` (spans), `config`, `auth`, `idempotency`.
 
-## Observability
-OpenTelemetry SDKs in every service export traces/metrics/logs via OTLP to the OTel Collector, which fans out to Prometheus (metrics), Tempo (traces), Loki (logs); Grafana visualizes. Sentry receives errors (`SENTRY_DSN`). W3C `traceparent` propagates over HTTP and Kafka headers. No PII/secrets in telemetry. Tracked in #2.
+## Eight-stage pipeline (pipes and filters)
 
-## CI/CD
 ```mermaid
 flowchart LR
-  PR[PR] --> CI[ci.yml: lint/typecheck/test per changed area]
-  CI --> M[merge to main]
-  M --> IMG[images.yml: buildx -> GHCR]
-  IMG --> K8S[kustomize overlays -> k8s]
-  IMG --> VPS[deploy.yml: ssh -> docker compose pull/up]
+  C[Collect] --> O[Observe] --> K[Correlate] --> A[Attribute] --> D[Decide] --> R[Remediate] --> V[Verify] --> L[Learn]
 ```
+Each stage emits a span and can end the chain with a recorded reason. Implemented: collect through verify (`app/pipeline.go`, `app/lifecycle.go`, `app/verify.go`) and Learn (`domain/learn.go`, `app/learn.go`: calibration, corrections, review). Pattern-to-code-to-test table: [ARCHITECTURE-PATTERNS.md](ARCHITECTURE-PATTERNS.md).
+
+## Safety chain (chain of responsibility, `domain/safety.go`)
+
+human_recency, emergency_pattern, self_heal_ownership, sync_window, idempotency, kill_switch, blast_radius, autonomy_level, approval. First refusal stops the chain and names the guard; idempotency hit returns the original outcome.
+
+![Safety chain and saga](figures/fig10.png)
+![Hexagonal architecture](figures/fig9.png)
+
+## Lifecycle (`domain/lifecycle.go`)
+
+```mermaid
+stateDiagram-v2
+  [*] --> DETECTED
+  DETECTED --> ATTRIBUTING
+  ATTRIBUTING --> ATTRIBUTED
+  ATTRIBUTING --> NEEDS_REVIEW
+  NEEDS_REVIEW --> ATTRIBUTING
+  ATTRIBUTED --> PLANNING
+  PLANNING --> AWAITING_APPROVAL
+  PLANNING --> EXECUTING
+  PLANNING --> ESCALATED
+  AWAITING_APPROVAL --> EXECUTING
+  AWAITING_APPROVAL --> NEEDS_REVIEW
+  EXECUTING --> VERIFYING
+  EXECUTING --> ESCALATED
+  VERIFYING --> RESOLVED: verified + human closure
+  VERIFYING --> PLANNING: not recovered
+  VERIFYING --> ESCALATED
+  ESCALATED --> PLANNING: human resumes
+  RESOLVED --> ATTRIBUTING: reopened
+```
+Closure without verification returns 409 `VERIFICATION_MISSING`.
+
+## R17 deployment
+
+```mermaid
+flowchart LR
+  U[Judge] --> LB[nginx :8080]
+  LB --> A1[api-1 :8001]
+  LB --> A2[api-2 :8002]
+  A1 & A2 & WK[worker] --> PG[(Postgres)]
+```
+Kill api-1 mid-incident (`make kill-api1`): the LB routes to api-2; a replayed action returns `replayed: true` and applies once because idempotency and outbox live in the shared store.
+
+![Hexagonal and deployment figure](figures/fig8.png)

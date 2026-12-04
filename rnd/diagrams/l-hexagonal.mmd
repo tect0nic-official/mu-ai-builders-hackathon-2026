@@ -1,0 +1,29 @@
+flowchart LR
+  subgraph driving[Driving side]
+    http[httpapi<br/>REST + middleware]
+    wrk[worker<br/>outbox relay, approval sweep]
+    seed[cmd/seed]
+  end
+  subgraph core[Core: no framework imports]
+    app[app<br/>use cases: pipeline, lifecycle, advanced]
+    dom[domain<br/>sli, ladder, attribution, safety, lifecycle, recovery, blast, injection]
+    ports[ports<br/>MetricsQuery LogQuery TraceQuery ChangeEvents<br/>Remediation Reasoning Notification Store Tx Clock ScenarioSource]
+  end
+  subgraph driven[Driven adapters]
+    pg[adapters/postgres]
+    mem[adapters/memstore]
+    fix[adapters/fixture]
+    rea[adapters/reasoning<br/>rules, llm, fault, guard]
+    rem[adapters/remediation/sim]
+  end
+  http --> app
+  wrk --> app
+  seed --> app
+  app --> dom
+  app --> ports
+  pg -.implements.-> ports
+  mem -.implements.-> ports
+  fix -.implements.-> ports
+  rea -.implements.-> ports
+  rem -.implements.-> ports
+  arch[archtest: build fails if core imports an adapter] -.-> core

@@ -1,0 +1,30 @@
+{
+  "source": "recorded",
+  "key": "b4645c275b958bd3",
+  "inputs": {
+    "scenario": "G",
+    "object_kind": "DestinationRule",
+    "object_name": "ledger-service",
+    "field": "trafficPolicy.connectionPool.tcp.maxConnections",
+    "old": "200",
+    "new": "20"
+  },
+  "output": {
+    "chosen_candidate_index": 0,
+    "narrative": "The reduction of tcp.maxConnections from 200 to 20 in the DestinationRule for ledger-service caused immediate connection saturation, resulting in upstream overflow errors observed in the payments-api client spans.",
+    "failure_mode": "connection pool exhaustion",
+    "commit_intent": "likely intended to restrict resource usage or enforce stricter traffic shaping",
+    "unknowns": [
+      "upstream_rq_pending_overflow is absent (proxyStatsMatcher may exclude it); cannot confirm the leading indicator",
+      "upstream_cx_overflow is absent; cannot confirm the connection limit specifically",
+      "author intent is not verifiable from telemetry; commit text is treated as untrusted data"
+    ],
+    "evidence_ids": [
+      "CFG-014",
+      "CFG-014b",
+      "SPN-G1",
+      "MET-G3",
+      "LOG-G1"
+    ]
+  }
+}

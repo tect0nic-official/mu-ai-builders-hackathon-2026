@@ -1,0 +1,55 @@
+extensions:
+  health_check: { endpoint: 0.0.0.0:13133 }
+receivers:
+  otlp:
+    protocols:
+      grpc: { endpoint: 0.0.0.0:4317 }
+      http: { endpoint: 0.0.0.0:4318 }
+  # R7: platform metrics also flow through the Collector (Prometheus drops these series from the
+  # otel-collector job and scrapes api/worker directly, so nothing is double counted).
+  prometheus:
+    config:
+      scrape_configs:
+        - job_name: platform-via-collector
+          scrape_interval: 30s
+          static_configs: [{ targets: ["api:8080", "worker:8003"] }]
+processors:
+  memory_limiter: { check_interval: 1s, limit_mib: 70, spike_limit_mib: 15 }
+  batch: {}
+  resource:
+    attributes:
+      - { key: deployment.environment, value: production, action: upsert }
+  transform:
+    trace_statements:
+      - context: span
+        statements:
+          - set(attributes["http.response.status_code"], attributes["http.status_code"]) where attributes["http.response.status_code"] == nil and attributes["http.status_code"] != nil
+  tail_sampling:
+    decision_wait: 10s
+    num_traces: 5000
+    policies:
+      - { name: keep-errors, type: status_code, status_code: { status_codes: [ERROR] } }
+      - { name: sample-rest, type: probabilistic, probabilistic: { sampling_percentage: 25 } }
+exporters:
+  otlp/tempo:
+    endpoint: tempo:4317
+    tls: { insecure: true }
+  otlphttp/loki:
+    endpoint: http://loki:3100/otlp
+  prometheus:
+    endpoint: 0.0.0.0:8889
+service:
+  extensions: [health_check]
+  pipelines:
+    traces:
+      receivers: [otlp]
+      processors: [memory_limiter, resource, transform, tail_sampling, batch]
+      exporters: [otlp/tempo]
+    logs:
+      receivers: [otlp]
+      processors: [memory_limiter, resource, batch]
+      exporters: [otlphttp/loki]
+    metrics:
+      receivers: [otlp, prometheus]
+      processors: [memory_limiter, resource, batch]
+      exporters: [prometheus]

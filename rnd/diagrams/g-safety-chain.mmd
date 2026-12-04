@@ -1,0 +1,12 @@
+flowchart LR
+  req[Action request] --> g1[1 human_recency<br/>human change under 30 min]
+  g1 --> g2[2 emergency_pattern<br/>commit matches EMERGENCY-]
+  g2 --> g3[3 self_heal_ownership<br/>GitOps self-heals path]
+  g3 --> g4[4 sync_window<br/>sync window denies]
+  g4 --> g5[5 idempotency<br/>key already applied]
+  g5 --> g6[6 kill_switch<br/>all incidents at L0]
+  g6 --> g7[7 blast_radius<br/>exceeds max allowed]
+  g7 --> g8[8 autonomy_level<br/>L needed vs effective]
+  g8 --> g9[9 approval<br/>named human, exact action]
+  g9 --> ok([Execute via Remediation port])
+  g1 & g2 & g3 & g4 & g5 & g6 & g7 & g8 & g9 -. first refusal names the guard .-> ref([Refusal: held, escalated or replayed, recorded in history])

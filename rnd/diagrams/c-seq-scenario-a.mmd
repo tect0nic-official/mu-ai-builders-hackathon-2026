@@ -1,0 +1,34 @@
+sequenceDiagram
+  autonumber
+  actor Op as On-call SRE (UI)
+  participant LB as nginx :8080
+  participant API as api-1 / api-2
+  participant PG as Postgres
+  participant W as worker (lease leader)
+  participant R as Reasoning (LLM then rules)
+  participant S as Safety chain
+  participant SIM as Remediation adapter (simulated)
+  Op->>LB: POST /scenarios/A/run (Idempotency-Key)
+  LB->>API: round-robin
+  API->>API: collect fixture, observe SLI + exclusions, blast, severity
+  API->>PG: tx: claim key, save incident DETECTED, history, outbox(attribute)
+  API-->>Op: 201 incident (burn 142x, SEV-1)
+  W->>PG: claim outbox (lease, SKIP locked)
+  W->>R: Attribute(incident, changes, evidence)
+  R->>R: rules compute candidates (object, field, 200 to 20, a41f9c2)
+  R->>R: LLM picks candidate and words narrative, guard validates
+  R-->>W: Attribution (proposal)
+  W->>PG: status ATTRIBUTED, history cause_attributed
+  Op->>LB: POST /incidents/id/attribution confirm
+  Op->>LB: POST /incidents/id/plans
+  API->>PG: plan = ladder retry..roll_back..escalate, each classified
+  Op->>LB: POST /approvals approve (named human)
+  Op->>LB: POST /actions (Idempotency-Key K)
+  API->>S: evaluate chain (human_recency, emergency, self_heal, ...)
+  S-->>API: allow or refusal naming the guard
+  API->>SIM: Apply(action, K, dryRun=false)
+  API->>PG: tx: action_executions, history action_executed, outbox(executed), store response for K
+  API-->>Op: 200/201 executed
+  Op->>LB: POST /verification (cause_removed, symptom_resolved)
+  Op->>LB: POST /closure (human only)
+  API->>PG: status RESOLVED, budget consumed recorded, history

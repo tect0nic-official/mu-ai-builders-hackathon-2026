@@ -1,0 +1,10 @@
+# R11 Git remediation Saga (docs/adr/0007-git-remediation-saga.md). Policy only; wiring is env.
+saga:
+  verify_window: 15m        # after sync, the symptom must stay away this long
+  sync_interval: 10m        # GitOps controller reconcile interval (Flux-style); verification covers at least one interval
+  sync_windows: []          # deny windows; while one is active the sync step is held (SyncWindowDenied)
+  # sync_windows:
+  #   - name: nightly-freeze
+  #     schedule: "0 1 * * *"   # "M H * * *", daily
+  #     duration: 3h
+  #     timezone: Asia/Dhaka

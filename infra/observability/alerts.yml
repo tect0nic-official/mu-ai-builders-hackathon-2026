@@ -1,0 +1,59 @@
+# R13: observe the observer (platform self-monitoring).
+groups:
+  - name: platform-self
+    rules:
+      - alert: PlatformApiDown
+        expr: up{job="platform-api"} == 0
+        for: 1m
+        labels: { severity: critical }
+        annotations: { summary: "Platform API {{ $labels.instance_id }} is down" }
+      - alert: PipelineStalled
+        expr: absent(cha_pipeline_heartbeat_timestamp) or (time() - max(cha_pipeline_heartbeat_timestamp)) > 120
+        labels: { severity: critical }
+        annotations: { summary: "Dead-man's switch: analysis pipeline heartbeat missing or older than 120s" }
+      - alert: CollectorDown
+        expr: up{job="otel-collector"} == 0
+        for: 1m
+        labels: { severity: critical }
+        annotations: { summary: "OTel Collector is down; telemetry ingestion blind" }
+      # 14B(1) page burn threshold crossed (window 2m, clears when burn < 14.4 or incident resolved)
+      - alert: PageBurnRate
+        expr: max(cha_burn_rate) > 14.4
+        for: 2m
+        labels: { severity: page }
+        annotations: { summary: "Edge burn rate above page threshold 14.4x; clears when below or the incident resolves (gauge reset to 0)" }
+      # 14B(2) action queue stalled
+      - alert: ActionQueueStalled
+        expr: max(cha_outbox_oldest_age_seconds) > 120
+        for: 1m
+        labels: { severity: critical }
+        annotations: { summary: "Oldest queued work is older than 120s; clears when the queue drains" }
+      # 14B(3) a self-healing controller / compensation reverted a platform action
+      - alert: ControllerReverted
+        expr: increase(cha_controller_reverts_total[5m]) > 0
+        labels: { severity: warning }
+        annotations: { summary: "A platform action was reverted (self-heal guard or compensation); clears 5m after the last revert" }
+      - alert: TelemetryDegraded
+        expr: min(cha_telemetry_up) == 0
+        for: 30s
+        labels: { severity: warning }
+        annotations: { summary: "Telemetry path down; platform in read-only analysis mode" }
+      - alert: LLMDegraded
+        expr: max(cha_reasoning_degraded) == 1
+        for: 1m
+        labels: { severity: warning }
+        annotations: { summary: "LLM reasoning degraded; rules fallback active" }
+  - name: platform-slo
+    rules:
+      - record: cha:api_request_success_ratio:rate5m
+        expr: 1 - (sum(rate(http_server_requests_total{code=~"5.."}[5m])) / clamp_min(sum(rate(http_server_requests_total[5m])), 1e-9))
+      # R13: platform's own SLO (availability + p99 latency) from http_server_* metrics
+      - record: cha:api_request_duration_seconds:p99_5m
+        expr: histogram_quantile(0.99, sum by (le) (rate(http_server_request_duration_seconds_bucket[5m])))
+      - record: cha:api_availability:ratio_1h
+        expr: 1 - (sum(rate(http_server_requests_total{code=~"5.."}[1h])) / clamp_min(sum(rate(http_server_requests_total[1h])), 1e-9))
+      - alert: PlatformSLOLatency
+        expr: cha:api_request_duration_seconds:p99_5m > 1
+        for: 5m
+        labels: { severity: warning }
+        annotations: { summary: "Platform API p99 latency above 1s" }

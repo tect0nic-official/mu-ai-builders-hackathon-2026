@@ -1,0 +1,21 @@
+flowchart LR
+  dev[Merge PR to main] --> ci[GitHub Actions: CI tests]
+  ci --> img[images.yml: build and push]
+  img --> ghcr[(GHCR images, tag sha-xxxxxxx)]
+  ci --> dep[deploy.yml: kustomize render with SHA, scp, ssh kubectl apply]
+  dep --> ro{rollout status 180s}
+  ro -->|fail| undo[rollout undo, job fails]
+  ro -->|ok| prune[prune pods and old images]
+  subgraph vps[VPS: k3s, namespace mu]
+    edge[edge nginx :8080 / :80]
+    api[api x2]
+    worker[worker x1]
+    web[web x1]
+    pg[(postgres StatefulSet)]
+  end
+  dep --> vps
+  ghcr -. image pull .-> vps
+  edge --> api
+  edge --> web
+  api & worker --> pg
+  api -->|HTTPS key pool| gem[[Gemini API]]
