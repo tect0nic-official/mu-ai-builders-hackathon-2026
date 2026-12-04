@@ -60,6 +60,7 @@ counter_slo:
 safety:
   human_change_hold_minutes: 30
   contender_window_minutes: 15
+  observation_bucket_seconds: 60
   emergency_pattern: "^EMERGENCY-"
   self_heal_controllers:
     - { name: argocd, path: infra/mesh, self_heal: true }

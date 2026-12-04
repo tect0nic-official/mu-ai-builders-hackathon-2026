@@ -130,6 +130,9 @@ func TestAdvancedBlindSpotInsufficientEvidenceListsMissing(t *testing.T) {
 	if r.attr["confidence"] != "insufficient_evidence" || r.inc["status"] != "NEEDS_REVIEW" {
 		t.Fatalf("P: %v %v", r.attr["confidence"], r.inc["status"])
 	}
+	if me, _ := r.attr["missing_evidence"].([]any); len(me) < 3 || r.attr["history_rewritten"] != true {
+		t.Errorf("P: attribution must list missing evidence and the rewrite: %v", r.attr)
+	}
 	gaps, _ := r.slo["evidence_gaps"].([]any)
 	joined := fmt.Sprint(gaps)
 	for _, w := range []string{"traces", "scrape gap"} {
@@ -166,6 +169,15 @@ func TestAdvancedAlertStormOneIncident(t *testing.T) {
 	a := inc.M["attribution"].(map[string]any)
 	if a["object_name"] != "ledger-service" || a["confidence"] == "insufficient_evidence" {
 		t.Errorf("O: single upstream cause expected: %v", a)
+	}
+	total, _ := inc.M["observations_total"].(float64)
+	dup, _ := inc.M["deduplicated"].(float64)
+	sy, _ := inc.M["symptoms"].([]any)
+	if total == 0 || len(sy) < 15 || len(sy) == 0 || int(total-dup) != len(sy) {
+		t.Fatalf("O: dedup fields total=%v dedup=%v symptoms=%v", total, dup, sy)
+	}
+	if first, _ := sy[0].(map[string]any); first["primary"] != true || first["service"] != "ledger-service" {
+		t.Errorf("O: cause must lead the symptoms: %v", sy[0])
 	}
 }
 
