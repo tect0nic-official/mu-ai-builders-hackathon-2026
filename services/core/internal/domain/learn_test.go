@@ -24,7 +24,7 @@ func TestApplyCorrectionIgnoresIDsButNotField(t *testing.T) {
 }
 
 func TestApplyCorrectionNeverBypassesEvidence(t *testing.T) {
-	raise := Attribution{}
+	var raise Attribution
 	to := att("X", "a", "f", "m", "high")
 	prior := []CorrectionRecord{{IncidentID: "INC-1", From: att("X", "a", "f", "m", "low"), To: &to}}
 	raise = att("X", "b", "f", "m", "low")
