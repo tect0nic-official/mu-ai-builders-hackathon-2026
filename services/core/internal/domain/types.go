@@ -1,0 +1,345 @@
+// Package domain is the pure core: stdlib only, no I/O. Types mirror docs/API_CONTRACT.md.
+package domain
+
+import "time"
+
+type Status string
+
+const (
+	StatusDetected         Status = "DETECTED"
+	StatusAttributing      Status = "ATTRIBUTING"
+	StatusAttributed       Status = "ATTRIBUTED"
+	StatusNeedsReview      Status = "NEEDS_REVIEW"
+	StatusPlanning         Status = "PLANNING"
+	StatusAwaitingApproval Status = "AWAITING_APPROVAL"
+	StatusExecuting        Status = "EXECUTING"
+	StatusVerifying        Status = "VERIFYING"
+	StatusResolved         Status = "RESOLVED"
+	StatusEscalated        Status = "ESCALATED"
+)
+
+type Severity string
+
+const (
+	Sev1         Severity = "SEV-1"
+	Sev2         Severity = "SEV-2"
+	Sev3         Severity = "SEV-3"
+	Unattributed Severity = "UNATTRIBUTED"
+)
+
+type Autonomy string
+
+const (
+	L0 Autonomy = "L0"
+	L1 Autonomy = "L1"
+	L2 Autonomy = "L2"
+	L3 Autonomy = "L3"
+)
+
+func (a Autonomy) rank() int {
+	switch a {
+	case L1:
+		return 1
+	case L2:
+		return 2
+	case L3:
+		return 3
+	}
+	return 0
+}
+
+// Valid reports whether a is a known autonomy level.
+func (a Autonomy) Valid() bool { return a == L0 || a == L1 || a == L2 || a == L3 }
+
+// AtLeast reports a >= b.
+func (a Autonomy) AtLeast(b Autonomy) bool { return a.rank() >= b.rank() }
+
+type EvidenceLabel string
+
+const (
+	LabelImplemented EvidenceLabel = "implemented"
+	LabelSimulated   EvidenceLabel = "simulated"
+	LabelMeasured    EvidenceLabel = "measured"
+	LabelProposed    EvidenceLabel = "proposed"
+)
+
+type ExclusionResult struct {
+	ID                   string  `json:"id"`
+	Enabled              bool    `json:"enabled"`
+	Removed              int64   `json:"removed"`
+	ErrorRateWithoutRule float64 `json:"error_rate_without_rule"`
+}
+
+type UserVisible struct {
+	Requests  int64   `json:"requests"`
+	Errors    int64   `json:"errors"`
+	ErrorRate float64 `json:"error_rate"`
+}
+
+type LadderResult struct {
+	Tier             int      `json:"tier"`
+	Factor           float64  `json:"factor"`
+	Long             string   `json:"long"`
+	Short            string   `json:"short"`
+	LongBurn         *float64 `json:"long_burn"`
+	ShortBurn        *float64 `json:"short_burn"`
+	Firing           bool     `json:"firing"`
+	InsufficientData bool     `json:"insufficient_data"`
+}
+
+type Indicator struct {
+	Service        string            `json:"service"`
+	MeasuredAt     string            `json:"measured_at"`
+	Objective      float64           `json:"objective"`
+	WindowStart    time.Time         `json:"window_start"`
+	WindowEnd      time.Time         `json:"window_end"`
+	RawRequests    int64             `json:"raw_requests"`
+	RawErrors      int64             `json:"raw_errors"`
+	RawErrorRate   float64           `json:"raw_error_rate"`
+	Exclusions     []ExclusionResult `json:"exclusions"`
+	UserVisible    UserVisible       `json:"user_visible"`
+	BurnRate       float64           `json:"burn_rate"`
+	BudgetConsumed float64           `json:"budget_consumed_fraction"`
+	Ladder         []LadderResult    `json:"ladder"`
+	NoData         bool              `json:"no_data,omitempty"`
+}
+
+type Evidence struct {
+	ID      string        `json:"id"`
+	Kind    string        `json:"kind"`
+	Ref     string        `json:"ref"`
+	Summary string        `json:"summary"`
+	Label   EvidenceLabel `json:"label"`
+}
+
+type RuledOut struct {
+	Candidate string `json:"candidate"`
+	Reason    string `json:"reason"`
+}
+
+type InjectionFlag struct {
+	Source  string `json:"source"`
+	Excerpt string `json:"excerpt"`
+}
+
+type Attribution struct {
+	ObjectKind       string          `json:"object_kind"`
+	ObjectName       string          `json:"object_name"`
+	Field            string          `json:"field"`
+	PreviousValue    string          `json:"previous_value"`
+	CurrentValue     string          `json:"current_value"`
+	ChangeEvent      string          `json:"change_event"`
+	ChangeSource     string          `json:"change_source"`
+	Author           string          `json:"author"`
+	ChangedAt        time.Time       `json:"changed_at"`
+	Confidence       string          `json:"confidence"`
+	Evidence         []Evidence      `json:"evidence"`
+	RuledOut         []RuledOut      `json:"ruled_out"`
+	Narrative        string          `json:"narrative"`
+	ReasoningAdapter string          `json:"reasoning_adapter"`
+	InjectionFlags   []InjectionFlag `json:"injection_flags"`
+	Status           string          `json:"status"`
+}
+
+type BlastRadius struct {
+	AffectedServices     []string `json:"affected_services"`
+	UserVisible          bool     `json:"user_visible"`
+	InternalErrorRate    float64  `json:"internal_error_rate"`
+	UserVisibleErrorRate float64  `json:"user_visible_error_rate"`
+	RetryAmplification   float64  `json:"retry_amplification"`
+	AffectedPods         []string `json:"affected_pods,omitempty"`
+}
+
+type ActionKind string
+
+const (
+	ActRetryBackoff ActionKind = "retry_backoff"
+	ActRefresh      ActionKind = "refresh"
+	ActCircuitBreak ActionKind = "circuit_break"
+	ActFallBack     ActionKind = "fall_back"
+	ActRollBack     ActionKind = "roll_back"
+	ActQuarantine   ActionKind = "quarantine"
+	ActEscalate     ActionKind = "escalate"
+)
+
+type BlastLevel string
+
+const (
+	BlastLow    BlastLevel = "low"
+	BlastMedium BlastLevel = "medium"
+	BlastHigh   BlastLevel = "high"
+)
+
+func (b BlastLevel) rank() int {
+	switch b {
+	case BlastLow:
+		return 1
+	case BlastMedium:
+		return 2
+	case BlastHigh:
+		return 3
+	}
+	return 0
+}
+
+type ActionState string
+
+const (
+	ActionProposed    ActionState = "proposed"
+	ActionApproved    ActionState = "approved"
+	ActionRefused     ActionState = "refused"
+	ActionExecuted    ActionState = "executed"
+	ActionFailed      ActionState = "failed"
+	ActionCompensated ActionState = "compensated"
+)
+
+type Refusal struct {
+	Guard    string `json:"guard"`
+	Reason   string `json:"reason"`
+	Escalate bool   `json:"escalate,omitempty"`
+}
+
+type Action struct {
+	ID               string      `json:"id"`
+	Kind             ActionKind  `json:"kind"`
+	Target           string      `json:"target"`
+	Idempotent       bool        `json:"idempotent"`
+	Reversible       bool        `json:"reversible"`
+	BlastRadius      BlastLevel  `json:"blast_radius"`
+	RequiresApproval bool        `json:"requires_approval"`
+	State            ActionState `json:"state"`
+	Refusal          *Refusal    `json:"refusal,omitempty"`
+}
+
+type PlanStatus string
+
+const (
+	PlanDraft            PlanStatus = "draft"
+	PlanAwaitingApproval PlanStatus = "awaiting_approval"
+	PlanApproved         PlanStatus = "approved"
+	PlanRejected         PlanStatus = "rejected"
+	PlanExecuted         PlanStatus = "executed"
+	PlanEscalated        PlanStatus = "escalated"
+)
+
+type Plan struct {
+	ID         string     `json:"id"`
+	IncidentID string     `json:"incident_id"`
+	Actions    []Action   `json:"actions"`
+	Status     PlanStatus `json:"status"`
+	CreatedBy  string     `json:"created_by"`
+}
+
+type HistoryEvent struct {
+	ID         string         `json:"id"`
+	EntityID   string         `json:"entity_id"`
+	Type       string         `json:"type"`
+	At         time.Time      `json:"at"`
+	Actor      string         `json:"actor"`
+	InstanceID string         `json:"instance_id"`
+	Payload    map[string]any `json:"payload"`
+}
+
+type Verification struct {
+	CauseRemoved    bool      `json:"cause_removed"`
+	SymptomResolved bool      `json:"symptom_resolved"`
+	At              time.Time `json:"at"`
+}
+
+type Incident struct {
+	ID              string        `json:"id"`
+	Scenario        string        `json:"scenario"`
+	Service         string        `json:"service"`
+	Summary         string        `json:"summary"`
+	Status          Status        `json:"status"`
+	ProcessingState string        `json:"processing_state"`
+	Severity        Severity      `json:"severity"`
+	Autonomy        Autonomy      `json:"autonomy"`
+	Indicator       Indicator     `json:"indicator"`
+	Attribution     *Attribution  `json:"attribution"`
+	BlastRadius     *BlastRadius  `json:"blast_radius"`
+	Plans           []Plan        `json:"plans"`
+	Verification    *Verification `json:"verification"`
+	BudgetConsumed  float64       `json:"budget_consumed_fraction"`
+	CreatedAt       time.Time     `json:"created_at"`
+	UpdatedAt       time.Time     `json:"updated_at"`
+}
+
+// History event types (statement section 9) plus the lifecycle extras the API needs.
+const (
+	EvIncidentDetected  = "incident_detected"
+	EvIndicatorComputed = "indicator_computed"
+	EvCauseAttributed   = "cause_attributed"
+	EvCauseDeclined     = "cause_declined"
+	EvSeverityChanged   = "severity_changed"
+	EvPlanProposed      = "plan_proposed"
+	EvApprovalRequested = "approval_requested"
+	EvActionExecuted    = "action_executed"
+	EvActionReplayed    = "action_replayed"
+	EvActionRefused     = "action_refused"
+	EvRecoveryVerified  = "recovery_verified"
+	EvIncidentResolved  = "incident_resolved"
+	EvIncidentEscalated = "incident_escalated"
+)
+
+// HistoryEventTypes lists every permitted event type.
+var HistoryEventTypes = []string{
+	EvIncidentDetected, EvIndicatorComputed, EvCauseAttributed, EvCauseDeclined, EvSeverityChanged,
+	EvPlanProposed, EvApprovalRequested, EvActionExecuted, EvActionReplayed, EvActionRefused,
+	EvRecoveryVerified, EvIncidentResolved, EvIncidentEscalated,
+}
+
+// Observation is one request row at the measurement point.
+type Observation struct {
+	OffsetSec    int32
+	Route        string
+	Service      string
+	Error        bool
+	Attempt      int32
+	Canary       bool
+	MeshRejected bool
+	LatencyMs    int32
+}
+
+// Policy types (loaded from config by an outer layer).
+
+type ServiceSLO struct {
+	Name            string
+	EdgePath        bool
+	MeasuredAt      string
+	Objective       float64
+	WindowDays      int
+	BudgetingMethod string
+}
+
+type ExclusionMatch struct {
+	IsCanary        *bool
+	MeshRejected    *bool
+	AttemptNumberGT *int32
+}
+
+type ExclusionRule struct {
+	ID      string
+	Enabled bool
+	Match   ExclusionMatch
+}
+
+type LadderTier struct {
+	Tier   int
+	Long   time.Duration
+	Short  time.Duration
+	Factor float64
+	Action string
+}
+
+type Controller struct {
+	Name     string
+	Path     string
+	SelfHeal bool
+}
+
+type SafetyPolicy struct {
+	HumanChangeHold  time.Duration
+	EmergencyPattern string
+	Controllers      []Controller
+}
