@@ -69,8 +69,9 @@ seed: ## Load scenario fixture into store (SCENARIO=A)
 	cd $(CORE) && $(RUNENV) go run ./cmd/seed --scenario $(SCENARIO) --fixtures ../../fixtures/corrected
 replay: ## Send scenario traces/logs to OTel Collector (SCENARIO=I)
 	python3 -I tools/replay_otlp.py $(SCENARIO) --shift-to-now
-fixtures-check: ## Verify fixtures against statement
+fixtures-check: ## Verify fixtures + acceptance cases
 	python3 -I tools/check_fixtures.py
+	python3 -I tools/check_cases.py
 
 ## ---------- quality ----------
 .PHONY: test test-go test-node lint lint-go lint-node typecheck fmt check
