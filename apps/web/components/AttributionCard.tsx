@@ -5,7 +5,7 @@ import { api, paths } from "@/lib/api";
 import { useMutation } from "@/lib/hooks";
 import { useI18n } from "@/lib/i18n";
 import type { Attribution, EvidenceLabel, Incident } from "@/lib/types";
-import { Badge, Btn, Card, ErrorBox, fmt, inputCls } from "./ui";
+import { Badge, Btn, Card, ErrorBox, fmt, inputCls, pillBtn } from "./ui";
 
 const LABEL_TONE: Record<EvidenceLabel, "green" | "amber" | "blue" | "gray"> = { implemented: "green", measured: "blue", simulated: "amber", proposed: "gray" };
 
@@ -17,6 +17,25 @@ const TEXT_FIELDS = [
   { k: "previous_value", label: "attr.previous_value" }, { k: "current_value", label: "attr.current_value" },
   { k: "change_event", label: "attr.change_event" }, { k: "author", label: "attr.author" },
 ] as const;
+type Cand = { text: string; change_event: string; change_source: string; author: string };
+export function parseCandidate(s: string): { change_event: string; object_kind: string; object_name: string; field: string } {
+  const out = { change_event: "", object_kind: "", object_name: "", field: "" };
+  try {
+    const toks = String(s ?? "").trim().split(/\s+/);
+    out.change_event = toks[0] ?? "";
+    const ko = toks[1] ?? "";
+    const i = ko.indexOf("/");
+    if (i > 0) { out.object_kind = ko.slice(0, i); out.object_name = ko.slice(i + 1).replace(/:$/, ""); }
+    if (i > 0 && !ko.endsWith(":")) out.field = (toks[2] ?? "").split(":")[0]?.trim() ?? "";
+  } catch { /* defensive: leave fields empty */ }
+  return out;
+}
+function candidateList(a: Attribution): Cand[] {
+  const ranked = (a.ranked_candidates ?? []).map((r) => ({ text: r.candidate, change_event: r.change_event ?? "", change_source: r.change_source ?? "", author: r.author ?? "" }));
+  const src = ranked.length > 0 ? ranked : (a.ruled_out ?? []).map((r) => ({ text: r.candidate, change_event: "", change_source: "", author: "" }));
+  const seen = new Set<string>();
+  return src.filter((c) => c.text && !seen.has(c.text) && seen.add(c.text)).slice(0, 6);
+}
 const LBL = "block text-xs text-slate-600 dark:text-slate-400";
 
 export function AttributionCard({ id, a, onChange }: { id: string; a: Attribution | null; onChange: () => void }) {
@@ -30,6 +49,14 @@ export function AttributionCard({ id, a, onChange }: { id: string; a: Attributio
   const confVal = conf ?? ((CONFS as readonly string[]).includes(a.confidence) ? a.confidence : "high");
   const noCause = a.confidence === "insufficient_evidence";
   const nameOk = val("object_name").trim() !== "";
+  const cands = candidateList(a);
+  const prefill = (c: Cand) => {
+    const p = parseCandidate(c.text);
+    const next: Partial<Record<CorrKey, string>> = { ...edit, object_kind: p.object_kind, object_name: p.object_name, field: p.field, change_event: c.change_event.trim() || p.change_event, change_source: (SOURCES as readonly string[]).includes(c.change_source) ? c.change_source : "" };
+    if (c.author) next.author = c.author;
+    setEdit(next);
+    if (conf === null && !(CONFS as readonly string[]).includes(a.confidence)) setConf("medium");
+  };
   const send = (decision: string) => {
     if (decision !== "correct") { void m.run({ decision }); return; }
     const correction: Record<string, string> = { confidence: confVal };
@@ -78,6 +105,16 @@ export function AttributionCard({ id, a, onChange }: { id: string; a: Attributio
         <label className="block text-xs text-slate-600 dark:text-slate-400">{t("attr.reasonRequired")}<input className={inputCls} value={reason} onChange={(e) => setReason(e.target.value)} /></label>
         <fieldset className="space-y-2 rounded-md border border-slate-200 p-2 dark:border-slate-800">
           <legend className="px-1 text-xs font-medium text-slate-600 dark:text-slate-400">{t("attr.correctHint")}</legend>
+          {cands.length > 0 && (
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="text-xs text-slate-600 dark:text-slate-400">{t("attr.prefillFrom")}:</span>
+              {cands.map((c) => {
+                const p = parseCandidate(c.text);
+                const label = [c.change_event.trim() || p.change_event, p.object_kind && p.object_name ? `${p.object_kind}/${p.object_name}` : ""].filter(Boolean).join(" ") || c.text;
+                return <button key={c.text} type="button" className={`${pillBtn} max-w-[16rem]`} title={c.text} onClick={() => prefill(c)}><span className="truncate">{label}</span></button>;
+              })}
+            </div>
+          )}
           <div className="grid gap-2 sm:grid-cols-2">
             {TEXT_FIELDS.map((f) => (
               <label key={f.k} className={LBL}>{t(f.label)}{f.k === "object_name" ? " *" : ""}
