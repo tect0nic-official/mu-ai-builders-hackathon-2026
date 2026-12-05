@@ -18,21 +18,21 @@ const GROUPS: { title: string; links: OpsLink[] }[] = [
   {
     title: "Observability",
     links: [
-      { label: "Grafana", href: url(process.env.NEXT_PUBLIC_OPS_GRAFANA_URL, "http://__HOST__:3001") },
-      { label: "Prometheus", href: url(process.env.NEXT_PUBLIC_OPS_PROMETHEUS_URL, "http://__HOST__:9090") },
-      { label: "Prometheus alerts", href: url(process.env.NEXT_PUBLIC_OPS_PROMETHEUS_ALERTS_URL, "http://__HOST__:9090/alerts") },
-      { label: "Loki (Grafana Explore)", href: url(process.env.NEXT_PUBLIC_OPS_LOKI_URL, "http://__HOST__:3001/explore") },
-      { label: "Tempo (Grafana Explore)", href: url(process.env.NEXT_PUBLIC_OPS_TEMPO_URL, "http://__HOST__:3001/explore") },
-      { label: "OTel Collector health", href: url(process.env.NEXT_PUBLIC_OPS_OTEL_HEALTH_URL, "http://__HOST__:13133") },
+      { label: "Grafana", href: url(process.env.NEXT_PUBLIC_OPS_GRAFANA_URL, "http://160.25.5.64:3001") },
+      { label: "Prometheus", href: url(process.env.NEXT_PUBLIC_OPS_PROMETHEUS_URL, "http://160.25.5.64:9090") },
+      { label: "Prometheus alerts", href: url(process.env.NEXT_PUBLIC_OPS_PROMETHEUS_ALERTS_URL, "http://160.25.5.64:9090/alerts") },
+      { label: "Loki (Grafana Explore)", href: url(process.env.NEXT_PUBLIC_OPS_LOKI_URL, "http://160.25.5.64:3001/explore") },
+      { label: "Tempo (Grafana Explore)", href: url(process.env.NEXT_PUBLIC_OPS_TEMPO_URL, "http://160.25.5.64:3001/explore") },
+      { label: "OTel Collector health", href: url(process.env.NEXT_PUBLIC_OPS_OTEL_HEALTH_URL, "http://160.25.5.64:13133") },
     ],
   },
   {
     title: "Platform",
     links: [
-      { label: "API via nginx (/readyz)", href: url(process.env.NEXT_PUBLIC_OPS_API_READYZ_URL, "http://__HOST__:8080/readyz"), ping: true },
-      { label: "API metrics (via nginx LB)", href: url(process.env.NEXT_PUBLIC_OPS_API_METRICS_URL, "http://__HOST__:8080/metrics"), ping: true },
-      { label: "Prometheus targets (each api pod + worker)", href: url(process.env.NEXT_PUBLIC_OPS_PROM_TARGETS_URL, "http://__HOST__:9090/targets") },
-      { label: "nginx status", href: url(process.env.NEXT_PUBLIC_OPS_NGINX_STATUS_URL, "http://__HOST__:8080/nginx_status") },
+      { label: "API via nginx (/readyz)", href: url(process.env.NEXT_PUBLIC_OPS_API_READYZ_URL, "/api/readyz"), ping: true },
+      { label: "API metrics (via nginx LB)", href: url(process.env.NEXT_PUBLIC_OPS_API_METRICS_URL, "/api/metrics"), ping: true },
+      { label: "Prometheus targets (each api pod + worker)", href: url(process.env.NEXT_PUBLIC_OPS_PROM_TARGETS_URL, "http://160.25.5.64:9090/targets") },
+      { label: "nginx status", href: url(process.env.NEXT_PUBLIC_OPS_NGINX_STATUS_URL, "http://160.25.5.64:8080/nginx_status") },
     ],
   },
   {
@@ -127,10 +127,10 @@ export function OpsLinks() {
 
 /** Raw (unresolved) URLs for the sidebar links; resolve with useResolvedHref. */
 export const OPS_URLS = {
-  grafana: url(process.env.NEXT_PUBLIC_OPS_GRAFANA_URL, "http://__HOST__:3001"),
-  prometheus: url(process.env.NEXT_PUBLIC_OPS_PROMETHEUS_URL, "http://__HOST__:9090"),
-  loki: url(process.env.NEXT_PUBLIC_OPS_LOKI_URL, "http://__HOST__:3001/explore"),
-  otel: url(process.env.NEXT_PUBLIC_OPS_OTEL_HEALTH_URL, "http://__HOST__:13133"),
+  grafana: url(process.env.NEXT_PUBLIC_OPS_GRAFANA_URL, "http://160.25.5.64:3001"),
+  prometheus: url(process.env.NEXT_PUBLIC_OPS_PROMETHEUS_URL, "http://160.25.5.64:9090"),
+  loki: url(process.env.NEXT_PUBLIC_OPS_LOKI_URL, "http://160.25.5.64:3001/explore"),
+  otel: url(process.env.NEXT_PUBLIC_OPS_OTEL_HEALTH_URL, "http://160.25.5.64:13133"),
   uiGuide: `${GITHUB_MAIN}/blob/main/docs/UI-GUIDE.md`,
   readme: url(process.env.NEXT_PUBLIC_OPS_README_URL, `${GITHUB_MAIN}/blob/main/README.md`),
 };
