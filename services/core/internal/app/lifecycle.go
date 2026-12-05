@@ -1097,3 +1097,82 @@ func (s *Service) ResolveFromIssue(ctx context.Context, incidentID, actor, note,
 		return 200, normalize(inc), nil
 	})
 }
+
+// ReopenFromIssue moves a RESOLVED incident back to NEEDS_REVIEW when its GitHub issue is reopened.
+// Any other status is a no-op success.
+func (s *Service) ReopenFromIssue(ctx context.Context, incidentID, actor, note, key string) (Result, error) {
+	a := Actor{Name: "github:" + actor, Role: "operator"}
+	m, err := s.begin(ctx, a, incidentID, "github_issue_reopen", key, map[string]string{"actor": actor, "note": note}, map[string]string{})
+	if err != nil {
+		return Result{}, err
+	}
+	return s.mutate(ctx, m, func(tx ports.Tx) (int, any, error) {
+		inc, err := tx.Incident(incidentID)
+		if err != nil {
+			return 0, nil, err
+		}
+		if inc.Status != domain.StatusResolved {
+			return 200, normalize(inc), nil
+		}
+		inc.Status = domain.StatusNeedsReview
+		inc.Closure = nil
+		inc.Verification = nil
+		if err := s.hist(tx, incidentID, domain.EvIncidentReopened, a.Name, map[string]any{"source": "github_issue_reopen", "from": string(domain.StatusResolved), "to": string(domain.StatusNeedsReview), "note": note}); err != nil {
+			return 0, nil, err
+		}
+		if err := tx.SaveIncident(normalize(inc)); err != nil {
+			return 0, nil, err
+		}
+		return 200, normalize(inc), nil
+	})
+}
+
+// ValidIssueStatus reports whether s is a known incident status that a GitHub issue status may set.
+func ValidIssueStatus(s domain.Status) bool {
+	switch s {
+	case domain.StatusDetected, domain.StatusAttributing, domain.StatusAttributed, domain.StatusNeedsReview, domain.StatusPlanning,
+		domain.StatusAwaitingApproval, domain.StatusExecuting, domain.StatusVerifying, domain.StatusResolved, domain.StatusEscalated:
+		return true
+	}
+	return false
+}
+
+// SetStatusFromIssue sets an incident's status directly from a GitHub issue status change (the
+// signed webhook is the authentication). Unknown targets are rejected; a target equal to the
+// current status is a no-op. RESOLVED goes through ResolveFromIssue so closure and TopicResolved
+// are produced exactly as for an issue close.
+func (s *Service) SetStatusFromIssue(ctx context.Context, incidentID string, target domain.Status, actor, note, key string) (Result, error) {
+	if !ValidIssueStatus(target) {
+		return Result{}, &domain.ValidationError{Fields: map[string]string{"status": "unknown target status " + string(target)}}
+	}
+	if target == domain.StatusResolved {
+		return s.ResolveFromIssue(ctx, incidentID, actor, note, key)
+	}
+	a := Actor{Name: "github:" + actor, Role: "operator"}
+	m, err := s.begin(ctx, a, incidentID, "github_issue_status", key, map[string]string{"actor": actor, "note": note, "target": string(target)}, map[string]string{})
+	if err != nil {
+		return Result{}, err
+	}
+	return s.mutate(ctx, m, func(tx ports.Tx) (int, any, error) {
+		inc, err := tx.Incident(incidentID)
+		if err != nil {
+			return 0, nil, err
+		}
+		if inc.Status == target {
+			return 200, normalize(inc), nil
+		}
+		from := inc.Status
+		if from == domain.StatusResolved {
+			inc.Closure = nil
+			inc.Verification = nil
+		}
+		inc.Status = target
+		if err := s.hist(tx, incidentID, "incident_status_set", a.Name, map[string]any{"source": "github_issue_status", "from": string(from), "to": string(target), "note": note}); err != nil {
+			return 0, nil, err
+		}
+		if err := tx.SaveIncident(normalize(inc)); err != nil {
+			return 0, nil, err
+		}
+		return 200, normalize(inc), nil
+	})
+}
