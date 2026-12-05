@@ -2,6 +2,7 @@ package httpapi_test
 
 import (
 	"bytes"
+	"compress/gzip"
 	"context"
 	"crypto/hmac"
 	"crypto/sha256"
@@ -96,6 +97,69 @@ func TestGithubWebhookIssueClosedResolves(t *testing.T) {
 		r = e.expect(e.hook("issues", "closed", title, "valid"), 200, "")
 		if r.M["status"] != "RESOLVED" || e.status(id) != "RESOLVED" || len(e.events(id, "incident_resolved")) != 1 {
 			t.Fatalf("idempotent: %s", r.Raw)
+		}
+	})
+}
+
+// hookGzip posts the same delivery gzip-compressed, as GitHub does when the
+// payload exceeds its plain-text threshold: signature covers the wire bytes.
+func (e *env) hookGzip(event, action, title string) resp {
+	e.t.Helper()
+	p := map[string]any{"action": action, "issue": map[string]any{"id": 42, "title": title}, "sender": map[string]any{"login": "octocat"}}
+	body, _ := json.Marshal(p)
+	var buf bytes.Buffer
+	zw := gzip.NewWriter(&buf)
+	if _, err := zw.Write(body); err != nil {
+		e.t.Fatal(err)
+	}
+	if err := zw.Close(); err != nil {
+		e.t.Fatal(err)
+	}
+	m := hmac.New(sha256.New, []byte(whSecret))
+	m.Write(buf.Bytes())
+	h := httpapi.NewRouter(httpapi.Options{Service: e.svc, Instance: "api-t", GithubWebhookSecret: whSecret})
+	req := httptest.NewRequest("POST", "/webhooks/github", bytes.NewReader(buf.Bytes()))
+	req.Header.Set("X-GitHub-Event", event)
+	req.Header.Set("Content-Encoding", "gzip")
+	hookSeq++
+	req.Header.Set("X-GitHub-Delivery", "test-delivery-"+strconv.Itoa(hookSeq))
+	req.Header.Set("X-Hub-Signature-256", "sha256="+hex.EncodeToString(m.Sum(nil)))
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	r := resp{Code: rec.Code, Raw: rec.Body.Bytes(), H: http.Header(rec.Header())}
+	_ = json.Unmarshal(r.Raw, &r.M)
+	return r
+}
+
+func TestGithubWebhookGzipBody(t *testing.T) {
+	forEachStore(t, func(t *testing.T) {
+		e := newEnv(t, noCause{})
+		id := e.attributed("A")
+		title := id + " NEEDS_REVIEW"
+		// a gzipped close must resolve, not fall through to "not an issues event"
+		r := e.expect(e.hookGzip("issues", "closed", title), 200, "")
+		if r.M["incident"] != id || r.M["status"] != "RESOLVED" || e.status(id) != "RESOLVED" {
+			t.Fatalf("gzip resolve: %s status=%s", r.Raw, e.status(id))
+		}
+		// a gzipped body with a bad signature is still 401
+		body := []byte(`{"action":"closed"}`)
+		var buf bytes.Buffer
+		zw := gzip.NewWriter(&buf)
+		if _, err := zw.Write(body); err != nil {
+			e.t.Fatal(err)
+		}
+		if err := zw.Close(); err != nil {
+			e.t.Fatal(err)
+		}
+		h := httpapi.NewRouter(httpapi.Options{Service: e.svc, Instance: "api-t", GithubWebhookSecret: whSecret})
+		req := httptest.NewRequest("POST", "/webhooks/github", bytes.NewReader(buf.Bytes()))
+		req.Header.Set("X-GitHub-Event", "issues")
+		req.Header.Set("Content-Encoding", "gzip")
+		req.Header.Set("X-Hub-Signature-256", "sha256=deadbeef")
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		if rec.Code != 401 {
+			t.Fatalf("bad sig gzip: %d %s", rec.Code, rec.Body.String())
 		}
 	})
 }

@@ -1,6 +1,8 @@
 package httpapi
 
 import (
+	"bytes"
+	"compress/gzip"
 	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/hex"
@@ -163,6 +165,25 @@ func detectGithubStatus(raw map[string]any) string {
 	return ""
 }
 
+// decodeWebhookBody inflates a gzip-encoded delivery. The signature check already
+// passed on the transmitted bytes, so a corrupt stream here is a client error:
+// the reader stops at maxBody to keep a decompression bomb bounded.
+func decodeWebhookBody(w http.ResponseWriter, r *http.Request, body []byte) ([]byte, error) {
+	if !strings.Contains(strings.ToLower(r.Header.Get("Content-Encoding")), "gzip") {
+		return body, nil
+	}
+	zr, err := gzip.NewReader(bytes.NewReader(body))
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = zr.Close() }()
+	out, err := io.ReadAll(http.MaxBytesReader(w, zr, maxBody))
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // githubWebhook syncs an incident with its auto-filed GitHub issue (close, reopen, Status change).
 // Called by GitHub (no console role); authenticity comes solely from the HMAC signature.
 // Every authentic, well-formed delivery gets a 2xx so GitHub does not retry or disable the hook.
@@ -174,6 +195,12 @@ func (s *server) githubWebhook(w http.ResponseWriter, r *http.Request) {
 	}
 	if !verifyGithubSignature(s.o.GithubWebhookSecret, body, r.Header.Get("X-Hub-Signature-256")) {
 		writeJSON(w, http.StatusUnauthorized, errBody{Error: "UNAUTHORIZED", Message: "invalid webhook signature"})
+		return
+	}
+	// GitHub signs the bytes it transmits, so verification runs before decoding;
+	// a gzipped body must then be inflated or json.Unmarshal sees binary garbage.
+	if body, err = decodeWebhookBody(w, r, body); err != nil {
+		writeJSON(w, http.StatusRequestEntityTooLarge, errBody{Error: domain.CodeValidationFailed, Message: "request body too large or unreadable"})
 		return
 	}
 	var ev issueEvent
