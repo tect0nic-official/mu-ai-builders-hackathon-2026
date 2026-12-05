@@ -13,7 +13,7 @@ export function BlastCard({ b }: { b: BlastRadius | null }) {
   if (!b) return <Card title={t("sec.blast")}><p className="text-sm text-slate-600 dark:text-slate-400">{t("empty.blast")}</p></Card>;
   return (
     <Card title={t("sec.blast")} right={<Badge tone={b.user_visible ? "red" : "green"}>{b.user_visible ? t("blast.userVisibleBadge") : t("blast.internalOnly")}</Badge>}>
-      <dl className="grid grid-cols-[10rem_1fr] gap-y-0.5 text-sm">
+      <dl className="grid grid-cols-[7rem_1fr] sm:grid-cols-[10rem_1fr] gap-y-0.5 text-sm [&_dd]:min-w-0 [&_dd]:break-words">
         <dt className="text-slate-600 dark:text-slate-400">{t("blast.services")}</dt><dd>{b.affected_services.join(", ")}</dd>
         <dt className="text-slate-600 dark:text-slate-400">{t("blast.internal")}</dt><dd>{pct(b.internal_error_rate)}</dd>
         <dt className="text-slate-600 dark:text-slate-400">{t("blast.userVisible")}</dt><dd>{pct(b.user_visible_error_rate)}</dd>
@@ -48,7 +48,7 @@ export function VerificationCard({ id, inc, onChange }: { id: string; inc: Incid
       </form>
       <form className="mt-3 space-y-1 border-t border-slate-200 dark:border-slate-800 pt-2" onSubmit={(e) => e.preventDefault()}>
         <input aria-label={t("ver.closureSummary")} placeholder={t("ver.closureSummary")} className={inputCls} value={summary} onChange={(e) => setSummary(e.target.value)} />
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           <Btn tone="blue" pending={c.pending} disabled={!canClose} onClick={() => void c.run({ summary })}>{t("btn.closeIncident")}</Btn>
           <Btn tone="red" pending={tk.pending} onClick={() => void tk.run(null)}>{t("btn.takeover")}</Btn>
         </div>

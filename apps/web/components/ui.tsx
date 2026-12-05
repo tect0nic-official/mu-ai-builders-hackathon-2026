@@ -41,7 +41,7 @@ export type StatItem = { label: string; value: ReactNode; icon?: ReactNode; tone
 /** Label-over-value metrics row used under every page title. */
 export function Stats({ items }: { items: StatItem[] }) {
   return (
-    <dl className="flex flex-wrap gap-x-10 gap-y-3">
+    <dl className="flex flex-wrap gap-x-6 gap-y-3 sm:gap-x-10">
       {items.map((it) => (
         <div key={it.label} className="min-w-0">
           <dt className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">{it.label}</dt>
@@ -69,7 +69,7 @@ export function Tabs({ tabs, active, onChange, label }: { tabs: TabItem[]; activ
         const on = x.id === active;
         return (
           <button key={x.id} id={`tab-${x.id}`} type="button" role="tab" aria-selected={on} aria-controls={`panel-${x.id}`} tabIndex={on ? 0 : -1} onClick={() => onChange(x.id)}
-            className={`flex items-center gap-1.5 whitespace-nowrap border-b-2 px-3 py-2 text-[13px] font-medium transition-colors ${on ? "border-blue-600 text-slate-900 dark:border-sky-400 dark:text-white" : "border-transparent text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200"}`}>
+            className={`flex items-center gap-1.5 shrink-0 whitespace-nowrap border-b-2 px-3 py-2.5 text-[13px] font-medium transition-colors ${on ? "border-blue-600 text-slate-900 dark:border-sky-400 dark:text-white" : "border-transparent text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200"}`}>
             {x.icon}{x.label}
           </button>
         );
@@ -131,7 +131,7 @@ export function Btn({ pending, tone = "gray", ...p }: React.ButtonHTMLAttributes
     green: "bg-green-600 text-white shadow-sm hover:bg-green-700 dark:bg-green-700 dark:hover:bg-green-600",
     blue: "bg-blue-600 text-white shadow-sm hover:bg-blue-700 dark:bg-blue-600 dark:hover:bg-blue-500",
   }[tone];
-  return <button {...p} disabled={p.disabled || pending} aria-busy={pending} className={`rounded-md px-3 py-1.5 text-sm font-medium transition-colors active:translate-y-px disabled:cursor-not-allowed disabled:opacity-50 ${c}`}>{pending ? "…" : p.children}</button>;
+  return <button {...p} disabled={p.disabled || pending} aria-busy={pending} className={`min-h-9 rounded-md px-3 py-1.5 text-sm font-medium transition-colors sm:min-h-0 active:translate-y-px disabled:cursor-not-allowed disabled:opacity-50 ${c}`}>{pending ? "…" : p.children}</button>;
 }
 
 const KIND_TONE: Record<string, keyof typeof TONES> = { APPROVAL_MISSING: "amber", INVALID_TRANSITION: "purple", RECENT_HUMAN_CHANGE: "blue", VERIFICATION_MISSING: "red", FORBIDDEN: "orange", VALIDATION_FAILED: "amber", IDEMPOTENCY_MISMATCH: "purple" };
@@ -178,7 +178,7 @@ export const pct = (x: number | null | undefined, d = 2) => (x == null ? "n/a" :
 export const sevTone = (s: string): keyof typeof TONES => (s === "SEV-1" ? "red" : s === "SEV-2" ? "orange" : s === "SEV-3" ? "amber" : "gray");
 export const statusTone = (s: string): keyof typeof TONES => (s === "RESOLVED" ? "green" : s === "ESCALATED" || s === "NEEDS_REVIEW" ? "red" : s === "AWAITING_APPROVAL" ? "amber" : "blue");
 
-export const inputCls = "w-full rounded-md border border-slate-300 bg-white px-2 py-1 text-sm text-slate-900 transition-colors placeholder:text-slate-400 hover:border-slate-400 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100";
+export const inputCls = "min-h-9 w-full rounded-md border border-slate-300 bg-white px-2 py-1 sm:min-h-0 text-sm text-slate-900 transition-colors placeholder:text-slate-400 hover:border-slate-400 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100";
 
 /** Animated shimmer placeholder; size it with className (e.g. "h-4 w-32"). */
 export function Skeleton({ className = "" }: { className?: string }) {

@@ -37,7 +37,7 @@ export function ActionBar({ inc, onAction }: { inc: Incident; onAction?: (k: Act
   return (
     <aside aria-label={t("act.title")} className="sticky bottom-0 z-20 -mx-4 border-t border-slate-200 bg-white/95 px-4 py-2.5 shadow-[0_-4px_12px_rgba(0,0,0,0.06)] backdrop-blur sm:-mx-8 sm:px-8 dark:border-slate-800 dark:bg-slate-900/95">
       <div className="mx-auto flex max-w-[1200px] flex-wrap items-center gap-x-5 gap-y-2">
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <span className={`text-xs font-medium uppercase tracking-wide ${dim}`}>{t("act.title")}</span>
           {primary ? (
             <Btn tone={primary.kind === "approve" ? "green" : "blue"} onClick={() => onAction?.(primary.kind)}>

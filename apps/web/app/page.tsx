@@ -102,9 +102,9 @@ export default function Dashboard() {
         {engaged && <div role="alert" className="rounded-md border border-red-300 bg-red-50 p-3 text-[13px] font-medium text-red-800 dark:border-red-600 dark:bg-red-950 dark:text-red-200">{t("tpl.killSwitch")}</div>}
 
         <TabPanel id="overview" active={tab}>
-          <div className="flex items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="text-sm font-semibold">{t("sec.errorBudget")}</h2>
-            <div className="flex gap-2"><a className={pillBtn} href={grafana} target="_blank" rel="noopener noreferrer"><Icon name="chart" className="h-3.5 w-3.5" />{t("ov.openGrafana")}</a></div>
+            <div className="flex flex-wrap gap-2"><a className={pillBtn} href={grafana} target="_blank" rel="noopener noreferrer"><Icon name="chart" className="h-3.5 w-3.5" />{t("ov.openGrafana")}</a></div>
           </div>
           <section aria-label={t("sec.errorBudget")} className="grid divide-y divide-slate-200 rounded-md border border-slate-200 bg-white dark:divide-slate-800 dark:border-slate-800 dark:bg-slate-900 lg:grid-cols-[1.1fr_1.3fr_1fr] lg:divide-x lg:divide-y-0">
             <div className="min-w-0 p-4">

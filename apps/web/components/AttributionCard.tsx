@@ -74,7 +74,7 @@ export function AttributionCard({ id, a, onChange }: { id: string; a: Attributio
           <ul className="list-disc pl-5">{a.injection_flags.map((f, i) => <li key={i}><code>{f.source}</code>: “{f.excerpt}”</li>)}</ul>
         </div>
       )}
-      <dl className="grid grid-cols-[8rem_1fr] gap-y-0.5 text-sm">
+      <dl className="grid grid-cols-[6rem_1fr] sm:grid-cols-[8rem_1fr] gap-y-0.5 text-sm [&_dd]:min-w-0 [&_dd]:break-words">
         <dt className="text-slate-600 dark:text-slate-400">{t("attr.object")}</dt><dd>{a.object_kind}/{a.object_name}</dd>
         <dt className="text-slate-600 dark:text-slate-400">{t("attr.field")}</dt><dd>{a.field}: <code className="text-red-700 dark:text-red-300">{a.previous_value}</code> <Arrow /> <code className="text-green-700 dark:text-green-300">{a.current_value}</code></dd>
         <dt className="text-slate-600 dark:text-slate-400">{t("attr.change")}</dt><dd><code>{a.change_event}</code> {t("attr.via")} {a.change_source}</dd>
