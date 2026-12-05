@@ -6,6 +6,7 @@ demonstrated firing AND clearing against the live VPS (`160.25.5.64`). Timestamp
 | Alert | Trigger | Fired | Cleared | Notes |
 |---|---|---|---|---|
 | PageBurnRate | scenario A burn 142x > 14.4x threshold | 2026-12-04T17:07:49Z | 2026-12-04T17:22:59Z | cleared when the incident reached RESOLVED (burn gauge reset) |
+| CollectorDown | OTel Collector scaled to 0 (`up{job="otel-collector"}==0` for 1m) | 2026-12-05T01:36:49Z | 2026-12-05T01:38:30Z | R7/R13 labelled degraded mode: `/health` reported `collector: down` and overall `degraded` during the ~2min outage; the platform kept serving (telemetry is off the request path); cleared when the collector rolled back and `up` returned to 1 |
 
 ## Alerts verified by design (not driven in this run)
 
