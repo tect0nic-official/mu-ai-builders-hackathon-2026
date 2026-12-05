@@ -1,5 +1,6 @@
 // Package notifygithub implements ports.Notification by filing a GitHub issue when an incident
-// reaches a human-needed state (ESCALATED or NEEDS_REVIEW). It is a no-op without token/repo.
+// reaches a human-needed state (ESCALATED or NEEDS_REVIEW) and commenting on it for later activity.
+// It is a no-op without token/repo.
 package notifygithub
 
 import (
@@ -11,6 +12,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/url"
+	"regexp"
 	"strings"
 	"sync"
 	"time"
@@ -50,8 +52,19 @@ func New(o Options) *Adapter {
 
 var states = []string{"ESCALATED", "NEEDS_REVIEW"}
 
-// Notify creates an issue for ESCALATED / NEEDS_REVIEW subjects; everything else is skipped.
+var incRe = regexp.MustCompile(`INC-[0-9]+`)
+
+// Notify creates an issue for ESCALATED / NEEDS_REVIEW subjects. Any other incident activity is
+// posted as a comment on the incident's existing issue (skipped if the incident has none).
 func (a *Adapter) Notify(ctx context.Context, subject, body string) error {
+	if a.Token == "" || a.Repo == "" {
+		a.once.Do(func() { a.log.Info("github issue notifier disabled: PAT_TOKEN or GITHUB_ISSUE_REPO unset") })
+		return nil
+	}
+	id := incRe.FindString(subject)
+	if id == "" {
+		return nil
+	}
 	state := ""
 	for _, s := range states {
 		if strings.HasSuffix(subject, " "+s) {
@@ -59,15 +72,22 @@ func (a *Adapter) Notify(ctx context.Context, subject, body string) error {
 		}
 	}
 	if state == "" {
+		n, found := a.findIssue(ctx, id)
+		if !found || n <= 0 {
+			return nil
+		}
+		text := "**" + clean(subject, 200) + "**"
+		if b := clean(body, 2000); b != "" {
+			text += "\n\n" + b
+		}
+		text += "\n\n_\u2014 CHA-BAGAN OPS AI_"
+		if err := a.comment(ctx, n, text); err != nil {
+			a.log.Warn("github issue comment failed", "incident", id, "err", err)
+			return err
+		}
 		return nil
 	}
-	if a.Token == "" || a.Repo == "" {
-		a.once.Do(func() { a.log.Info("github issue notifier disabled: PAT_TOKEN or GITHUB_ISSUE_REPO unset") })
-		return nil
-	}
-	fields := strings.Fields(subject)
-	id := fields[0]
-	if a.exists(ctx, id) {
+	if _, found := a.findIssue(ctx, id); found {
 		return nil
 	}
 	payload, err := json.Marshal(map[string]any{
@@ -95,6 +115,30 @@ func (a *Adapter) Notify(ctx context.Context, subject, body string) error {
 	return nil
 }
 
+// comment posts a comment on an existing issue.
+func (a *Adapter) comment(ctx context.Context, number int, body string) error {
+	payload, err := json.Marshal(map[string]string{"body": body})
+	if err != nil {
+		return err
+	}
+	u := fmt.Sprintf("%s/repos/%s/issues/%d/comments", a.base, a.Repo, number)
+	req, err := a.newReq(ctx, http.MethodPost, u, bytes.NewReader(payload))
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	resp, err := a.http.Do(req)
+	if err != nil {
+		return fmt.Errorf("github issue comment: %w", err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	if resp.StatusCode/100 != 2 {
+		b, _ := io.ReadAll(io.LimitReader(resp.Body, 512))
+		return fmt.Errorf("github issue comment: status %d: %s", resp.StatusCode, clean(string(b), 300))
+	}
+	return nil
+}
+
 func (a *Adapter) newReq(ctx context.Context, method, u string, body io.Reader) (*http.Request, error) {
 	req, err := http.NewRequestWithContext(ctx, method, u, body)
 	if err != nil {
@@ -107,39 +151,40 @@ func (a *Adapter) newReq(ctx context.Context, method, u string, body io.Reader) 
 	return req, nil
 }
 
-// exists reports whether an issue titled with the incident id is already filed (best-effort).
-func (a *Adapter) exists(ctx context.Context, id string) bool {
+// findIssue looks up the issue titled with the incident id (best-effort) and returns its number.
+func (a *Adapter) findIssue(ctx context.Context, id string) (int, bool) {
 	q := "repo:" + a.Repo + " in:title " + id + " type:issue"
 	req, err := a.newReq(ctx, http.MethodGet, a.base+"/search/issues?q="+url.QueryEscape(q), nil)
 	if err != nil {
-		a.log.Warn("github issue dedup lookup failed", "err", err)
-		return false
+		a.log.Warn("github issue lookup failed", "err", err)
+		return 0, false
 	}
 	resp, err := a.http.Do(req)
 	if err != nil {
-		a.log.Warn("github issue dedup lookup failed", "err", err)
-		return false
+		a.log.Warn("github issue lookup failed", "err", err)
+		return 0, false
 	}
 	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode/100 != 2 {
-		a.log.Warn("github issue dedup lookup failed", "status", resp.StatusCode)
-		return false
+		a.log.Warn("github issue lookup failed", "status", resp.StatusCode)
+		return 0, false
 	}
 	var out struct {
 		Items []struct {
-			Title string `json:"title"`
+			Number int    `json:"number"`
+			Title  string `json:"title"`
 		} `json:"items"`
 	}
 	if err := json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(&out); err != nil {
-		a.log.Warn("github issue dedup decode failed", "err", err)
-		return false
+		a.log.Warn("github issue lookup decode failed", "err", err)
+		return 0, false
 	}
 	for _, it := range out.Items {
 		if strings.Contains(it.Title, id) {
-			return true
+			return it.Number, true
 		}
 	}
-	return false
+	return 0, false
 }
 
 // clean strips control chars, collapses whitespace and caps to n runes.
