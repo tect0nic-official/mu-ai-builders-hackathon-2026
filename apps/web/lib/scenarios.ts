@@ -14,8 +14,8 @@ export const CATEGORIES: { key: Key; icon: IconName; ids: string[] }[] = [
 ];
 
 /** Dashboard ?status= filter values shared by the sidebar, chips and table. */
-export const STATUS_FILTERS = ["all", "active", "review", "escalated", "resolved"] as const;
+export const STATUS_FILTERS = ["all", "active", "review", "attributed", "verifying", "escalated", "resolved"] as const;
 export type StatusFilter = (typeof STATUS_FILTERS)[number];
-export const FILTER_KEY: Record<StatusFilter, Key> = { all: "nav.all", active: "nav.activeInc", review: "nav.needsReview", escalated: "nav.escalated", resolved: "nav.resolved" };
+export const FILTER_KEY: Record<StatusFilter, Key> = { all: "nav.all", active: "nav.activeInc", review: "nav.needsReview", attributed: "nav.attributed", verifying: "nav.verifying", escalated: "nav.escalated", resolved: "nav.resolved" };
 export const matchesFilter = (status: string, f: StatusFilter): boolean =>
-  f === "all" ? true : f === "active" ? status !== "RESOLVED" : f === "review" ? status === "NEEDS_REVIEW" : f === "escalated" ? status === "ESCALATED" : status === "RESOLVED";
+  f === "all" ? true : f === "active" ? status !== "RESOLVED" : f === "review" ? status === "NEEDS_REVIEW" : f === "attributed" ? status === "ATTRIBUTED" : f === "verifying" ? status === "VERIFYING" : f === "escalated" ? status === "ESCALATED" : status === "RESOLVED";
