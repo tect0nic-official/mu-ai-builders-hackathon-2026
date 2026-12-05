@@ -13,7 +13,7 @@ export function BudgetCard({ ind, inc }: { ind: Indicator; inc: Incident }) {
   const c = inc.closure;
   return (
     <Card title={t("sec.errorBudget")}>
-      <dl className="grid grid-cols-[9rem_1fr] sm:grid-cols-[13rem_1fr] gap-y-0.5 text-sm">
+      <dl className="grid grid-cols-[9rem_1fr] sm:grid-cols-[13rem_1fr] gap-y-0.5 text-sm [&_dd]:min-w-0 [&_dd]:break-words">
         <dt className={dim}>{t("bud.remaining")}</dt><dd>{ind.budget_remaining_fraction == null ? t("bud.olderIncident") : `${pct(ind.budget_remaining_fraction, 1)} · ${num(ind.budget_remaining_minutes, 1)} min`}</dd>
         <dt className={dim}>{t("bud.consumed")}</dt><dd>{pct(ind.budget_consumed_fraction, 1)}{ind.budget_consumed_minutes != null && ` · ${num(ind.budget_consumed_minutes, 1)} min`}</dd>
         <dt className={dim}>{t("bud.total")}</dt><dd>{ind.budget_total_minutes != null ? `${num(ind.budget_total_minutes, 1)} min / ${ind.budget_period_minutes ?? "?"} min` : t("bud.na")}</dd>
@@ -84,7 +84,7 @@ export function BlastExtras({ b }: { b: BlastRadius | null }) {
   const r = b.retry_counters;
   return (
     <Card title={t("sec.blastDetail")}>
-      <dl className="grid grid-cols-[7rem_1fr] sm:grid-cols-[10rem_1fr] gap-y-0.5 text-sm">
+      <dl className="grid grid-cols-[7rem_1fr] sm:grid-cols-[10rem_1fr] gap-y-0.5 text-sm [&_dd]:min-w-0 [&_dd]:break-words">
         {b.affected_routes && <><dt className={dim}>{t("blast.routes")}</dt><dd>{b.affected_routes.join(", ") || t("blast.none")}</dd></>}
         {b.affected_pods && <><dt className={dim}>{t("blast.pods")}</dt><dd>{b.affected_pods.join(", ") || t("blast.none")}</dd></>}
         {b.user_visible_requests != null && <><dt className={dim}>{t("blast.userShort")}</dt><dd>{b.user_visible_errors ?? 0} {t("blast.errorsWord")} / {b.user_visible_requests} {t("blast.requestsWord")}</dd></>}
@@ -102,7 +102,7 @@ export function MeasuredCard({ v, inc }: { v: Verification | null; inc: Incident
   return (
     <Card title={t("sec.measured")} right={v?.source && <Badge tone={v.source === "override" ? "amber" : "green"}>{v.source === "override" ? `${t("meas.override")}: ${(v.overrides ?? []).join(", ")}` : t("meas.measured")}</Badge>}>
       {m ? (
-        <dl className="grid grid-cols-[8rem_1fr] sm:grid-cols-[11rem_1fr] gap-y-0.5 text-sm">
+        <dl className="grid grid-cols-[8rem_1fr] sm:grid-cols-[11rem_1fr] gap-y-0.5 text-sm [&_dd]:min-w-0 [&_dd]:break-words">
           <dt className={dim}>{t("ind.window")}</dt><dd>{m.window} ({fmt(m.window_start)} – {fmt(m.window_end)}) · {m.evaluator}</dd>
           <dt className={dim}>{t("meas.requestsErrors")}</dt><dd>{m.requests} / {m.errors} ({t("meas.upstream")} {m.upstream_errors})</dd>
           <dt className={dim}>{t("meas.rate")}</dt><dd>{pct(m.user_visible_error_rate)} {t("meas.vsAllowed")} {pct(m.allowed_error_rate)} ({t("ind.objective")} {pct(m.objective, 3)})</dd>
@@ -126,7 +126,7 @@ export function ReopenCard({ id, inc, onChange }: { id: string; inc: Incident; o
   return (
     <Card title={t("sec.reopen")}>
       {(inc.reopens ?? []).length > 0 && <ul className="mb-2 text-sm">{inc.reopens?.map((r, i) => <li key={i}>{fmt(r.at)} {t("reopen.by")} {r.by} (from {r.from}): {r.reason}</li>)}</ul>}
-      <div className="flex gap-2">
+      <div className="flex flex-wrap gap-2">
         <input aria-label={t("reopen.aria")} placeholder={t("reopen.reasonReq")} className={inputCls} value={reason} onChange={(e) => setReason(e.target.value)} />
         <Btn tone="blue" pending={m.pending} disabled={!can || !reason} title={can ? t("sec.reopen") : t("reopen.onlyHint")} onClick={() => void m.run({ reason })}>{t("sec.reopen")}</Btn>
       </div>

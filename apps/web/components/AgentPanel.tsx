@@ -47,7 +47,7 @@ export function AgentPanel({ id, inc, onChange }: { id: string; inc: Incident; o
         <fieldset className="flex flex-wrap items-center gap-3 text-sm"><legend className="text-xs text-slate-600 dark:text-slate-400">{t("agent.autonomyLegend")}</legend>
           {LEVELS.map((l) => <label key={l} className="flex items-center gap-1"><input type="radio" name="autonomy" checked={level === l} disabled={killed && l !== "L0"} onChange={() => setLevel(l)} />{l} <span className="text-xs text-slate-600 dark:text-slate-400">{t(DESC[l])}</span></label>)}
         </fieldset>
-        <div className="mt-1 flex gap-2"><input aria-label={t("agent.reasonAria")} placeholder={t("agent.reasonReq")} className={inputCls} value={reason} onChange={(e) => setReason(e.target.value)} />
+        <div className="mt-1 flex flex-col gap-2 sm:flex-row"><input aria-label={t("agent.reasonAria")} placeholder={t("agent.reasonReq")} className={inputCls} value={reason} onChange={(e) => setReason(e.target.value)} />
           <Btn pending={au.pending} disabled={!reason || level === inc.autonomy} onClick={() => void au.run({ autonomy: level, reason })}>{t("agent.set")}</Btn></div>
         <ErrorBox error={au.error} />
       </form>

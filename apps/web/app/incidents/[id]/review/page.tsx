@@ -51,7 +51,7 @@ export default function ReviewPage({ params }: { params: Promise<{ id: string }>
             <p className="text-sm">{t("rev.budget")}: {t("bud.consumedWord")} {pct(d.budget?.consumed_fraction, 1)}, {t("bud.remainingWord")} {pct(d.budget?.remaining_fraction, 1)} ({d.budget?.basis})</p>
             <p className="text-sm">{t("rev.timelineEvents")} {(d.timeline ?? []).length} · {t("rev.actions")} {(d.actions ?? []).length} · {t("rev.ruledOut")} {(d.ruled_out ?? []).length} · {t("rev.agentErrors")} {(d.agent_errors ?? []).length}</p>
             {(d.follow_ups ?? []).length > 0 && <ul className="list-disc pl-5 text-sm">{d.follow_ups.map((f, i) => <li key={i}>{f}</li>)}</ul>}
-            <details className="mt-2"><summary className="cursor-pointer text-sm">{t("rev.rawJson")}</summary><pre className="overflow-auto text-xs">{JSON.stringify(d, null, 2)}</pre></details>
+            <details className="mt-2"><summary className="cursor-pointer text-sm">{t("rev.rawJson")}</summary><pre className="max-w-full overflow-auto text-xs">{JSON.stringify(d, null, 2)}</pre></details>
           </Card>
         </>
       )}
