@@ -48,6 +48,7 @@ function SidebarBody() {
         <ul className="space-y-0.5">
           <NavLink href="/" label={L("nav.dashboard")} icon="dashboard" on={(home && tab !== "incidents" && tab !== "scenarios") || path.startsWith("/incidents")} />
           <NavLink href="/slo" label={L("nav.slo")} icon="gauge" on={path.startsWith("/slo")} />
+          <NavLink href="/status" label="Status" icon="activity" on={path.startsWith("/status")} />
           <NavLink href="/calibration" label={L("sec.calibration")} icon="target" on={path.startsWith("/calibration")} />
         </ul>
         <Section title={L("nav.incidents")} icon="alert">
