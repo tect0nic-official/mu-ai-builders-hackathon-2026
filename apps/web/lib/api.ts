@@ -1,6 +1,14 @@
 import type { SloPut, SloState, AgentRun, Calibration, Control, PostIncidentReview, TrajectoryStep, ErrorBody, HistoryEvent, Health, Incident, Readyz, Replayable, Role, ServiceSLIs, ServiceInfo } from "./types";
 
-export const BASE_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8080";
+const CONFIGURED_API = process.env.NEXT_PUBLIC_API_URL;
+// Same-origin /api in the browser (works over http and https via Cloudflare, no CORS/mixed-content);
+// an explicit NEXT_PUBLIC_API_URL still wins; SSR never fetches data so the last fallback is unused.
+export const BASE_URL =
+  CONFIGURED_API && CONFIGURED_API.trim() !== ""
+    ? CONFIGURED_API
+    : typeof window !== "undefined"
+      ? window.location.origin + "/api"
+      : "http://localhost:8080";
 export const ROLES: Role[] = ["viewer", "operator", "approver", "admin"];
 const ROLE_KEY = "mu.role";
 const ACTOR_KEY = "mu.actor";
