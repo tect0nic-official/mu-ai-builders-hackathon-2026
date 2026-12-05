@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { ApiError, api, paths } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
 import { DEMO_INCIDENT, DEMO_SERVICES, DEMO_SLO } from "@/lib/fixtures-demo";
@@ -12,7 +12,7 @@ import { BudgetBars, Ring, ringTone, StatusDonut } from "@/components/Charts";
 import { Arrow, Icon } from "@/components/Icon";
 import { OpsLinks, OPS_URLS, useResolvedHref } from "@/components/OpsLinks";
 import { ServicesTable, SkeletonRows } from "@/components/ServicesTable";
-import { Badge, Body, Btn, Card, ConsoleHeader, Empty, ErrorBox, PageHeader, Scroll, Stats, TabPanel, Tabs, dim, inputCls, linkCls, pct, pillBtn, sevTone, statusTone } from "@/components/ui";
+import { Badge, Body, Btn, Card, ConsoleHeader, Empty, ErrorBox, PageHeader, Scroll, Stats, TabPanel, Tabs, dim, fmt, inputCls, linkCls, pct, pillBtn, sevTone, statusTone } from "@/components/ui";
 
 type TKey = Parameters<ReturnType<typeof useI18n>["t"]>[0];
 const DEMO_READY: Readyz = { status: "ok", instance_id: "demo", dependencies: { postgres: "up", llm: "degraded", collector: "up" } };
@@ -54,6 +54,17 @@ export default function Dashboard() {
   const ks = useMutation((engaged: boolean, key) => api.post(paths.killSwitch, { engaged, reason }, key), refresh);
   const deps = Object.entries(ready.data?.dependencies ?? {});
   const down = deps.filter(([, v]) => v !== "up");
+  const llmUp = !ready.error && ready.data?.dependencies?.llm === "up";
+  const [q, setQ] = useState("");
+  const [sort, setSort] = useState<{ k: "created" | "severity" | "status"; dir: 1 | -1 }>({ k: "created", dir: -1 });
+  const toggleSort = (k: "created" | "severity" | "status") => setSort((s) => (s.k === k ? { k, dir: (s.dir * -1) as 1 | -1 } : { k, dir: k === "created" ? -1 : 1 }));
+  const shown = useMemo(() => {
+    const needle = q.trim().toLowerCase();
+    const sevRank = (v: string) => (v === "SEV-1" ? 0 : v === "SEV-2" ? 1 : v === "SEV-3" ? 2 : 3);
+    return incidents
+      .filter((i) => matchesFilter(i.status, filter) && (!needle || [i.id, i.service, i.status, i.severity].some((v) => v.toLowerCase().includes(needle))))
+      .sort((a, b) => sort.dir * (sort.k === "created" ? a.created_at.localeCompare(b.created_at) : sort.k === "severity" ? sevRank(a.severity) - sevRank(b.severity) : a.status.localeCompare(b.status)));
+  }, [incidents, filter, q, sort]);
   const degraded = !!ready.error || down.length > 0;
   const engaged = ctl.data?.kill_switch ?? false;
   const services = (svc.data ?? (svc.error ? DEMO_SERVICES : null))?.services ?? [];
@@ -78,6 +89,7 @@ export default function Dashboard() {
           { label: t("kpi.worstBurn"), value: incidents.length ? `${worst.toFixed(1)}x` : "—" },
           { label: t("stat.budget"), value: pct(1 - maxConsumed, 1) },
           { label: t("kpi.deps"), value: ready.error ? "?" : `${deps.length - down.length}/${deps.length}` },
+          { label: "LLM", value: <Badge tone={llmUp ? "green" : "amber"}>{llmUp ? t("llm.live") : t("llm.degraded")}</Badge> },
           { label: t("kpi.killSwitch"), value: <Badge tone={engaged ? "red" : "green"}>{engaged ? t("ks.engaged") : t("ks.off")}</Badge> },
         ]} />
       </ConsoleHeader>
@@ -178,20 +190,21 @@ export default function Dashboard() {
               </button>
             ))}
           </div>
-          <Card title={t("sec.incidents")}>
+          <Card title={t("sec.incidents")} right={<input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder={t("inc.search")} aria-label={t("inc.search")} className={`${inputCls} !w-64`} />}>
             <ErrorBox error={inc.error} />
             {!inc.loaded && !inc.error && <SkeletonRows rows={5} cols={6} />}
             <Scroll>
               <table className="tbl">
                 <caption className="sr-only">{t("sec.incidents")}</caption>
-                <thead><tr><th scope="col">{t("col.id")}</th><th scope="col">{t("col.status")}</th><th scope="col">{t("col.severity")}</th><th scope="col">{t("col.service")}</th><th scope="col" className="num">{t("col.burn")}</th><th scope="col" className="num">{t("col.budget")}</th></tr></thead>
+                <thead><tr><th scope="col">{t("col.id")}</th><th scope="col" aria-sort={sort.k === "status" ? (sort.dir === 1 ? "ascending" : "descending") : "none"}><button type="button" onClick={() => toggleSort("status")} className="font-semibold">{t("col.status")}{sort.k === "status" ? (sort.dir === 1 ? " ▲" : " ▼") : ""}</button></th><th scope="col" aria-sort={sort.k === "severity" ? (sort.dir === 1 ? "ascending" : "descending") : "none"}><button type="button" onClick={() => toggleSort("severity")} className="font-semibold">{t("col.severity")}{sort.k === "severity" ? (sort.dir === 1 ? " ▲" : " ▼") : ""}</button></th><th scope="col">{t("col.service")}</th><th scope="col" aria-sort={sort.k === "created" ? (sort.dir === 1 ? "ascending" : "descending") : "none"}><button type="button" onClick={() => toggleSort("created")} className="font-semibold">{t("col.created")}{sort.k === "created" ? (sort.dir === 1 ? " ▲" : " ▼") : ""}</button></th><th scope="col" className="num">{t("col.burn")}</th><th scope="col" className="num">{t("col.budget")}</th></tr></thead>
                 <tbody>
-                  {incidents.filter((i) => matchesFilter(i.status, filter)).map((i) => (
+                  {shown.map((i) => (
                     <tr key={i.id}>
                       <th scope="row"><Link className={linkCls} href={`/incidents/${encodeURIComponent(i.id)}`}>{i.id}</Link></th>
                       <td><Badge tone={statusTone(i.status)}>{te("status", i.status)}</Badge></td>
                       <td><Badge tone={sevTone(i.severity)}>{te("sev", i.severity)}</Badge></td>
                       <td>{i.service}</td>
+                      <td className="whitespace-nowrap">{fmt(i.created_at)}</td>
                       <td className="num">{i.indicator.burn_rate.toFixed(1)}x</td>
                       <td className="num">{pct(i.budget_consumed_fraction, 0)}</td>
                     </tr>
@@ -199,7 +212,7 @@ export default function Dashboard() {
                 </tbody>
               </table>
             </Scroll>
-            {inc.loaded && incidents.filter((i) => matchesFilter(i.status, filter)).length === 0 && <Empty>{t("empty.incidents")} {filter === "all" && t("empty.incidentsHint")}</Empty>}
+            {inc.loaded && shown.length === 0 && <Empty>{t("empty.incidents")} {filter === "all" && t("empty.incidentsHint")}</Empty>}
           </Card>
         </TabPanel>
 
