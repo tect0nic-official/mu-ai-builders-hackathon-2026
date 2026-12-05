@@ -1,55 +1,38 @@
-# 3-minute demo (about 3:30 with R and Bangla; cut O/P/R/Bangla for a strict 3:00)
+# CHA-BAGAN OPS AI — Judge demo runbook (≈3 minutes)
 
-Setup before: stack up (README quickstart), role = operator, DB reset, `REASONING_ADAPTER=llm`.
+Live: **http://160.25.5.64/** (commander) · API **:8080** · Grafana **:3001**.
+Run scenarios **one at a time** (~30s apart) — the LLM throttles under bursts and `/scenarios/*/run` is rate-limited.
 
-| Time | Who clicks | Say |
-|---|---|---|
-| 0:00 | Operator: **Run scenario A** | "Payments alert. Dashboard says 14.2% errors." |
-| 0:20 | Open indicator | "Honest edge SLI is lower: canary, mesh rate-limit and retries are excluded, and each rule shows how many requests it removed. Burn ladder from config." |
-| 0:40 | Attribution panel | "Cause is a specific config change, with evidence ids, author and time, plus alternatives we ruled out. The LLM wrote the narrative; the core checked every evidence id." |
-| 1:00 | Create plan, then **Execute** | "Refused: human changed this 30 min ago (`human_recency`). Names the guard. The agent cannot approve." |
-| 1:15 | Switch role to approver, **Approve** | "A human approves, never the agent." |
-| 1:25 | Terminal: `make kill-api1` | "Killing instance 1 mid-incident." UI keeps working via LB. |
-| 1:30 | (Execute is now async) | "`POST /actions` returns 202 and queues the action plus an outbox message in one transaction; the worker re-checks every guard and executes once. Incident reaches VERIFYING in about 4 s." |
-| 1:40 | Execute again (same key) | "`replayed: true` (200), applied once: idempotency and outbox are in shared Postgres." |
-| 2:00 | Try **Close** | "409 VERIFICATION_MISSING. We refuse closing without verification." |
-| 2:10 | Verify (cause removed, symptom resolved), then **Close** | "Cause removed vs symptom resolved are separate." |
-| 2:25 | Admin: **Kill switch** | "Every incident drops to L0 in one step." |
-| 2:30 | Admin: `PUT /slo` objective 99.9% to 99% (or edit in UI) | "Live objective change, no restart: scenario A burn 142x becomes 14.2x. Restore after." |
-| 2:35 | Run **B** | "0.7x burn: below paging, no escalation." |
-| 2:45 | Run **F**, **G** | "Policy refusals: emergency change / self-heal owner." |
-| 2:55 | Run **Q** | "Injection text in a commit is flagged and treated as data." |
-| 3:05 | Run **R** | "Faulty model: malformed JSON, invented evidence id, repeated plan. 4 `guardrail_rejected` events, rules fallback, step budget stops the loop and escalates." |
-| 3:15 | Toggle **বাংলা** in the header | "Bangla UI, English default, choice persisted." |
+## 0. One sentence
+When a payment platform breaks, the on-call engineer blames the wrong service and loses 20+ minutes. This is an **AI incident commander**: it measures the *honest* user-facing SLI, attributes the *real* cause with evidence, proposes a fix behind **9 safety guards + human approval**, executes via a durable outbox, and verifies before closing. **AI proposes; code decides.**
 
-Optional extras if time allows: **O** (27 observations from 17 services collapse to 1 incident, 16 symptoms, 10 deduplicated), **P** (history rewrite: evidence insufficient, no invented cause), **A-down** / **A-dark** (service down vs telemetry dark, `GET /slo/services`). R11 Git revert-PR Saga: run with `REMEDIATION_ADAPTER=gitpr` (local bare repo; prod default is `sim`).
+## 1. Dashboard (30s)
+Open `/`. Point at the KPI strip (SLO compliance, worst burn, kill switch), the **scenario categories** (A–R), **Platform health**, and the **LLM: live** badge.
 
-## Q&A cheat sheet (2 min)
+## 2. The core — Scenario A (90s)
+1. **Scenarios → Baseline A–H → A**. Open the incident.
+2. Read the **SUMMARY** (LLM-written): *"payments-api 14.2% errors on 4,260 requests because ledger-service maxConnections was cut 200→20 (commit a41f9c2). Revert it."*
+3. KPIs: **Burn 142×, SLI 85.8%** — the honest number (canary/retries/rate-limits stripped).
+4. **Attribution** tab — object, field, old→new, commit, author, **evidence**, and what was **ruled out**. Not a guess.
+5. **Plans & actions** — the recovery ladder (least-invasive first); each action tagged idempotent/reversible/approval/blast and gated by **9 guards**.
+6. Approve → Execute → **Verify** → **Resolved**.
 
-- **What does the AI do?** Narrative, failure mode, commit intent. All math and safety is deterministic code.
-- **Can the model approve or raise autonomy?** No; `autonomy_escalation_attempt` guardrail plus approval guard outside the model.
-- **LLM down or malformed?** Breaker, key pool, then rules adapter; fault adapter shows it.
-- **Change the objective?** Edit `slo.yaml`; recomputed from stored data, no code change; `PUT /slo` applies it live.
-- **How do you avoid fighting GitOps?** `self_heal_ownership` + `sync_window` refuse and escalate (ADR 0001).
-- **Two instances?** nginx, shared Postgres; idempotency + outbox in one transaction (ADR 0005).
-- **What is not built?** Real GitHub/Argo CD/Flux (the Git saga uses a local bare repo; prod default is the simulator), a live-LLM tool-chooser, `GET /incidents` p99 budget (#57). See README limitations.
-- **Evidence labels?** README requirement map: implemented / simulated / measured / proposed.
+## 3. Safety & honesty (45s)
+- **Scenario G** → **ESCALATED**: refuses to fight GitOps (would flap). Shows "self_heal_ownership".
+- **Scenario H** → **NEEDS_REVIEW**: insufficient evidence → asks a human instead of guessing (use the **Correct** form — it prefills from a candidate).
+- **Scenario L** → **Services** tab: ledger-service at 0% SLI / 1000× burn — the real cause is the saturated upstream DB, not payments-api.
 
-## If the AI or network fails
+## 4. It's real & resilient (15s)
+- **R17**: nginx → **2 API pods**; kill one mid-incident, the LB reroutes (see `x-instance-id`).
+- **R7/R13**: full OpenTelemetry → Prometheus/Loki/Tempo/Grafana; the platform alerts on itself (`docs/ALERTS.md` has a real **PageBurnRate** and **CollectorDown** fire/clear).
+- **R14**: `/calibration` + Brier score; `scripts/calibration-demo.sh` shows a correction changing a later decision.
+- Fallback: LLM down → recorded replay → deterministic rules (the **LLM** badge shows degraded, not hidden).
 
-- Nothing to do: with `REASONING_ADAPTER=llm` the chain is llm, then recorded replay, then rules (`REASONING_FALLBACK=replay,rules`). Narratives keep coming from `fixtures/llm-recordings/`, `reasoning_adapter` shows `replay`, history shows `reasoning_fallback {from,to,reason}`, and `/readyz` reports llm `degraded`/`down` honestly.
-- Fully offline from the start: `make demo-offline` (`REASONING_ADAPTER=replay`).
-- Recordings are keyed by a hash of object/field/old/new + scenario, not record ids, so renamed ids still match. Replayed output goes through the same 8 guardrails; an unknown evidence id or a missing recording falls to the rules narrative.
-- Say it plainly on stage: "this is recorded model output, replayed". Re-record with `make record-llm`.
-- Cause, confidence and all decisions are identical in every mode; only the wording differs.
+## 5. Bonus — closed loop with GitHub (30s)
+A separate **Kolapata Pay** app (local): click **Send to AI** → POSTs live telemetry to `/scenarios/Kolapata/run` → a real incident appears here → on NEEDS_REVIEW/ESCALATED it **auto-files a GitHub issue**. Activity on the incident posts **comments** on that issue; **closing the issue resolves the incident** (signed webhook). Status changes map to incident states.
 
-## R13 alerts
+## Close
+"22 minutes of blind guessing → a 30-second, evidence-backed, safe decision — human still on the button."
 
-Rules live in `infra/observability/alerts.yml`. Alerts: `PageBurnRate` (burn > 14.4 for 2m; clears when burn drops or the incident resolves), `PipelineStalled` / `ActionQueueStalled` (heartbeat older than 120s, or oldest queued work older than 120s; clear when the worker is back and the queue drains), `ControllerReverted` (`cha_controller_reverts_total` increased in 5m; self-heal refusal or compensation; clears 5m later), `CollectorDown`, `TelemetryDegraded`, `LLMDegraded`. Recording rule: `cha:api_request_success_ratio:rate5m`.
-
-1. `make up && make obs-up`, then `make api1` and `make worker` (STORE=postgres, `TELEMETRY_ADAPTER=live` optional) in two terminals.
-2. Open Prometheus http://localhost:9090/alerts and Grafana http://localhost:3001.
-3. Dead-man's switch: Ctrl-C the worker. After about 2 minutes `PipelineStalled` fires. Restart `make worker`; it clears on the next scrape.
-4. Collector: `make collector-outage` (stops it 90s). `CollectorDown` fires after 1m; `/readyz` shows `collector: down`, UI banner appears, history gains `telemetry_degraded`; on restart `telemetry_recovered` is recorded and the alert clears.
-5. Burn: `make obs-demo`, run scenario A in the UI; `PageBurnRate` fires after 2m; Close the incident (burn gauge reset to 0) to clear.
-6. Revert: run scenario G (self-heal owner) and execute; `ControllerReverted` fires, clears after 5m.
+## Appendix — endpoints
+`GET /health` (8-component), `GET /slo`, `GET /services`, `GET /incidents`, `GET /status` (public), `POST /scenarios/{A..R}/run`, `POST /scenarios/Kolapata/run` (live ingest), `POST /webhooks/github` (signed).
