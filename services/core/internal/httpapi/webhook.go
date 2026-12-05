@@ -176,7 +176,7 @@ func decodeWebhookBody(w http.ResponseWriter, r *http.Request, body []byte) ([]b
 	if err != nil {
 		return nil, err
 	}
-	defer zr.Close()
+	defer func() { _ = zr.Close() }()
 	out, err := io.ReadAll(http.MaxBytesReader(w, zr, maxBody))
 	if err != nil {
 		return nil, err

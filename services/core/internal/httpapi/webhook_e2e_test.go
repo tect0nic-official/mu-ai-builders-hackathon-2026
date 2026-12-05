@@ -145,8 +145,12 @@ func TestGithubWebhookGzipBody(t *testing.T) {
 		body := []byte(`{"action":"closed"}`)
 		var buf bytes.Buffer
 		zw := gzip.NewWriter(&buf)
-		zw.Write(body)
-		zw.Close()
+		if _, err := zw.Write(body); err != nil {
+			e.t.Fatal(err)
+		}
+		if err := zw.Close(); err != nil {
+			e.t.Fatal(err)
+		}
 		h := httpapi.NewRouter(httpapi.Options{Service: e.svc, Instance: "api-t", GithubWebhookSecret: whSecret})
 		req := httptest.NewRequest("POST", "/webhooks/github", bytes.NewReader(buf.Bytes()))
 		req.Header.Set("X-GitHub-Event", "issues")
