@@ -2,24 +2,38 @@ package httpapi_test
 
 import (
 	"bytes"
+	"context"
 	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"testing"
 
 	"github.com/tect0nic-official/mu-ai-builders-hackathon-2026/services/core/internal/httpapi"
 )
 
+var hookSeq int
+
 const whSecret = "test-webhook-secret"
 
 // hook posts a GitHub-style delivery to a router sharing the env's service.
 func (e *env) hook(event, action, title, sig string) resp {
 	e.t.Helper()
-	body, _ := json.Marshal(map[string]any{"action": action, "issue": map[string]any{"id": 42, "title": title}, "sender": map[string]any{"login": "octocat"}})
+	return e.hookExtra(event, action, title, sig, nil)
+}
+
+// hookExtra is hook with extra top-level payload fields (e.g. a simulated Status change).
+func (e *env) hookExtra(event, action, title, sig string, extra map[string]any) resp {
+	e.t.Helper()
+	p := map[string]any{"action": action, "issue": map[string]any{"id": 42, "title": title}, "sender": map[string]any{"login": "octocat"}}
+	for k, v := range extra {
+		p[k] = v
+	}
+	body, _ := json.Marshal(p)
 	if sig == "valid" {
 		m := hmac.New(sha256.New, []byte(whSecret))
 		m.Write(body)
@@ -28,6 +42,8 @@ func (e *env) hook(event, action, title, sig string) resp {
 	h := httpapi.NewRouter(httpapi.Options{Service: e.svc, Instance: "api-t", GithubWebhookSecret: whSecret})
 	req := httptest.NewRequest("POST", "/webhooks/github", bytes.NewReader(body))
 	req.Header.Set("X-GitHub-Event", event)
+	hookSeq++
+	req.Header.Set("X-GitHub-Delivery", "test-delivery-"+strconv.Itoa(hookSeq))
 	if sig != "" {
 		req.Header.Set("X-Hub-Signature-256", sig)
 	}
@@ -82,4 +98,69 @@ func TestGithubWebhookIssueClosedResolves(t *testing.T) {
 			t.Fatalf("idempotent: %s", r.Raw)
 		}
 	})
+}
+
+func TestGithubWebhookReopenAndStatus(t *testing.T) {
+	forEachStore(t, func(t *testing.T) {
+		e := newEnv(t, noCause{})
+		id := e.attributed("A")
+		title := id + " NEEDS_REVIEW"
+
+		// reopened on an active incident: 200 no-op
+		r := e.expect(e.hook("issues", "reopened", title, "valid"), 200, "")
+		if r.M["status"] != "NEEDS_REVIEW" || len(e.events(id, "incident_reopened")) != 0 {
+			t.Fatalf("reopen active: %s", r.Raw)
+		}
+		// unmapped status: ignored, unchanged
+		r = e.expect(e.hookExtra("issues", "edited", title, "valid", map[string]any{"status": "weird"}), 200, "")
+		if r.M["ignored"] != true || e.status(id) != "NEEDS_REVIEW" {
+			t.Fatalf("unmapped: %s", r.Raw)
+		}
+		// mapped status moves the incident
+		r = e.expect(e.hookExtra("issues", "edited", title, "valid", map[string]any{"changes": map[string]any{"status": map[string]any{"to": "In progress"}}}), 200, "")
+		if r.M["status"] != "EXECUTING" || e.status(id) != "EXECUTING" || len(e.events(id, "incident_status_set")) != 1 {
+			t.Fatalf("in progress: %s", r.Raw)
+		}
+		r = e.expect(e.hookExtra("issues", "edited", title, "valid", map[string]any{"status": "In review"}), 200, "")
+		if r.M["status"] != "NEEDS_REVIEW" || e.status(id) != "NEEDS_REVIEW" {
+			t.Fatalf("in review: %s", r.Raw)
+		}
+		// bad signature still 401
+		e.expect(e.hookExtra("issues", "edited", title, "sha256=00", map[string]any{"status": "done"}), 401, "")
+		// done resolves; reopen brings it back to NEEDS_REVIEW
+		r = e.expect(e.hookExtra("issues", "edited", title, "valid", map[string]any{"status": "Done"}), 200, "")
+		if r.M["status"] != "RESOLVED" || e.status(id) != "RESOLVED" {
+			t.Fatalf("done: %s", r.Raw)
+		}
+		r = e.expect(e.hook("issues", "reopened", title, "valid"), 200, "")
+		if r.M["status"] != "NEEDS_REVIEW" || e.status(id) != "NEEDS_REVIEW" || len(e.events(id, "incident_reopened")) != 1 {
+			t.Fatalf("reopen resolved: %s", r.Raw)
+		}
+		// unknown incident on a status change: ignored 200
+		r = e.expect(e.hookExtra("issues", "edited", "INC-99999999 x", "valid", map[string]any{"status": "in review"}), 200, "")
+		if r.M["ignored"] != true {
+			t.Fatalf("unknown: %s", r.Raw)
+		}
+	})
+}
+
+func TestSetStatusFromIssueTargets(t *testing.T) {
+	e := newEnv(t, noCause{})
+	id := e.attributed("A")
+	ctx := context.Background()
+	if _, err := e.svc.SetStatusFromIssue(ctx, id, "BOGUS", "octocat", "", "k-bogus"); err == nil {
+		t.Fatal("expected error for unknown target")
+	}
+	if _, err := e.svc.SetStatusFromIssue(ctx, id, "PLANNING", "octocat", "", "k-plan"); err != nil {
+		t.Fatal(err)
+	}
+	if s := e.status(id); s != "PLANNING" {
+		t.Fatalf("status %s", s)
+	}
+	if _, err := e.svc.SetStatusFromIssue(ctx, id, "PLANNING", "octocat", "", "k-plan2"); err != nil {
+		t.Fatal(err)
+	}
+	if n := len(e.events(id, "incident_status_set")); n != 1 {
+		t.Fatalf("same-status set should be a no-op, events=%d", n)
+	}
 }
