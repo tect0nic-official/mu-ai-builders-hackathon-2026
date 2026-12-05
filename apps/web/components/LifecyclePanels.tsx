@@ -1,10 +1,12 @@
 "use client";
+import { ArrowRight } from "lucide-react";
+import type { ReactNode } from "react";
 import { useState } from "react";
 import { api, paths } from "@/lib/api";
 import { useMutation } from "@/lib/hooks";
 import { useI18n } from "@/lib/i18n";
 import type { BlastRadius, HistoryEvent, Incident } from "@/lib/types";
-import { Badge, Btn, Card, ErrorBox, fmt, inputCls, pct } from "./ui";
+import { Badge, Btn, Card, ErrorBox, fmt, inputCls, pct, Scroll, type Tone } from "./ui";
 
 export function BlastCard({ b }: { b: BlastRadius | null }) {
   const { t } = useI18n();
@@ -58,20 +60,79 @@ export function VerificationCard({ id, inc, onChange }: { id: string; inc: Incid
   );
 }
 
+const EVENT_LABELS: Record<string, string> = {
+  state_changed: "Status changed",
+  incident_detected: "Detected",
+  indicator_computed: "Indicator computed",
+  cause_attributed: "Cause attributed",
+  stage_stopped: "Stage stopped",
+  incident_resolved: "Resolved",
+  incident_reopened: "Reopened",
+  incident_status_set: "Status set",
+  action_executed: "Action executed",
+};
+const eventLabel = (type: string) => {
+  const known = EVENT_LABELS[type];
+  if (known) return known;
+  const s = type.replace(/_/g, " ");
+  return s.charAt(0).toUpperCase() + s.slice(1);
+};
+const EVENT_TONES: Record<string, Tone> = { state_changed: "blue", incident_resolved: "green", incident_reopened: "amber", incident_status_set: "blue" };
+
+const str = (v: unknown) => (v == null ? "" : String(v));
+const n1 = (v: unknown) => (typeof v === "number" && isFinite(v) ? (Math.round(v * 10) / 10).toString() : str(v) || "?");
+const pct1 = (v: unknown) => (typeof v === "number" && isFinite(v) ? n1(v * 100) : str(v) || "?");
+const clip = (s: string, n = 60) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
+
+function details(e: HistoryEvent): ReactNode {
+  const p = e.payload ?? {};
+  switch (e.type) {
+    case "state_changed": {
+      const from = str(p.from);
+      return <span className="inline-flex flex-wrap items-center gap-1">{str(p.field)}: {from && <span>{from}</span>}<ArrowRight size={12} aria-hidden /><span>{str(p.to)}</span></span>;
+    }
+    case "incident_detected":
+      return `scenario ${str(p.scenario)} · ${str(p.severity)} · ${str(p.autonomy)}`;
+    case "indicator_computed":
+      return `burn ${n1(p.burn_rate)}×, err ${pct1(p.raw_error_rate)}%, budget used ${pct1(p.budget_consumed_fraction)}%`;
+    case "cause_attributed": {
+      const obj = str(p.object), field = str(p.field);
+      const loc = [obj, field].filter((x) => x && x !== "/").join(" ");
+      return <>{`confidence ${str(p.confidence)} · adapter ${str(p.adapter)}`}{loc && ` · ${loc}`}{typeof p.degraded === "string" && p.degraded !== "" && <> <Badge tone="amber" title={p.degraded}>degraded</Badge></>}</>;
+    }
+    case "stage_stopped":
+      return `${str(p.stage)} stopped: ${str(p.reason)}`;
+    case "incident_resolved":
+    case "incident_reopened":
+    case "incident_status_set":
+      if (typeof p.note === "string" && p.note) return p.note;
+      if (p.from_status || p.to) return `${str(p.from_status)} → ${str(p.to)}`;
+      break;
+  }
+  const pairs = Object.entries(p).filter(([, v]) => ["string", "number", "boolean"].includes(typeof v)).slice(0, 4);
+  if (pairs.length === 0) return "—";
+  return pairs.map(([k, v]) => `${k}: ${clip(String(v))}`).join(" · ");
+}
+
 export function HistoryCard({ events }: { events: HistoryEvent[] }) {
   const { t } = useI18n();
   return (
     <Card title={t("sec.history")}>
-      <ol className="space-y-1 text-sm">
-        {events.map((e) => (
-          <li key={e.id} className="flex flex-wrap gap-x-2 border-l-2 border-slate-300 dark:border-slate-700 pl-2">
-            <time dateTime={e.at} className="text-slate-600 dark:text-slate-400">{fmt(e.at)}</time>
-            <b>{e.type}</b><span>{e.actor}</span><Badge tone="gray" title="API instance that handled this">{e.instance_id}</Badge>
-            {Object.keys(e.payload).length > 0 && <code className="text-xs text-slate-500 dark:text-slate-400">{JSON.stringify(e.payload)}</code>}
-          </li>
-        ))}
-        {events.length === 0 && <li className="text-slate-600 dark:text-slate-400">{t("empty.events")}</li>}
-      </ol>
+      {events.length === 0 ? <p className="text-sm text-slate-600 dark:text-slate-400">{t("empty.events")}</p> : (
+        <Scroll><table className="tbl">
+          <thead><tr><th>{t("col.time")}</th><th>{t("col.event")}</th><th>{t("col.actor")}</th><th>{t("col.details")}</th></tr></thead>
+          <tbody>
+            {events.map((e) => (
+              <tr key={e.id}>
+                <td className="whitespace-nowrap"><time dateTime={e.at}>{fmt(e.at)}</time></td>
+                <td>{EVENT_TONES[e.type] ? <Badge tone={EVENT_TONES[e.type]}>{eventLabel(e.type)}</Badge> : eventLabel(e.type)}</td>
+                <td><span className="mr-1.5">{e.actor}</span><Badge tone="gray" title="API instance that handled this">{e.instance_id}</Badge></td>
+                <td className="break-words">{details(e)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table></Scroll>
+      )}
     </Card>
   );
 }
