@@ -14,6 +14,7 @@ import (
 type rec struct {
 	mu       sync.Mutex
 	posts    []map[string]any
+	comments map[string][]string
 	gets     int
 	items    string
 	failPost int
@@ -27,6 +28,16 @@ func (r *rec) srv() *httptest.Server {
 		if q.Method == http.MethodGet && q.URL.Path == "/search/issues" {
 			r.gets++
 			_, _ = io.WriteString(w, `{"items":`+r.items+`}`)
+			return
+		}
+		if q.Method == http.MethodPost && strings.HasSuffix(q.URL.Path, "/comments") {
+			var m map[string]string
+			_ = json.NewDecoder(q.Body).Decode(&m)
+			if r.comments == nil {
+				r.comments = map[string][]string{}
+			}
+			r.comments[q.URL.Path] = append(r.comments[q.URL.Path], m["body"])
+			w.WriteHeader(201)
 			return
 		}
 		if q.Method == http.MethodPost && q.URL.Path == "/repos/o/r/issues" {
@@ -84,18 +95,55 @@ func TestNeedsReviewLabel(t *testing.T) {
 	}
 }
 
-func TestSkipOtherStates(t *testing.T) {
-	r := &rec{items: "[]"}
+func TestActivityComments(t *testing.T) {
+	r := &rec{items: `[{"number":42,"title":"INC-5107 NEEDS_REVIEW"}]`}
 	s := r.srv()
 	defer s.Close()
 	a := newA(s, "t", "o/r")
-	for _, sub := range []string{"INC-1 RESOLVED", "INC-1 AWAITING_APPROVAL"} {
-		if err := a.Notify(context.Background(), sub, "b"); err != nil {
-			t.Fatal(err)
-		}
+	if err := a.Notify(context.Background(), "INC-5107 approve", "alice: looks right"); err != nil {
+		t.Fatal(err)
 	}
-	if len(r.posts)+r.gets != 0 {
-		t.Fatal("api called")
+	if err := a.Notify(context.Background(), "INC-5107 RESOLVED", ""); err != nil {
+		t.Fatal(err)
+	}
+	if len(r.posts) != 0 {
+		t.Fatal("issue created")
+	}
+	c := r.comments["/repos/o/r/issues/42/comments"]
+	if len(c) != 2 {
+		t.Fatalf("comments=%v", r.comments)
+	}
+	if c[0] != "**INC-5107 approve**\n\nalice: looks right\n\n_\u2014 CHA-BAGAN OPS AI_" {
+		t.Fatalf("%q", c[0])
+	}
+	if c[1] != "**INC-5107 RESOLVED**\n\n_\u2014 CHA-BAGAN OPS AI_" {
+		t.Fatalf("%q", c[1])
+	}
+}
+
+func TestActivityNoIssueSkips(t *testing.T) {
+	r := &rec{items: "[]"}
+	s := r.srv()
+	defer s.Close()
+	if err := newA(s, "t", "o/r").Notify(context.Background(), "INC-1 approve", "x"); err != nil {
+		t.Fatal(err)
+	}
+	if len(r.posts) != 0 || len(r.comments) != 0 || r.gets != 1 {
+		t.Fatalf("posts=%d comments=%v gets=%d", len(r.posts), r.comments, r.gets)
+	}
+}
+
+func TestCommentCleanAndCap(t *testing.T) {
+	r := &rec{items: `[{"number":7,"title":"INC-9 ESCALATED"}]`}
+	s := r.srv()
+	defer s.Close()
+	body := "a\x00b\n\n\tc" + strings.Repeat("x", 5000)
+	if err := newA(s, "t", "o/r").Notify(context.Background(), "INC-9 action executed", body); err != nil {
+		t.Fatal(err)
+	}
+	c := r.comments["/repos/o/r/issues/7/comments"]
+	if len(c) != 1 || strings.ContainsAny(c[0], "\x00\x07\t") || !strings.Contains(c[0], "\n\na b c") || len([]rune(c[0])) > 2000+120 {
+		t.Fatalf("bad comment %q", c)
 	}
 }
 
@@ -104,11 +152,13 @@ func TestNoopWithoutConfig(t *testing.T) {
 	s := r.srv()
 	defer s.Close()
 	for _, a := range []*Adapter{newA(s, "", "o/r"), newA(s, "t", "")} {
-		if err := a.Notify(context.Background(), "INC-1 ESCALATED", "b"); err != nil {
-			t.Fatal(err)
+		for _, sub := range []string{"INC-1 ESCALATED", "INC-1 approve"} {
+			if err := a.Notify(context.Background(), sub, "b"); err != nil {
+				t.Fatal(err)
+			}
 		}
 	}
-	if len(r.posts)+r.gets != 0 {
+	if len(r.posts)+r.gets+len(r.comments) != 0 {
 		t.Fatal("api called")
 	}
 }
